@@ -67,10 +67,13 @@ def mark_progress(session: Session, job: OcrJob, processed: int) -> None:
     session.flush()
 
 
-def mark_completed(session: Session, job: OcrJob) -> None:
+def mark_completed(
+    session: Session, job: OcrJob, *, warning: str | None = None
+) -> None:
     job.status = "completed"
     job.completed_at = datetime.now(timezone.utc)
-    job.error = None
+    # 有页级失败时保留警告；没有警告则清理旧错误。
+    job.error = warning[:4000] if warning else None
     session.flush()
 
 

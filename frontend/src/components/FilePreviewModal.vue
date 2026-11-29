@@ -192,6 +192,13 @@ onBeforeUnmount(stopPolling)
             已解析 {{ ocrJob.processed_pages }} 页：文本页 {{ ocrJob.native_pages }} ·
             OCR 页 {{ ocrJob.ocr_pages }} · 平均图片覆盖率 {{ ocrJob.image_coverage }}%
           </span>
+          <span
+            v-if="ocrJob.failed_pages"
+            class="ocr-bar__text ocr-bar__text--warning"
+            :title="ocrJob.error || undefined"
+          >
+            {{ ocrJob.failed_pages }} 页识别失败，其余页已保留
+          </span>
           <div class="ocr-bar__tabs">
             <button
               type="button"
@@ -291,6 +298,10 @@ onBeforeUnmount(stopPolling)
 
 .ocr-bar__text--error {
   color: var(--danger);
+}
+
+.ocr-bar__text--warning {
+  color: var(--warning);
 }
 
 .ocr-bar__progress {

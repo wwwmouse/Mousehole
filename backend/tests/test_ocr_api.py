@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.modules.ocr import repository as ocr_repository
 from app.modules.ocr import service as ocr_service
+from app.shared.exceptions import ProviderError
 
 
 def _png_bytes() -> bytes:
@@ -56,7 +57,7 @@ def _upload_pdf(client: TestClient, name: str, data: bytes) -> str:
 
 
 def _wait_job(
-    client: TestClient, file_id: str, timeout: float = 3.0
+    client: TestClient, file_id: str, timeout: float = 5.0
 ) -> dict:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -72,15 +73,24 @@ def _wait_job(
     raise AssertionError("OCR job did not settle in time")
 
 
+class _ImmediateExecutor:
+    """让 API 测试中的任务在当前线程完成，避免 SQLite 线程竞态。"""
+
+    def submit(self, fn, *args):
+        fn(*args)
+
+
 def test_text_pdf_job_completes_and_serves_pages(
     client: TestClient,
     session_factory: sessionmaker[Session],
     monkeypatch,
 ) -> None:
-    # API 创建的任务在后台线程执行，测试中让它使用内存库。
+    # API 创建的任务在后台线程执行；测试中改为同步执行，避免 SQLite
+    # 多线程连接导致的偶发超时。
     monkeypatch.setattr(
         ocr_service, "get_session_factory", lambda: session_factory
     )
+    monkeypatch.setattr(ocr_service, "_executor", _ImmediateExecutor())
     file_id = _upload_pdf(client, "native.pdf", _text_pdf())
 
     started = client.post(f"/api/v1/files/{file_id}/ocr")
@@ -133,6 +143,87 @@ def test_ocr_job_persists_vlm_pages(
     pages = client.get(f"/api/v1/files/{file_id}/pages").json()
     assert pages["pages"][0]["text_source"] == "ocr"
     assert "扫描页 1" in pages["pages"][0]["text"]
+
+
+def _image_pdf_pages(count: int = 2) -> bytes:
+    doc = pymupdf.open()
+    for _ in range(count):
+        page = doc.new_page(width=320, height=240)
+        page.insert_image(page.rect, stream=_png_bytes())
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+class _FailingFirstPageVlm:
+    def recognize_page(self, image_png: bytes, page_no: int) -> str:
+        if page_no == 1:
+            raise ProviderError("第 1 页模拟识别失败")
+        return f"扫描页 {page_no} 的文字"
+
+
+class _AlwaysFailVlm:
+    def recognize_page(self, image_png: bytes, page_no: int) -> str:
+        raise ProviderError(f"第 {page_no} 页模拟识别失败")
+
+
+def test_ocr_job_fails_when_all_ocr_pages_fail(
+    client: TestClient,
+    db_session: Session,
+    session_factory: sessionmaker[Session],
+) -> None:
+    file_id = _upload_pdf(client, "all-fail.pdf", _image_pdf_pages(2))
+    job = ocr_repository.create_job(
+        db_session,
+        file_id=uuid.UUID(file_id),
+        route="ocr",
+        total_pages=2,
+        image_coverage=99.9,
+    )
+    db_session.commit()
+
+    ocr_service.run_job(
+        job.id,
+        client=_AlwaysFailVlm(),  # type: ignore[arg-type]
+        session_factory=session_factory,
+    )
+
+    latest = client.get(f"/api/v1/files/{file_id}/ocr").json()
+    assert latest["status"] == "failed"
+    assert "全部失败" in latest["error"]
+
+
+def test_ocr_job_keeps_successful_pages_when_one_page_fails(
+    client: TestClient,
+    db_session: Session,
+    session_factory: sessionmaker[Session],
+) -> None:
+    file_id = _upload_pdf(client, "partial.pdf", _image_pdf_pages(2))
+    job = ocr_repository.create_job(
+        db_session,
+        file_id=uuid.UUID(file_id),
+        route="ocr",
+        total_pages=2,
+        image_coverage=99.9,
+    )
+    db_session.commit()
+
+    ocr_service.run_job(
+        job.id,
+        client=_FailingFirstPageVlm(),  # type: ignore[arg-type]
+        session_factory=session_factory,
+    )
+
+    latest = client.get(f"/api/v1/files/{file_id}/ocr").json()
+    assert latest["status"] == "completed"
+    assert latest["processed_pages"] == 2
+    assert latest["failed_pages"] == 1
+    assert "第 1 页" in latest["error"]
+
+    pages = client.get(f"/api/v1/files/{file_id}/pages").json()
+    assert pages["total"] == 1
+    assert pages["pages"][0]["page_no"] == 2
+    assert pages["pages"][0]["text_source"] == "ocr"
 
 
 def test_ocr_rejects_non_pdf(client: TestClient) -> None:

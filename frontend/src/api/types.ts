@@ -223,6 +223,7 @@ export interface OcrJob {
   current_page: number | null
   native_pages: number
   ocr_pages: number
+  failed_pages: number
 }
 
 export interface FilePage {

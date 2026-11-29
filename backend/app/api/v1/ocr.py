@@ -15,6 +15,7 @@ def _job_read(db: DbSession, job) -> OcrJobRead:
     native_pages, ocr_pages = ocr_service.page_source_counts(
         db, job.file_id
     )
+    failed_pages = max(0, job.processed_pages - native_pages - ocr_pages)
     current_page = None
     if job.status in ("pending", "running"):
         current_page = min(job.total_pages, job.processed_pages + 1)
@@ -23,6 +24,7 @@ def _job_read(db: DbSession, job) -> OcrJobRead:
             "current_page": current_page,
             "native_pages": native_pages,
             "ocr_pages": ocr_pages,
+            "failed_pages": failed_pages,
         }
     )
 

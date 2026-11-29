@@ -139,11 +139,11 @@ RAG/向量库/embedding；Office/OCR/音视频；MCP/GitHub/IDE/外部 Agent；�
 
 **输入：OCR（P0）**
 
-- PyMuPDF 渲染 PDF 页面为图片；PaddleOCR 做中文识别。
-- 优先独立 OCR worker（Python 3.12 + PaddlePaddle/PaddleOCR），避免破坏主后端 Python 3.14；主后端通过内部接口调用。
-- 异步任务 + 页级进度；保存 `page_text / page_no / text_source / confidence`。
-- 扫描版识别策略：文本层字符数/页数明显过低 → 自动判定为扫描版，进入 OCR。
-- 242 页手册级别允许分钟级处理，不阻塞上传/聊天。
+- PyMuPDF 做文本层提取与页图渲染；Qwen3-VL（Ollama OpenAI 兼容接口）做页面 OCR。
+- OCR 在 backend 进程内后台线程逐页处理；API 提供任务状态、当前页和页文本查询。
+- 异步任务 + 页级进度；保存 `page_text / page_no / text_source / confidence`；单页 OCR 失败不丢失其余页，任务显式记录失败页数。
+- 扫描版识别策略：按页图片覆盖率判断，≥70% 的页进入 OCR，其余提取文本层。
+- 242 页手册允许较慢但可完成；OCR 不阻塞上传/聊天。
 
 **可信：Citation（P1）**
 
@@ -180,7 +180,7 @@ RAG/向量库/embedding；Office/OCR/音视频；MCP/GitHub/IDE/外部 Agent；�
 
 | 里程碑 | 内容 | 验收 |
 |---|---|---|
-| **M1 OCR** | PyMuPDF 渲染 + PaddleOCR worker；页级文本与进度 | 242 页扫描手册可 OCR；进度可见；失败显式 |
+| **M1 OCR** | PyMuPDF 渲染 + Qwen3-VL 页级 OCR；页级文本与进度 | 242 页扫描手册可 OCR；进度可见；失败显式 |
 | **M2 Citation** | 页级上下文编号、引用校验、前端跳转 | 回答带可点击页码；无来源时明确说明 |
 | **M3 RAG（必做）** | 预处理：分片 → 索引 → 召回；提问侧：重排 → 生成；20–30 条评测 | 超长文档可召回；回答带页码；评测指标可复核 |
 | **M4 UI** | 视觉与引用交互升级 | 截图可展示，原有流程不回归 |

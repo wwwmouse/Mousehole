@@ -23,6 +23,7 @@ class OcrJobRead(BaseModel):
     current_page: int | None = None
     native_pages: int = 0
     ocr_pages: int = 0
+    failed_pages: int = 0
 
 
 class FilePageRead(BaseModel):

@@ -34,6 +34,7 @@ from app.modules.ocr.models import FilePage, OcrJob
 from app.shared.exceptions import (
     ConflictError,
     NotFoundError,
+    ProviderError,
     UnprocessableError,
 )
 
@@ -156,6 +157,12 @@ def run_job(
             routes = {
                 page.page_no: page.route for page in inspection.pages
             }
+            ocr_page_count = sum(
+                1 for route in routes.values() if route == ROUTE_OCR
+            )
+            native_page_count = 0
+            failed_pages = 0
+            warnings: list[str] = []
 
             repository.delete_pages(session, file.id)
             repository.mark_started(session, job)
@@ -173,6 +180,7 @@ def run_job(
                 if page_route == ROUTE_TEXT:
                     text = _normalize(page.get_text("text"))
                     source = "native"
+                    native_page_count += 1
                 else:
                     assert client is not None
                     pixmap = page.get_pixmap(
@@ -186,6 +194,16 @@ def run_job(
                                 pixmap.tobytes("png"), page_no
                             )
                         )
+                    except ProviderError as exc:
+                        # 单页 OCR 失败不应丢掉整本书的文本页；记录页级警告，
+                        # 继续处理后续页面，最后由 job.error 显式暴露。
+                        failed_pages += 1
+                        warnings.append(f"第 {page_no} 页：{exc.message}")
+                        repository.mark_progress(
+                            session, job, page_no
+                        )
+                        session.commit()
+                        continue
                     finally:
                         pixmap = None
                     source = "ocr"
@@ -200,7 +218,31 @@ def run_job(
                 repository.mark_progress(session, job, page_no)
                 session.commit()
 
-            repository.mark_completed(session, job)
+            if (
+                failed_pages
+                and failed_pages >= ocr_page_count
+                and native_page_count == 0
+            ):
+                repository.mark_failed(
+                    session,
+                    job,
+                    "OCR 页全部失败：" + "；".join(warnings),
+                )
+                session.commit()
+                logger.warning(
+                    "ocr job %s: all %s OCR pages failed",
+                    job_id,
+                    failed_pages,
+                )
+                return
+
+            warning = (
+                f"{failed_pages} 页 OCR 失败，已保留其余页文本：" +
+                "；".join(warnings)
+                if failed_pages
+                else None
+            )
+            repository.mark_completed(session, job, warning=warning)
             session.commit()
         except Exception as exc:  # noqa: BLE001 - 失败必须落库并清理半成品
             session.rollback()
