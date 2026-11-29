@@ -321,9 +321,7 @@ GET  /api/v1/files/{file_id}/pages     # 页级文本分页
 
 ## 5. 核心链路
 
-### 5.1 运行逻辑总图（入口与分支）
-
-**先给结论：**
+### 5.1 整体链路与模块
 
 ```text
 前端入口：frontend/src/components/ChatPanel.vue
@@ -332,181 +330,136 @@ GET  /api/v1/files/{file_id}/pages     # 页级文本分页
 主干文件：backend/app/modules/conversation/chat_turn.py
 ```
 
-`chat.py` 只负责 HTTP/SSE，不再负责 Chat 业务。  
-真正决定“一条消息怎么处理”的主干是 `chat_turn.py`。
+`chat.py` 只负责 HTTP/SSE；一条消息怎么处理由 `chat_turn.py` 驱动。
 
-#### 5.1.1 运行逻辑总图（含分支）
+#### 5.1.1 整体链路（代码块）
+
+```text
+用户请求
+├─ Chat：ChatPanel → POST /tasks/{id}/messages
+├─ PDF 页面准备：FilePreviewModal → POST /files/{id}/ocr
+├─ RAG 索引：FilePreviewModal → POST /files/{id}/index
+├─ Execution：TaskView / Chat 工具 → POST /tasks/{id}/executions
+└─ 文件：Library / Project → POST /files
+
+文件服务
+  file/service.py：上传、哈希、内容寻址存储、Library/Project/Task 引用
+        ↓
+页面准备（PDF）
+  ocr/service.py + document/：按页选择文本层或 Qwen3-VL，写入 file_pages
+        ↓
+RAG 索引
+  rag/service.py：file_pages → LangChain 分片 → Ollama bge-m3 → chunks + embeddings
+        ↓
+Chat / Execution
+  Chat：conversation/chat_turn.py → RAG 或全文上下文 → chat_prompts.py → model/service.py
+  Execution：execution/service.py → scheduler.py → pipeline.py → model/service.py
+        ↓
+结果
+  Message + citations / Artifact
+        ↓
+SSE / API 返回前端
+```
+
+Chat 与 Execution 是两条消费链路；它们共用文件、页面准备、RAG 索引和模型能力，但分别产出消息与成果。
+
+
+#### 5.1.2 独立功能模块（流程图与代码位置）
+
+**图 1：Chat 一条消息（前端 `frontend/src/components/`、`frontend/src/api/`；后端 `backend/app/modules/conversation/`、`backend/app/api/v1/chat.py`）**
 
 ```mermaid
 flowchart TD
-    U["用户 / 浏览器"] --> CHAT_UI["ChatPanel.vue"]
-    U --> OCR_UI["FilePreviewModal.vue"]
-    U --> EXEC_UI["TaskView / RunProgress"]
-    U --> FILE_UI["Library / Project 上传"]
-
-    subgraph ENTRY [入口API]
-        CHAT_UI -->|"POST /tasks/{id}/messages"| CHAT_API["api/v1/chat.py"]
-        OCR_UI -->|"POST /files/{id}/ocr"| OCR_API["api/v1/ocr.py"]
-        EXEC_UI -->|"POST /tasks/{id}/executions"| EXEC_API["api/v1/executions.py"]
-        FILE_UI -->|"POST /files"| FILE_API["api/v1/files.py"]
-    end
-
-    subgraph FILEPREP [文件准备]
-        FILE_API --> FILE["file/service.py<br/>上传 / 关联"]
-        FILE --> STORAGE["storage/<br/>文件字节"]
-        FILE --> FILEDB["PostgreSQL<br/>files / project_files"]
-    end
-
-    subgraph OCR [PDF页面准备-可选预处理]
-        OCR_API --> OCRJOB["ocr/service.py<br/>start_job()"]
-        OCRJOB --> INSPECT["document/pdf_router.py<br/>inspect_pdf()"]
-        INSPECT --> COVER["计算图片覆盖率"]
-        COVER --> OCRDB["PostgreSQL<br/>ocr_jobs"]
-        OCRJOB -.->|后台线程| RUN["ocr/service.py<br/>run_job()"]
-        RUN --> ROUTE{"每页 coverage &gt;= 70?<br/>pdf_router"}
-        ROUTE -->|text| NATIVE["PyMuPDF<br/>page.get_text()"]
-        ROUTE -->|ocr| VLM["PyMuPDF 渲染 PNG<br/>vlm_ocr.recognize_page()"]
-        NATIVE --> FP["PostgreSQL<br/>file_pages"]
-        VLM --> FP
-    end
-
-    subgraph CHAT [Chat一条消息]
-        CHAT_API --> TURN["conversation/chat_turn.py<br/>prepare_chat_turn()"]
-        TURN --> CTX["conversation/chat_context.py<br/>build_file_context_async()"]
-        CTX --> AVAIL["context/service.py<br/>compute_task_files()"]
-        AVAIL --> HASPAGES{"file_pages 存在？<br/>chat_context._read_text"}
-        HASPAGES -->|是| PAGES["ocr/service.py<br/>get_pages_text()"]
-        HASPAGES -->|否| BIG{"原文件 &gt; 10MB？<br/>chat_context._render_context"}
-        BIG -->|是| SKIP["标记 skipped<br/>提示 read_task_file"]
-        BIG -->|否| PARSE["document/service.py<br/>parsers.py → PyMuPDF"]
-        PAGES --> TEXT["文件文本"]
-        PARSE --> TEXT
-        SKIP --> PLAN["ChatTurnPlan"]
-        TEXT --> PROMPT["chat_prompts.py<br/>build_messages()"]
-        PROMPT --> PLAN
-        PLAN --> MODE{"mode == work？<br/>chat_turn"}
-        MODE -->|chat| STREAM["model/service.py<br/>stream_chat()"]
-        MODE -->|work| PREPASS["model/service.py<br/>complete_chat()<br/>工具 pre-pass（最多 4 轮）"]
-        PREPASS --> TOOLQ{"tool_calls 非空？<br/>chat_turn.run_chat_turn"}
-        TOOLQ -->|是| TOOLRUN["conversation/tools.py<br/>execute_tool()"]
-        TOOLRUN -.-> ARTIFACT
-        TOOLRUN -.-> EXEC_TOOL
-        TOOLRUN --> PREPASS
-        TOOLQ -->|否| STREAM
-        STREAM --> CITE["citations.py<br/>extract_citations()"]
-        CITE --> SAVE["conversation/service.py<br/>保存 assistant Message"]
-        SAVE --> SSE["ChatTurnEvent → SSE"]
-        SSE --> CHAT_UI
-    end
-
-    subgraph EXECUTION [Execution-可选分析]
-        EXEC_API --> EXEC["execution/service.py<br/>create_execution()"]
-        EXEC --> SCHED["execution/scheduler.py<br/>入队"]
-        SCHED --> PIPE["execution/pipeline.py<br/>resolve → parse → context → model → artifact"]
-        PIPE --> ARTIFACT
-        PIPE --> EXECSSE["SSE 进度"]
-        EXECSSE --> EXEC_UI
-    end
-
-    subgraph OPTIONAL [可选支撑模块]
-        ARTIFACT["artifact/service.py<br/>成果（可选）"]
-        EXEC_TOOL["execution/service.py<br/>启动执行（可选）"]
-        SKILL["skill/service.py<br/>Skill 资料（可选）"]
-        PROVIDER["providers / model config<br/>（支撑）"]
-        STATS["stats/service.py<br/>（非核心）"]
-        CLI["scripts/ocr_pdf.py<br/>→ document/ocr_service.py<br/>（CLI/测试，不写 file_pages）"]
-    end
-
-    SKILL -.-> CTX
-    PROVIDER -.-> STREAM
-    CLI -.-> INSPECT
-    FP -.->|已生成页文本| HASPAGES
-
-    classDef decision fill:#fff7ed,stroke:#f59e0b,color:#92400e;
-    classDef optional fill:#f9fafb,stroke:#9ca3af,stroke-dasharray:5,color:#4b5563;
-    class HASPAGES,BIG,MODE,TOOLQ,ROUTE decision;
-    class SKILL,PROVIDER,STATS,ARTIFACT,EXEC_TOOL,EXEC,OCR_UI,CLI optional;
+    A["ChatPanel.vue"] --> B["api/v1/chat.py::send_message"]
+    B --> C["conversation/chat_turn.py::prepare_chat_turn()"]
+    C --> D{"chat_context.py::_try_rag_context()<br/>已索引且块数 >= rag_min_chunks?"}
+    D -->|是| E["rag/retriever.py::retrieve()<br/>召回 top20"]
+    E --> F["rag/reranker.py::rerank()<br/>保留 top8"]
+    F --> G["rag/context.py::build_chat_context()<br/>[S1] 来源上下文"]
+    D -->|否| H{"chat_context.py::_read_text()<br/>file_pages 存在?"}
+    H -->|是| I["ocr/service.py::get_pages_text()"]
+    H -->|否| J{"chat_context.py::_render_context()<br/>原文件 > 10MB?"}
+    J -->|是| K["标记 skipped<br/>提示 read_task_file"]
+    J -->|否| L["document/parsers.py::parse_pdf()"]
+    G --> M["conversation/chat_prompts.py::build_messages()"]
+    I --> M
+    L --> M
+    K --> M
+    M --> N{"mode == work?"}
+    N -->|chat| O["model/service.py::stream_chat()"]
+    N -->|work| P["model/service.py::complete_chat()<br/>工具 pre-pass（最多 4 轮）"]
+    P --> O
+    O --> Q["conversation/citations.py::extract_citations()"]
+    Q --> R["conversation/service.py::append_message()<br/>Message + SSE"]
 ```
 
-图例：
+**图 2：PDF 页面准备（前端 `frontend/src/components/FilePreviewModal.vue`；后端 `backend/app/api/v1/ocr.py`、`backend/app/modules/ocr/`、`backend/app/modules/document/`）**
 
-- 实线：主路径；
-- 虚线：可选/支线；
-- 橙色菱形：判断点，节点内标注了判断所在文件/函数；
-- 灰色虚线边框：非必要/支撑模块。
+```mermaid
+flowchart TD
+    A["FilePreviewModal.vue::startOcr"] --> B["api/v1/ocr.py::start_ocr"]
+    B --> C["ocr/service.py::start_job()"]
+    C --> D["document/pdf_router.py::inspect_pdf()"]
+    D --> E{"每页 coverage >= 70?"}
+    E -->|是| F["document/vlm_ocr.py::VlmOcrClient.recognize_page()"]
+    E -->|否| G["ocr/service.py::run_job()<br/>PyMuPDF page.get_text()"]
+    F --> H["file_pages"]
+    G --> H
+    H --> I["ocr/service.py::run_job()<br/>ocr_jobs completed"]
+    I --> J["rag/service.py::invalidate_file()<br/>旧 RAG 索引失效"]
+    H --> K["FilePreviewModal.vue::startPolling()<br/>GET /files/{id}/ocr"]
+```
 
-分支判断点：
+**图 3：RAG 索引与召回（前端 `frontend/src/components/FilePreviewModal.vue`；后端 `backend/app/api/v1/rag.py`、`backend/app/modules/rag/`）**
 
-| 判断 | 判断位置 | 分支 |
-|---|---|---|
-| `file_pages` 是否存在 | `chat_context._read_text()` | 有 → 读页文本；无 → 判断原文大小 |
-| 原文件是否 >10MB | `chat_context._render_context()` | 是 → 标记 skipped；否 → 解析原文 |
-| `mode` 是否为 `work` | `chat_turn.prepare_chat_turn()` | chat → 直接流式回答；work → 工具 pre-pass |
-| `tool_calls` 是否非空 | `chat_turn.run_chat_turn()` | 是 → 执行工具并回灌，最多 4 轮；否 → 最终流式回答 |
-| PDF 每页 `coverage` 是否 ≥70 | `pdf_router.inspect_pdf()` | 是 → VLM OCR；否 → PyMuPDF 文本层 |
+```mermaid
+flowchart TD
+    subgraph INDEX["索引侧"]
+        A["FilePreviewModal.vue::startIndex()"] --> B["api/v1/rag.py::start_index"]
+        B --> C["rag/service.py::start_job()"]
+        C --> D["rag/service.py::run_job()<br/>读取 file_pages"]
+        D --> E["rag/chunker.py::split_pages()"]
+        E --> F["file_chunks"]
+        F --> G["rag/embeddings.py::EmbeddingClient.embed_texts()"]
+        G --> H["chunk_embeddings"]
+        H --> I["index_jobs completed"]
+        I --> J["FilePreviewModal.vue::startIndexPolling()<br/>GET /files/{id}/index"]
+    end
 
-从哪开始：
+    subgraph QUERY["提问侧"]
+        Q["用户问题"] --> R["rag/retriever.py::retrieve()<br/>召回 top20"]
+        R --> S["rag/reranker.py::rerank()<br/>保留 top8"]
+        S --> T["rag/context.py::build_chat_context()<br/>[S1] 来源上下文"]
+    end
 
-- Chat：`ChatPanel` → `POST /tasks/{id}/messages`；
-- PDF：`FilePreviewModal` → `POST /files/{id}/ocr`；
-- Execution：`TaskView` → `POST /tasks/{id}/executions`；
-- 文件：`Library/Project` → `POST /files`。
+    H -.-> R
+    T --> U["Chat 生成 + Citation"]
+```
 
-PDF 的 `file_pages` 是一个前置结果：OCR 任务生成后，Chat 只负责读取；没有页文本时才回退到原文解析。
+**图 4：Execution 确定性 Pipeline（前端 `frontend/src/api/endpoints.ts`、`frontend/src/components/RunProgress.vue`；后端 `backend/app/api/v1/executions.py`、`backend/app/modules/execution/`）**
 
-#### 5.1.2 各层文件负责什么
+```mermaid
+flowchart LR
+    A["TaskView"] --> B["endpoints.ts::createExecution()"]
+    B --> C["api/v1/executions.py::create_execution"]
+    C --> D["execution/service.py::create_execution()"]
+    D --> E["execution/scheduler.py::enqueue()"]
+    E --> F["execution/pipeline.py::run_execution()"]
+    F --> G["model/service.py"]
+    G --> H["artifact/service.py"]
+    H --> I["RunProgress.vue<br/>SSE 进度/结果"]
+    I --> A
+```
+
+#### 5.1.3 核心数据落点
 
 ```text
-前端
-├── ChatPanel.vue                 收集输入、展示流式回答
-└── api/chat.ts                   发 POST、解析 SSE
-
-后端入口
-└── api/v1/chat.py                校验参数、返回 SSE
-
-Chat 主干
-├── conversation/chat_turn.py     准备请求并驱动模型/工具/保存
-├── conversation/chat_prompts.py  system 提示 + 历史消息
-├── conversation/chat_context.py  文件上下文、预算、citation 来源
-├── conversation/tools.py         受控工具 allowlist / 执行入口
-├── conversation/citations.py     [文件名 p.N] 提取与校验
-└── conversation/service.py       消息、历史、usage
-
-模型与上下文
-├── model/service.py              provider 解析、流式/非流式调用
-├── context/service.py            Task 可用文件
-├── ocr/service.py                读取 file_pages
-└── document/parsers.py           PDF 用 PyMuPDF，文本用解码器
-
-成果与数据
-├── artifact/service.py           保存成果、回填来源
-├── */repository.py               拼 SQL、读写数据库
-└── */models.py                   SQLAlchemy 表定义
+files → file_pages → file_chunks → chunk_embeddings
+messages.metadata.citations：本轮引用来源
+executions → artifacts：执行产物
 ```
 
-#### 5.1.3 数据形态怎么变化
-
-```text
-HTTP JSON
-  {content, mode, provider, model, file_ids, skill_id}
-        ↓
-ChatRequest（Pydantic DTO）
-        ↓
-Task / Conversation / ChatFileContext / history
-        ↓
-ChatTurnPlan（一轮请求的完整准备结果）
-        ↓
-模型 messages 数组
-        ↓
-ChatTurnEvent（结构化事件）
-        ↓
-SSE 文本帧
-        ↓
-前端消息列表
-        ↓
-Message + metadata 落库
-```
-
+Chat 回答落在 Message；Execution 结果落在 Artifact；页面文本、RAG 分片与向量都是可重建的派生数据。
 
 ### 5.2 Chat：行为约束
 
@@ -514,6 +467,8 @@ Message + metadata 落库
 - 历史只取 `context_start_sequence` 之后、最近 `CHAT_HISTORY_LIMIT` 条。
 - 工具失败显式回传，不伪装成功。
 - 自动文件上下文与工具读取是两条路径：前者由 `chat_context.py` 处理，后者由模型主动调用 `read_task_file`。
+- 长文档优先 RAG（已索引块 ≥ `rag_min_chunks`）；小文档继续全文，不能把两者混成一条无预算的全文拼接。
+- RAG 路径只允许引用本轮片段编号 `[S1]`，全文路径兼容 `[文件名 p.N]`；服务端校验后才写入 `metadata.citations`。
 
 ### 5.3 Execution（确定性 Pipeline）
 
@@ -587,7 +542,7 @@ GET  /api/v1/files/{file_id}/index   # 查询索引任务
 规则：
 
 - 索引输入必须是 `file_pages`；没有页文本先做页面准备；
-- 只有已索引块达到 `rag_min_chunks` 才优先走 RAG，小文档继续全文；
+- 召回默认 `top20`，重排保留 `top8`；只有已索引块达到 `rag_min_chunks` 才优先走 RAG，小文档继续全文；
 - 召回按当前 Task 可用文件过滤，不跨 Task 读取；
 - embedding 使用本地 Ollama `bge-m3`，不引入 pgvector/外部向量库；
 - embedding/索引失败显式记录，不能冒充完成。

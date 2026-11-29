@@ -1,6 +1,7 @@
 # 模块职责：RAG 轻量重排：融合向量分与关键词分，去重并保留 TopK。
 # 对外函数：
-# - rerank(candidates, *, top_k=8)：返回排序后的候选。
+# - rerank(candidates, *, top_k=20)：返回排序后的候选。
+#   注意：Chat 实际传入 settings.rag_rerank_top_k，不依赖该默认值。
 from __future__ import annotations
 
 from app.modules.rag.retriever import RetrievedChunk

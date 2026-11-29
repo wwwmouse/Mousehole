@@ -59,7 +59,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=[],
         help="只评测指定文件；可重复，不填则使用全部已索引文件",
     )
-    parser.add_argument("--top-k", type=int, default=25)
+    parser.add_argument("--top-k", type=int, default=20)
     return parser
 
 
