@@ -28,9 +28,13 @@ from app.modules.conversation.chat_context import (
     build_file_context_async,
 )
 from app.modules.conversation.chat_prompts import MODE_WORK, build_messages
-from app.modules.conversation.citations import extract_citations
+from app.modules.conversation.citations import citation_status, extract_citations
 from app.modules.conversation.schemas import ChatRequest
 from app.modules.model import service as model_service
+from app.modules.rag.query import (
+    build_retrieval_queries,
+    build_retrieval_query,
+)
 from app.modules.skill import service as skill_service
 from app.modules.task import service as task_service
 from app.modules.workspace import service as workspace_service
@@ -121,13 +125,24 @@ async def prepare_chat_turn(
     file_budget = max(
         4_000, min(CHAT_FILE_BUDGET_TOKENS, context_budget - 6_000)
     )
+    history_before = conversation_service.list_recent_messages(
+        session,
+        conversation.id,
+        limit=get_settings().chat_history_limit,
+        min_sequence=conversation.context_start_sequence,
+    )
+    retrieval_query = build_retrieval_query(payload.content, history_before)
+    retrieval_queries = build_retrieval_queries(
+        payload.content, history_before
+    )
     file_context = await build_file_context_async(
         session,
         task,
         skill,
         payload.file_ids,
         budget_tokens=file_budget,
-        query=payload.content,
+        query=retrieval_query,
+        retrieval_queries=retrieval_queries,
     )
     skill_meta = (
         {"id": skill.id, "name": skill.name} if skill is not None else None
@@ -459,6 +474,7 @@ async def run_chat_turn(
         return
 
     citations = extract_citations(content, plan.file_context)
+    citation_info = citation_status(content, plan.file_context)
 
     try:
         with factory() as persist_session:
@@ -483,6 +499,8 @@ async def run_chat_turn(
                     "artifacts": len(created_artifacts),
                     "executions": len(created_executions),
                     "citations": citations,
+                    "citation_status": citation_info["status"],
+                    "invalid_source_ids": citation_info["invalid_source_ids"],
                 },
             )
             task_usage = conversation_service.bump_task_usage(
@@ -517,5 +535,6 @@ async def run_chat_turn(
             "artifacts": created_artifacts,
             "executions": created_executions,
             "citations": citations,
+            "citation_status": citation_info["status"],
         },
     )

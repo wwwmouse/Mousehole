@@ -63,3 +63,24 @@ def extract_citations(
                 result.append(citation)
             break
     return result
+
+
+def citation_status(
+    content: str, file_context: ChatFileContext | None
+) -> dict:
+    """对引用做后验检查；不改变回答，只给 UI/元数据一个显式状态。"""
+    if file_context is None or not file_context.citations:
+        return {"status": "not_applicable", "invalid_source_ids": []}
+    valid = extract_citations(content, file_context)
+    if not valid:
+        return {"status": "missing", "invalid_source_ids": []}
+    raw_ids = {match.group(1) for match in _SOURCE_RE.finditer(content)}
+    valid_ids = {
+        str(citation.get("source_id"))
+        for citation in valid
+        if citation.get("source_id")
+    }
+    invalid = sorted(raw_ids - valid_ids)
+    if invalid:
+        return {"status": "partial", "invalid_source_ids": invalid}
+    return {"status": "grounded", "invalid_source_ids": []}

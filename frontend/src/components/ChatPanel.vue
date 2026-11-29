@@ -528,6 +528,22 @@ onBeforeUnmount(() => {
               {{ citation.source_id ? `[${citation.source_id}] ` : '' }}{{ citation.filename }} p.{{ citation.page_no }}
             </button>
           </div>
+          <div
+            v-if="
+              message.role === 'assistant' &&
+              (message.metadata?.citation_status === 'missing' ||
+                message.metadata?.citation_status === 'partial')
+            "
+            class="message-citation-warning"
+          >
+            <AppIcon name="alert" :size="12" />
+            <span v-if="message.metadata.citation_status === 'missing'">
+              未找到可核验的资料引用，回答可能没有依据，请谨慎使用。
+            </span>
+            <span v-else>
+              部分引用无法核验，请点击来源确认。
+            </span>
+          </div>
         </article>
         </template>
 
@@ -902,6 +918,15 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   margin-top: 8px;
+}
+
+.message-citation-warning {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  color: var(--warning);
+  font-size: 11.5px;
 }
 
 .message-citations__label {

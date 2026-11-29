@@ -200,6 +200,8 @@ export interface ChatMessageMetadata {
   artifacts?: number
   executions?: number
   citations?: Citation[]
+  citation_status?: 'grounded' | 'partial' | 'missing' | 'not_applicable'
+  invalid_source_ids?: string[]
 }
 
 export interface Citation {

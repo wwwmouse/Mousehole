@@ -42,3 +42,18 @@ def test_split_pages_skips_blank_pages() -> None:
 def test_split_pages_rejects_invalid_overlap() -> None:
     with pytest.raises(ValueError):
         split_pages([(1, "内容")], chunk_size=100, chunk_overlap=100)
+
+
+def test_table_page_uses_larger_chunk() -> None:
+    table = "\n".join(
+        f"JS1000{i:02d} 课程{i} 3 48 3 1 必修" for i in range(1, 20)
+    )
+    chunks = split_pages(
+        [(1, table)],
+        chunk_size=300,
+        chunk_overlap=20,
+        table_chunk_size=2_000,
+    )
+    assert len(chunks) == 1
+    assert chunks[0].page_no == 1
+    assert len(chunks[0].text) > 300

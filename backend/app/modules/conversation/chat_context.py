@@ -250,6 +250,8 @@ def _try_rag_context(
     entries: list[tuple[File, str, str | None]],
     query: str,
     budget_tokens: int,
+    *,
+    queries: list[str] | None = None,
 ) -> ChatFileContext | None:
     """优先使用已索引分片；索引不足或 embedding 失败时回退全文。"""
     file_ids = []
@@ -274,6 +276,7 @@ def _try_rag_context(
                 budget_tokens,
                 get_settings().rag_context_budget_tokens,
             ),
+            queries=queries,
         )
     except Exception:  # noqa: BLE001 - RAG 失败应回退到全文，不阻断聊天
         import logging
@@ -292,11 +295,18 @@ def build_file_context(
     budget_tokens: int = CHAT_FILE_BUDGET_TOKENS,
     *,
     query: str | None = None,
+    retrieval_queries: list[str] | None = None,
 ) -> ChatFileContext | None:
     """Synchronous variant (tests, non-async callers)."""
     entries = _collect_entries(session, task, skill, extra_file_ids)
     if query:
-        rag_context = _try_rag_context(session, entries, query, budget_tokens)
+        rag_context = _try_rag_context(
+            session,
+            entries,
+            query,
+            budget_tokens,
+            queries=retrieval_queries,
+        )
         if rag_context is not None:
             return rag_context
     storage = storage_module.get_storage()
@@ -332,6 +342,7 @@ async def build_file_context_async(
     timeout_seconds: float | None = None,
     *,
     query: str | None = None,
+    retrieval_queries: list[str] | None = None,
 ) -> ChatFileContext | None:
     """Async variant: DB work on the loop thread, parsing in a worker thread."""
     timeout = float(
@@ -341,7 +352,13 @@ async def build_file_context_async(
     )
     entries = _collect_entries(session, task, skill, extra_file_ids)
     if query:
-        rag_context = _try_rag_context(session, entries, query, budget_tokens)
+        rag_context = _try_rag_context(
+            session,
+            entries,
+            query,
+            budget_tokens,
+            queries=retrieval_queries,
+        )
         if rag_context is not None:
             return rag_context
     storage = storage_module.get_storage()

@@ -20,7 +20,6 @@ class RetrievedChunk:
     vector_score: float
     keyword_score: float = 0.0
 
-
 def _cosine(a: list[float], b: list[float]) -> float:
     if len(a) != len(b) or not a:
         return 0.0
@@ -57,31 +56,85 @@ def retrieve(
     model: str | None = None,
     top_k: int = 20,
 ) -> list[RetrievedChunk]:
-    if not file_ids or not query.strip():
+    return retrieve_many(
+        session,
+        file_ids,
+        [query],
+        client=client,
+        model=model,
+        top_k=top_k,
+    )
+
+
+def retrieve_many(
+    session: Session,
+    file_ids: list[uuid.UUID],
+    queries: list[str],
+    *,
+    client: EmbeddingClient | None = None,
+    model: str | None = None,
+    top_k: int = 20,
+) -> list[RetrievedChunk]:
+    """多 query 召回：取每个分片在所有 query 下的最高分。
+
+    用于“比较多个专业/多个条件”的问题，避免单个 query 只偏向其中一个专业。
+    """
+    cleaned = [query.strip() for query in queries if query.strip()]
+    if not file_ids or not cleaned:
         return []
     owns_client = False
     if client is None:
         client = EmbeddingClient()
         owns_client = True
+    model_name = model or client.config.model
     try:
-        query_vector = client.embed_texts([query])[0]
+        query_vectors = client.embed_texts(cleaned)
     finally:
         if owns_client:
             client.close()
 
-    model_name = model or client.config.model
     rows = repository.list_chunks_with_embeddings(
         session, file_ids, model=model_name
     )
+    if not rows:
+        return []
+
+    # 每个 query 先排序，再用 RRF 融合；比较多个专业时，避免某个
+    # query 的语义偏向把另一个专业的有效页挤出结果。
+    score_matrix = [
+        [
+            _cosine(query_vector, embedding.vector)
+            for query_vector in query_vectors
+        ]
+        for _chunk, embedding in rows
+    ]
+    rrf_scores = [0.0] * len(rows)
+    for query_index in range(len(query_vectors)):
+        ordered = sorted(
+            range(len(rows)),
+            key=lambda row_index: score_matrix[row_index][query_index],
+            reverse=True,
+        )
+        for rank, row_index in enumerate(ordered, start=1):
+            rrf_scores[row_index] += 1.0 / (60 + rank)
+
     results: list[RetrievedChunk] = []
-    for chunk, embedding in rows:
-        vector_score = _cosine(query_vector, embedding.vector)
+    for index, (chunk, _embedding) in enumerate(rows):
+        vector_score = max(score_matrix[index], default=0.0)
+        keyword = max(
+            (keyword_score(query, chunk.text) for query in cleaned),
+            default=0.0,
+        )
         results.append(
             RetrievedChunk(
                 chunk=chunk,
                 vector_score=vector_score,
-                keyword_score=keyword_score(query, chunk.text),
+                keyword_score=keyword,
             )
         )
-    results.sort(key=lambda item: item.vector_score, reverse=True)
-    return results[: max(1, top_k)]
+    order = sorted(
+        range(len(results)),
+        key=lambda index: rrf_scores[index],
+        reverse=True,
+    )
+    return [results[index] for index in order[: max(1, top_k)]]

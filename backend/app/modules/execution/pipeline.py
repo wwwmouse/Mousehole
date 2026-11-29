@@ -20,6 +20,7 @@ from app.modules.execution import repository
 from app.modules.execution import service as execution_service
 from app.modules.execution.events import event_bus
 from app.modules.execution.prompts import summary_messages
+from app.modules.file.models import File
 from app.modules.skill import service as skill_service
 from app.modules.model import service as model_service
 from app.modules.task.models import Task
@@ -203,74 +204,126 @@ async def run_execution(
         finish_step(output_summary=f"{len(available.available)} 个可用文件")
         _check_cancel(cancel_check, execution_id)
 
+        # 已索引长文档优先走 RAG，避免再次解析全文/超预算摘要。
+        rag_context = None
+        try:
+            from app.modules.rag import service as rag_service
+
+            rag_context = rag_service.build_execution_context(session, task)
+        except Exception:  # noqa: BLE001 - RAG 失败回退全文，不阻断 Execution
+            logger.exception(
+                "execution %s: RAG context failed, fallback to full text",
+                execution_id,
+            )
+
         # 2) parse documents (explicit failure, never silently skipped).
         # Read/parse runs in a worker thread with a timeout (Phase 5 H1) so a
         # large PDF cannot block the event loop, API or SSE.
         start_step("parse_documents", "解析文档")
-        parse_timeout = get_settings().parse_timeout_seconds
-        texts = await builder.collect_file_texts_async(
-            session, task, timeout_seconds=parse_timeout
-        )
-        texts += await builder.collect_skill_asset_texts_async(
-            session, skill, timeout_seconds=parse_timeout
-        )
-        estimated = sum(builder.estimate_tokens(item.text) for item in texts)
-        finish_step(output_summary=f"{len(texts)} 个文件，约 {estimated} tokens")
+        if rag_context is not None:
+            finish_step(
+                status="skipped",
+                output_summary=f"使用 RAG 索引片段 {len(rag_context.citations)} 条",
+            )
+        else:
+            parse_timeout = get_settings().parse_timeout_seconds
+            texts = await builder.collect_file_texts_async(
+                session, task, timeout_seconds=parse_timeout
+            )
+            texts += await builder.collect_skill_asset_texts_async(
+                session, skill, timeout_seconds=parse_timeout
+            )
+            estimated = sum(
+                builder.estimate_tokens(item.text) for item in texts
+            )
+            finish_step(
+                output_summary=f"{len(texts)} 个文件，约 {estimated} tokens"
+            )
         _check_cancel(cancel_check, execution_id)
 
-        # 3) build context (direct or two-stage summary; no embeddings/RAG)
+        # 3) build context (RAG when indexed; otherwise direct/two-stage summary)
         budget = builder.compute_budget(workspace, provider, model, max_tokens)
         start_step(
             "build_context",
             "构建上下文",
             input_summary=f"上下文预算 {budget} tokens",
         )
-        plan = builder.plan_context(texts, budget)
-        if plan.mode == "summarized":
-            summaries: list[str] = []
-            for index, batch in enumerate(plan.batches, start=1):
-                _check_cancel(cancel_check, execution_id)
-                batch_context = builder.render_context(batch)
-                summary, usage = await _collect_model(
-                    stream,
-                    execution_id,
-                    provider=provider,
-                    model=model,
-                    messages=summary_messages(f"批次 {index}", batch_context),
-                    temperature=temperature,
-                    max_tokens=min(max_tokens or 1024, 1024),
-                    cancel_check=cancel_check,
+        if rag_context is not None:
+            context_text = rag_context.text
+            source_by_file = {
+                entry.file.id: entry.source
+                for entry in available.available
+            }
+            for item in rag_context.files:
+                try:
+                    file_id = uuid.UUID(str(item.get("file_id")))
+                except (ValueError, TypeError):
+                    continue
+                file_row = session.get(File, file_id)
+                if file_row is None:
+                    continue
+                execution_service.record_file_usage(
+                    session,
+                    execution,
+                    file=file_row,
+                    source_type=source_by_file.get(
+                        file_id, "project_inherited"
+                    ),
+                    usage_mode="direct",
                 )
-                usage_total = _merge_usage(usage_total, usage)
-                summaries.append(summary)
-                for item in batch:
+            session.commit()
+            finish_step(
+                output_summary=f"RAG 上下文：{len(rag_context.citations)} 个片段"
+            )
+        else:
+            plan = builder.plan_context(texts, budget)
+            if plan.mode == "summarized":
+                summaries: list[str] = []
+                for index, batch in enumerate(plan.batches, start=1):
+                    _check_cancel(cancel_check, execution_id)
+                    batch_context = builder.render_context(batch)
+                    summary, usage = await _collect_model(
+                        stream,
+                        execution_id,
+                        provider=provider,
+                        model=model,
+                        messages=summary_messages(
+                            f"批次 {index}", batch_context
+                        ),
+                        temperature=temperature,
+                        max_tokens=min(max_tokens or 1024, 1024),
+                        cancel_check=cancel_check,
+                    )
+                    usage_total = _merge_usage(usage_total, usage)
+                    summaries.append(summary)
+                    for item in batch:
+                        execution_service.record_file_usage(
+                            session,
+                            execution,
+                            file=item.file,
+                            source_type=item.source_type,
+                            usage_mode="summarized",
+                        )
+                session.commit()
+                context_text = "\n\n".join(
+                    f"### 批次 {index} 摘要\n{text}"
+                    for index, text in enumerate(summaries, start=1)
+                )
+                finish_step(
+                    output_summary=f"分批摘要：{len(plan.batches)} 批 / {len(texts)} 个文件"
+                )
+            else:
+                context_text = plan.context_text
+                for item in plan.files:
                     execution_service.record_file_usage(
                         session,
                         execution,
                         file=item.file,
                         source_type=item.source_type,
-                        usage_mode="summarized",
+                        usage_mode="direct",
                     )
-            session.commit()
-            context_text = "\n\n".join(
-                f"### 批次 {index} 摘要\n{text}"
-                for index, text in enumerate(summaries, start=1)
-            )
-            finish_step(
-                output_summary=f"分批摘要：{len(plan.batches)} 批 / {len(texts)} 个文件"
-            )
-        else:
-            context_text = plan.context_text
-            for item in plan.files:
-                execution_service.record_file_usage(
-                    session,
-                    execution,
-                    file=item.file,
-                    source_type=item.source_type,
-                    usage_mode="direct",
-                )
-            session.commit()
-            finish_step(output_summary=f"直接上下文：{len(texts)} 个文件")
+                session.commit()
+                finish_step(output_summary=f"直接上下文：{len(texts)} 个文件")
         _check_cancel(cancel_check, execution_id)
 
         # 4) model inference
@@ -288,6 +341,20 @@ async def run_execution(
         usage_total = _merge_usage(usage_total, usage)
         if not content:
             raise ProviderError("模型没有返回任何内容", transient=False)
+        if rag_context is not None:
+            # Execution 没有 Artifact citation 表；把来源表附在成果末尾，
+            # 让 [S1] 仍可被人工追溯。
+            source_lines = [
+                f"- [{item.get('source_id')}] "
+                f"{item.get('filename')} p.{item.get('page_no')}"
+                for item in rag_context.citations
+            ]
+            if source_lines:
+                content = (
+                    content
+                    + "\n\n---\n### 引用来源\n"
+                    + "\n".join(source_lines)
+                )
         finish_step(output_summary=f"生成 {len(content)} 字符")
         _check_cancel(cancel_check, execution_id)
 

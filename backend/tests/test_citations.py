@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.modules.conversation.citations import extract_citations
+from app.modules.conversation.citations import citation_status, extract_citations
 from app.modules.conversation.chat_context import ChatFileContext
 
 
@@ -72,3 +72,24 @@ def test_extract_citations_supports_rag_source_ids() -> None:
 
 def test_extract_citations_without_context_is_empty() -> None:
     assert extract_citations("[学生手册.pdf p.37]", None) == []
+
+
+def test_citation_status_detects_missing_and_invalid_sources() -> None:
+    context = ChatFileContext(
+        text="context",
+        citations=[
+            {
+                "source_id": "S1",
+                "chunk_id": "chunk-1",
+                "file_id": "11111111-1111-4111-8111-111111111111",
+                "filename": "学生手册.pdf",
+                "page_no": 37,
+            }
+        ],
+    )
+    assert citation_status("没有引用", context)["status"] == "missing"
+    assert citation_status("引用 [S9]", context)["status"] == "missing"
+    assert citation_status("引用 [S1]", context)["status"] == "grounded"
+    partial = citation_status("引用 [S1] 和 [S9]", context)
+    assert partial["status"] == "partial"
+    assert partial["invalid_source_ids"] == ["S9"]

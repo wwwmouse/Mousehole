@@ -202,7 +202,7 @@ RAG/向量库/embedding；Office/OCR/音视频；MCP/GitHub/IDE/外部 Agent；�
 ### 4.5 非目标
 
 - Office（DOCX/XLSX/PPTX）解析与导出；
-- query rewrite、多路召回的深度调优、独立重排模型的训练/微调；
+- 更复杂的 query rewrite、多路召回调优、独立重排模型的训练/微调；
 - 扫描件版面还原、表格结构还原、手写 OCR；
 - UI 全站重写（放到 M4，核心链路稳定后再做）。
 

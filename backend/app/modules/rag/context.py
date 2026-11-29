@@ -10,8 +10,58 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.modules.context.builder import estimate_tokens
 from app.modules.file.models import File
+from app.modules.rag import repository
 from app.modules.rag.reranker import rerank
-from app.modules.rag.retriever import retrieve
+from app.modules.rag.retriever import (
+    RetrievedChunk,
+    keyword_score,
+    retrieve_many,
+)
+
+
+def _expand_neighbors(
+    session: Session,
+    selected: list[RetrievedChunk],
+    query: str,
+    *,
+    window: int,
+    max_extra: int,
+) -> list[RetrievedChunk]:
+    """把命中页附近的块插入上下文；主要服务课程表/跨页问题。"""
+    if window <= 0 or max_extra <= 0:
+        return selected
+    result: list[RetrievedChunk] = []
+    seen: set[uuid.UUID] = set()
+    extra = 0
+    for item in selected:
+        if item.chunk.id not in seen:
+            seen.add(item.chunk.id)
+            result.append(item)
+        if extra >= max_extra:
+            continue
+        for neighbor in repository.list_page_window_chunks(
+            session,
+            item.chunk.file_id,
+            page_start=item.chunk.page_start,
+            page_end=item.chunk.page_end,
+            window=window,
+        ):
+            if extra >= max_extra:
+                break
+            if neighbor.id in seen:
+                continue
+            seen.add(neighbor.id)
+            extra += 1
+            result.append(
+                RetrievedChunk(
+                    chunk=neighbor,
+                    vector_score=item.vector_score * 0.85,
+                    keyword_score=keyword_score(query, neighbor.text),
+                )
+            )
+            # 每个命中块只带一个邻页，避免单一页占满扩展名额。
+            break
+    return result
 
 
 def _source_header(
@@ -31,6 +81,11 @@ def build_chat_context(
     *,
     budget_tokens: int | None = None,
     client=None,
+    candidates: list[RetrievedChunk] | None = None,
+    queries: list[str] | None = None,
+    recall_top_k: int | None = None,
+    rerank_top_k: int | None = None,
+    expand_neighbors: bool = True,
 ):
     """返回 ChatFileContext；没有可用结果时返回 None。"""
     from app.modules.conversation.chat_context import ChatFileContext
@@ -41,19 +96,32 @@ def build_chat_context(
         if budget_tokens is not None
         else settings.rag_context_budget_tokens
     )
-    candidates = retrieve(
-        session,
-        file_ids,
-        query,
-        client=client,
-        model=client.config.model if client is not None else None,
-        top_k=settings.rag_recall_top_k,
-    )
+    if candidates is None:
+        query_list = queries or [query]
+        candidates = retrieve_many(
+            session,
+            file_ids,
+            query_list,
+            client=client,
+            model=client.config.model if client is not None else None,
+            top_k=recall_top_k or settings.rag_recall_top_k,
+        )
     if not candidates:
         return None
-    selected = rerank(candidates, top_k=settings.rag_rerank_top_k)
+    selected = rerank(
+        candidates,
+        top_k=rerank_top_k or settings.rag_rerank_top_k,
+    )
     if not selected:
         return None
+    if expand_neighbors:
+        selected = _expand_neighbors(
+            session,
+            selected,
+            query,
+            window=settings.rag_page_window,
+            max_extra=settings.rag_neighbor_max_chunks,
+        )
 
     file_rows: dict[uuid.UUID, File] = {}
     for item in selected:
@@ -65,6 +133,7 @@ def build_chat_context(
     lines = [
         "## 检索到的资料片段",
         "以下片段来自当前 Task 可用文件。回答时只能引用片段编号 [S1]、[S2]；"
+        "片段标题已给出文件名和页码，不要自行改写页码；"
         "片段没有覆盖的事实不要编造来源。",
     ]
     citations: list[dict] = []

@@ -20,6 +20,7 @@ export interface ChatStreamDone {
     source_id?: string
     chunk_id?: string
   }>
+  citation_status?: 'grounded' | 'partial' | 'missing' | 'not_applicable'
 }
 
 export interface ChatToolCall {
@@ -128,6 +129,14 @@ export function normaliseChatEvent(
     }
   }
   if (event === 'done') {
+    const citationStatus = asString(data.citation_status)
+    const validCitationStatus =
+      citationStatus === 'grounded' ||
+      citationStatus === 'partial' ||
+      citationStatus === 'missing' ||
+      citationStatus === 'not_applicable'
+        ? citationStatus
+        : undefined
     return {
       type: 'done',
       data: {
@@ -152,6 +161,7 @@ export function normaliseChatEvent(
               }))
               .filter((item) => item.file_id && item.page_no > 0)
           : [],
+        citation_status: validCitationStatus,
       },
     }
   }

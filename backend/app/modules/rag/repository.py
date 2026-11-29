@@ -142,6 +142,30 @@ def list_chunks(session: Session, file_id: uuid.UUID) -> list[FileChunk]:
     )
 
 
+def list_page_window_chunks(
+    session: Session,
+    file_id: uuid.UUID,
+    *,
+    page_start: int,
+    page_end: int,
+    window: int = 1,
+) -> list[FileChunk]:
+    """取命中页附近的分片，用于表格/跨页问题的邻页扩展。"""
+    low = max(1, page_start - max(0, window))
+    high = page_end + max(0, window)
+    return list(
+        session.scalars(
+            select(FileChunk)
+            .where(
+                FileChunk.file_id == file_id,
+                FileChunk.page_start >= low,
+                FileChunk.page_start <= high,
+            )
+            .order_by(FileChunk.chunk_index)
+        )
+    )
+
+
 def chunk_count(session: Session, file_ids: list[uuid.UUID]) -> int:
     if not file_ids:
         return 0

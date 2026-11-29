@@ -63,9 +63,15 @@ class Settings(BaseSettings):
     rag_embedding_timeout_seconds: float = 120.0
     rag_chunk_size: int = 900
     rag_chunk_overlap: int = 120
+    # 课程表等表格页可放宽块大小；默认为 900 以保持检索精度，
+    # 需要时再显式调大（调大后应重新评测并重建索引）。
+    rag_table_chunk_size: int = 900
     rag_recall_top_k: int = 20
-    rag_rerank_top_k: int = 8
+    rag_rerank_top_k: int = 12
     rag_context_budget_tokens: int = 8_000
+    # 命中表格/课程页时，把相邻页一起放进上下文，弥补单页分片。
+    rag_page_window: int = 2
+    rag_neighbor_max_chunks: int = 12
     # 只有索引块达到该数量才优先走 RAG；小文档继续全文。
     rag_min_chunks: int = 20
 

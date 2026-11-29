@@ -372,10 +372,11 @@ Chat 与 Execution 是两条消费链路；它们共用文件、页面准备、R
 flowchart TD
     A["ChatPanel.vue"] --> B["api/v1/chat.py::send_message"]
     B --> C["conversation/chat_turn.py::prepare_chat_turn()"]
-    C --> D{"chat_context.py::_try_rag_context()<br/>已索引且块数 >= rag_min_chunks?"}
-    D -->|是| E["rag/retriever.py::retrieve()<br/>召回 top20"]
-    E --> F["rag/reranker.py::rerank()<br/>保留 top8"]
-    F --> G["rag/context.py::build_chat_context()<br/>[S1] 来源上下文"]
+    C --> Q["rag/query.py::build_retrieval_queries()<br/>多轮/多专业 query"]
+    Q --> D{"chat_context.py::_try_rag_context()<br/>已索引且块数 >= rag_min_chunks?"}
+    D -->|是| E["rag/retriever.py::retrieve_many()<br/>RRF 召回 top20"]
+    E --> F["rag/reranker.py::rerank()<br/>保留 top12"]
+    F --> G["rag/context.py::build_chat_context()<br/>邻页扩展 + [S1]"]
     D -->|否| H{"chat_context.py::_read_text()<br/>file_pages 存在?"}
     H -->|是| I["ocr/service.py::get_pages_text()"]
     H -->|否| J{"chat_context.py::_render_context()<br/>原文件 > 10MB?"}
@@ -427,9 +428,9 @@ flowchart TD
     end
 
     subgraph QUERY["提问侧"]
-        Q["用户问题"] --> R["rag/retriever.py::retrieve()<br/>召回 top20"]
-        R --> S["rag/reranker.py::rerank()<br/>保留 top8"]
-        S --> T["rag/context.py::build_chat_context()<br/>[S1] 来源上下文"]
+        Q["用户问题"] --> R["rag/retriever.py::retrieve_many()<br/>RRF 召回 top20"]
+        R --> S["rag/reranker.py::rerank()<br/>保留 top12"]
+        S --> T["rag/context.py::build_chat_context()<br/>邻页 + [S1]"]
     end
 
     H -.-> R
@@ -469,6 +470,7 @@ Chat 回答落在 Message；Execution 结果落在 Artifact；页面文本、RAG
 - 自动文件上下文与工具读取是两条路径：前者由 `chat_context.py` 处理，后者由模型主动调用 `read_task_file`。
 - 长文档优先 RAG（已索引块 ≥ `rag_min_chunks`）；小文档继续全文，不能把两者混成一条无预算的全文拼接。
 - RAG 路径只允许引用本轮片段编号 `[S1]`，全文路径兼容 `[文件名 p.N]`；服务端校验后才写入 `metadata.citations`。
+- `citation_status` 为 `missing/partial` 时前端显示“未找到可核验引用/部分引用无法核验”，不把无依据回答伪装成有来源。
 
 ### 5.3 Execution（确定性 Pipeline）
 
@@ -524,13 +526,16 @@ file_pages
 → file_chunks（每块保留 page_start/page_end）
 → rag/embeddings.py（Ollama bge-m3）
 → chunk_embeddings（PostgreSQL JSON 向量）
-→ rag/retriever.py（按 Task 可用文件过滤 + 余弦召回）
-→ rag/reranker.py（向量分 + 关键词分融合）
-→ rag/context.py（[S1] 片段编号 + citation 来源）
+→ rag/query.py（多轮追问改写 / 多专业多 query）
+→ rag/retriever.py::retrieve_many（RRF 融合召回）
+→ rag/reranker.py（向量分 + 关键词分融合，保留 top12）
+→ rag/context.py（邻页扩展 + [S1] 片段编号 + citation 来源）
 → chat_prompts.py（RAG Citation Prompt）
 → Chat 回答
-→ citations.py 校验 [S1]
+→ citations.py 校验 [S1] + citation_status
 ```
+
+向量没有独立数据库：`chunk_embeddings.vector` 就是 PostgreSQL 中的 JSON 浮点数组；数据库文件由 `pgdata` 卷持久化。
 
 入口：
 
@@ -542,10 +547,13 @@ GET  /api/v1/files/{file_id}/index   # 查询索引任务
 规则：
 
 - 索引输入必须是 `file_pages`；没有页文本先做页面准备；
-- 召回默认 `top20`，重排保留 `top8`；只有已索引块达到 `rag_min_chunks` 才优先走 RAG，小文档继续全文；
+- 召回默认 `top20`，重排保留 `top12`，再按页窗口扩展邻页；
+- 多轮追问会合并上一轮用户问题；多专业问题会生成多个 query 后 RRF 融合；
+- 只有已索引块达到 `rag_min_chunks` 才优先走 RAG，小文档继续全文；
 - 召回按当前 Task 可用文件过滤，不跨 Task 读取；
 - embedding 使用本地 Ollama `bge-m3`，不引入 pgvector/外部向量库；
-- embedding/索引失败显式记录，不能冒充完成。
+- embedding/索引失败显式记录，不能冒充完成；
+- Execution 已复用 RAG 上下文，未索引时回退原全文/摘要 Pipeline。
 
 ---
 

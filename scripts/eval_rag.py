@@ -1,5 +1,10 @@
 #!/usr/bin/env python
-"""RAG 评测脚本：读取固定问题集，运行召回并输出 Recall/MRR。
+"""RAG 评测脚本：读取固定问题集，输出召回与最终上下文指标。
+
+输出的核心指标：
+- recall@k：top-k 是否命中 expected_pages
+- context_recall：重排/邻页扩展后的最终 [S#] 上下文是否命中
+- mrr / context_mrr：首个相关结果排名
 
 问题集格式（JSON 数组）：
 [
@@ -36,10 +41,13 @@ os.environ.setdefault("DATA_DIR", str(REPO_ROOT / "data"))
 
 import uuid  # noqa: E402
 
+from app.core.config import get_settings
 from app.infrastructure.database.session import get_session_factory
 from app.modules.file.models import File
+from app.modules.rag.context import build_chat_context
 from app.modules.rag.embeddings import EmbeddingClient
-from app.modules.rag.retriever import retrieve
+from app.modules.rag.query import build_retrieval_queries
+from app.modules.rag.retriever import retrieve_many
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -89,8 +97,11 @@ def main(argv: list[str] | None = None) -> int:
         } if file_ids else {}
         client = EmbeddingClient()
         details = []
-        hits = 0
+        retrieval_hits = 0
+        context_hits = 0
         rr_sum = 0.0
+        context_rr_sum = 0.0
+        settings = get_settings()
         try:
             for item in questions:
                 query = str(item.get("question", "")).strip()
@@ -101,39 +112,73 @@ def main(argv: list[str] | None = None) -> int:
                 expected_file = str(item.get("expected_file") or "")
                 if not query:
                     continue
-                candidates = retrieve(
+                candidates = retrieve_many(
+                    session,
+                    file_ids,
+                    build_retrieval_queries(query, []),
+                    client=client,
+                    top_k=args.top_k,
+                )
+
+                def matches(file_id: str, page_no: int) -> bool:
+                    page_matches = (
+                        not expected_pages or page_no in expected_pages
+                    )
+                    file_matches = (
+                        not expected_file
+                        or names.get(str(file_id)) == expected_file
+                    )
+                    return page_matches and file_matches
+
+                relevant_rank = None
+                for rank, candidate in enumerate(candidates, start=1):
+                    if matches(
+                        str(candidate.chunk.file_id),
+                        candidate.chunk.page_start,
+                    ):
+                        relevant_rank = rank
+                        break
+
+                context = build_chat_context(
                     session,
                     file_ids,
                     query,
                     client=client,
-                    top_k=args.top_k,
+                    candidates=candidates,
+                    budget_tokens=settings.rag_context_budget_tokens,
                 )
-                relevant_rank = None
-                for rank, candidate in enumerate(candidates, start=1):
-                    page_matches = (
-                        not expected_pages
-                        or candidate.chunk.page_start in expected_pages
-                        or candidate.chunk.page_end in expected_pages
-                    )
-                    file_matches = (
-                        not expected_file
-                        or names.get(str(candidate.chunk.file_id))
-                        == expected_file
-                    )
-                    if page_matches and file_matches:
-                        relevant_rank = rank
+                context_citations = context.citations if context else []
+                context_rank = None
+                for rank, citation in enumerate(context_citations, start=1):
+                    if matches(
+                        str(citation.get("file_id", "")),
+                        int(citation.get("page_no") or 0),
+                    ):
+                        context_rank = rank
                         break
-                hit = relevant_rank is not None
-                hits += int(hit)
+
+                retrieval_hit = relevant_rank is not None
+                context_hit = context_rank is not None
+                retrieval_hits += int(retrieval_hit)
+                context_hits += int(context_hit)
                 if relevant_rank:
                     rr_sum += 1.0 / relevant_rank
+                if context_rank:
+                    context_rr_sum += 1.0 / context_rank
                 details.append(
                     {
                         "question": query,
                         "expected_file": expected_file,
                         "expected_pages": sorted(expected_pages),
-                        "hit": hit,
+                        "hit": retrieval_hit,
                         "first_relevant_rank": relevant_rank,
+                        "context_hit": context_hit,
+                        "context_first_relevant_rank": context_rank,
+                        "context_pages": [
+                            int(citation.get("page_no") or 0)
+                            for citation in context_citations
+                        ],
+                        "context_citations": context_citations,
                         "results": [
                             {
                                 "file_id": str(candidate.chunk.file_id),
@@ -159,9 +204,18 @@ def main(argv: list[str] | None = None) -> int:
     total = len(details)
     summary = {
         "total_questions": total,
-        "hit_count": hits,
-        f"recall@{args.top_k}": round(hits / total, 4) if total else 0.0,
+        "retrieval_hit_count": retrieval_hits,
+        "context_hit_count": context_hits,
+        f"recall@{args.top_k}": (
+            round(retrieval_hits / total, 4) if total else 0.0
+        ),
+        "context_recall": (
+            round(context_hits / total, 4) if total else 0.0
+        ),
         "mrr": round(rr_sum / total, 4) if total else 0.0,
+        "context_mrr": (
+            round(context_rr_sum / total, 4) if total else 0.0
+        ),
     }
     payload = {"summary": summary, "questions": details}
     args.output.parent.mkdir(parents=True, exist_ok=True)

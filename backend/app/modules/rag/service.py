@@ -85,6 +85,7 @@ def build_chat_context(
     *,
     budget_tokens: int | None = None,
     client=None,
+    **kwargs,
 ):
     from app.modules.rag.context import build_chat_context as _build
 
@@ -94,6 +95,35 @@ def build_chat_context(
         query,
         budget_tokens=budget_tokens,
         client=client,
+        **kwargs,
+    )
+
+
+def build_execution_context(
+    session: Session,
+    task,
+    *,
+    query: str | None = None,
+):
+    """Execution 复用同一套 RAG；没有索引时返回 None 走原 Pipeline。"""
+    from app.modules.context import service as context_service
+
+    response = context_service.compute_task_files(session, task)
+    file_ids = [entry.file.id for entry in response.available]
+    if not file_ids or not should_use_rag(session, file_ids):
+        return None
+    text = query or "\n".join(
+        item
+        for item in (task.title, task.description or "")
+        if item
+    )
+    if not text.strip():
+        return None
+    return build_chat_context(
+        session,
+        file_ids,
+        text,
+        budget_tokens=get_settings().rag_context_budget_tokens,
     )
 
 
@@ -125,6 +155,7 @@ def run_job(
                 ((page.page_no, page.text) for page in pages),
                 chunk_size=get_settings().rag_chunk_size,
                 chunk_overlap=get_settings().rag_chunk_overlap,
+                table_chunk_size=get_settings().rag_table_chunk_size,
             )
             if not chunks:
                 raise UnprocessableError(

@@ -7,9 +7,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
+import re
 
 DEFAULT_CHUNK_SIZE = 900
 DEFAULT_CHUNK_OVERLAP = 120
+DEFAULT_TABLE_CHUNK_SIZE = 1_800
 
 # 中文文档优先按段落/句子切，最后才退到字符级。
 CHINESE_SEPARATORS = [
@@ -24,6 +26,8 @@ CHINESE_SEPARATORS = [
     " ",
     "",
 ]
+
+_COURSE_CODE_RE = re.compile(r"\b[A-Z]{2}\d{6}\b")
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,26 +54,56 @@ def _normalize_page_text(text: str) -> str:
     )
 
 
+def _looks_like_table(text: str) -> bool:
+    """识别课程表/多列表格页，避免 900 字切散课程行。"""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if len(lines) < 5:
+        return False
+    code_lines = sum(1 for line in lines if _COURSE_CODE_RE.search(line))
+    if code_lines >= 2:
+        return True
+    tab_lines = sum(1 for line in lines if "\t" in line)
+    if tab_lines >= 3:
+        return True
+    # PDF 文本没有 \t 时，多列通常表现为一行里多个 2+ 空格分段。
+    multi_column = sum(
+        1 for line in lines if len(re.findall(r"\s{2,}", line)) >= 2
+    )
+    return multi_column >= max(3, len(lines) // 3)
+
+
 def split_pages(
     pages: Iterable[tuple[int, str]],
     *,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     chunk_overlap: int = DEFAULT_CHUNK_OVERLAP,
+    table_chunk_size: int = DEFAULT_TABLE_CHUNK_SIZE,
 ) -> list[TextChunk]:
     """按页切分文本。
 
     LangChain 的 RecursiveCharacterTextSplitter 负责递归分隔；这里额外
-    按页调用，确保每个 chunk 不会丢失 page_no。
+    按页调用，确保每个 chunk 不会丢失 page_no。课程表页使用更大的块，
+    避免同一门课的课程名/学分/学期被拆到多个块。
     """
     if chunk_size <= 0:
         raise ValueError("chunk_size 必须大于 0")
+    if table_chunk_size <= 0:
+        raise ValueError("table_chunk_size 必须大于 0")
     if chunk_overlap < 0 or chunk_overlap >= chunk_size:
         raise ValueError("chunk_overlap 必须 >= 0 且小于 chunk_size")
 
     from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-    splitter = RecursiveCharacterTextSplitter(
+    default_splitter = RecursiveCharacterTextSplitter(
         chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
+        length_function=len,
+        separators=CHINESE_SEPARATORS,
+        keep_separator=True,
+        strip_whitespace=True,
+    )
+    table_splitter = RecursiveCharacterTextSplitter(
+        chunk_size=max(chunk_size, table_chunk_size),
         chunk_overlap=chunk_overlap,
         length_function=len,
         separators=CHINESE_SEPARATORS,
@@ -82,6 +116,9 @@ def split_pages(
         text = _normalize_page_text(raw_text)
         if not text:
             continue
+        splitter = (
+            table_splitter if _looks_like_table(text) else default_splitter
+        )
         for piece in splitter.split_text(text):
             cleaned = piece.strip()
             if not cleaned:

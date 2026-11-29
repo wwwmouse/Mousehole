@@ -248,7 +248,7 @@ erDiagram
 | vector | JSON | 浮点数组 |
 | created_at | DateTime | 生成时间 |
 
-约束：UNIQUE(chunk_id, model)。当前不引入 pgvector；在 PostgreSQL 存 JSON，Python 做余弦召回，适合个人资料规模。
+约束：UNIQUE(chunk_id, model)。当前不引入 pgvector；在 PostgreSQL 存 JSON，Python 做余弦召回，适合个人资料规模。物理位置是当前 `DATABASE_URL` 指向的 PostgreSQL 数据库（Docker 开发环境为 `mousehole` 库，`pgdata` 卷持久化）。
 
 ### 6.5 `index_jobs`（索引任务，已实现）
 
