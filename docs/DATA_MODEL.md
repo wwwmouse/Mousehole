@@ -1,6 +1,6 @@
 # DATA_MODEL.md — mousehole 数据模型
 
-**文档版本：** v0.3.0（Phase 6 规划中）  
+**文档版本：** v0.4.0（Phase 6 已实现）
 **状态：** living（长期维护）  
 **最后更新：** 2026-11-29
 **定位：** 核心实体、关系、不变量、删除规则与迁移策略。**字段级定义以 `backend/app/modules/*/models.py` 和 `backend/alembic/versions/` 为准**，本文不复制完整字段表。  
