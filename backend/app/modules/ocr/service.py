@@ -131,6 +131,16 @@ def _normalize(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
+def _invalidate_rag_index(session: Session, file_id: uuid.UUID) -> None:
+    """页文本更新后让已有 RAG 索引失效；失败不阻断 OCR 结果。"""
+    try:
+        from app.modules.rag import service as rag_service
+
+        rag_service.invalidate_file(session, file_id)
+    except Exception:  # noqa: BLE001 - 派生索引失效不能回滚 OCR 结果
+        logger.exception("failed to invalidate RAG index for file %s", file_id)
+
+
 def run_job(
     job_id: uuid.UUID,
     *,
@@ -229,6 +239,7 @@ def run_job(
                     "OCR 页全部失败：" + "；".join(warnings),
                 )
                 session.commit()
+                _invalidate_rag_index(session, job.file_id)
                 logger.warning(
                     "ocr job %s: all %s OCR pages failed",
                     job_id,
@@ -244,6 +255,7 @@ def run_job(
             )
             repository.mark_completed(session, job, warning=warning)
             session.commit()
+            _invalidate_rag_index(session, file.id)
         except Exception as exc:  # noqa: BLE001 - 失败必须落库并清理半成品
             session.rollback()
             message = getattr(exc, "message", None) or (
@@ -255,6 +267,7 @@ def run_job(
                     repository.delete_pages(session, job.file_id)
                     repository.mark_failed(session, job, str(message))
                     session.commit()
+                    _invalidate_rag_index(session, job.file_id)
             except Exception:  # noqa: BLE001
                 session.rollback()
                 logger.exception(

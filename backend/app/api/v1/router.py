@@ -10,6 +10,7 @@ from app.api.v1 import (
     ocr,
     projects,
     providers,
+    rag,
     skills,
     stats,
     task_files,
@@ -31,4 +32,5 @@ api_router.include_router(projects.router, prefix="/projects", tags=["projects"]
 api_router.include_router(tasks.router, prefix="/tasks", tags=["tasks"])
 api_router.include_router(files.router, prefix="/files", tags=["files"])
 api_router.include_router(ocr.router, tags=["ocr"])
+api_router.include_router(rag.router, tags=["rag"])
 api_router.include_router(task_files.router, prefix="/tasks", tags=["task-files"])

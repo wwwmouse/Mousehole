@@ -525,7 +525,7 @@ onBeforeUnmount(() => {
               :title="`打开 ${citation.filename} 第 ${citation.page_no} 页`"
               @click="emit('open-citation', citation.file_id, citation.page_no)"
             >
-              {{ citation.filename }} p.{{ citation.page_no }}
+              {{ citation.source_id ? `[${citation.source_id}] ` : '' }}{{ citation.filename }} p.{{ citation.page_no }}
             </button>
           </div>
         </article>

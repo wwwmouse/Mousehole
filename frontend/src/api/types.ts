@@ -206,6 +206,8 @@ export interface Citation {
   file_id: string
   filename: string
   page_no: number
+  source_id?: string
+  chunk_id?: string
 }
 
 export interface OcrJob {
@@ -231,6 +233,19 @@ export interface FilePage {
   text: string
   text_source: 'native' | 'ocr'
   confidence: number | null
+}
+
+export interface IndexJob {
+  id: string
+  file_id: string
+  status: 'pending' | 'running' | 'completed' | 'failed'
+  embedding_model: string
+  total_chunks: number
+  processed_chunks: number
+  error: string | null
+  created_at: string
+  started_at: string | null
+  completed_at: string | null
 }
 
 export interface FilePages {

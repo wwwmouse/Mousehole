@@ -23,6 +23,12 @@ CITATION_PROMPT = (
     "没有页码依据的事实不要编造引用。"
 )
 
+RAG_CITATION_PROMPT = (
+    "资料片段带有 [S1]、[S2] 这样的来源编号。"
+    "回答使用片段事实时，在句末引用对应编号，例如 [S1]；"
+    "只能引用本轮片段中存在的编号，没有依据的事实不要编造来源。"
+)
+
 # 阶段 5 H4：用显式的「对话 / 工作」两种模式替代工具开关和关键词猜测。
 # 工作模式下由模型自行决定是否调用工具。
 MODE_CHAT = "chat"
@@ -84,7 +90,9 @@ def build_messages(
         system = system + "\n\n" + "\n".join(context)
     if file_context:
         system = system + "\n\n" + file_context
-        if "--- 第 " in file_context:
+        if "[S1]" in file_context:
+            system = system + "\n\n" + RAG_CITATION_PROMPT
+        elif "--- 第 " in file_context:
             system = system + "\n\n" + CITATION_PROMPT
 
     messages: list[dict[str, Any]] = [{"role": "system", "content": system}]

@@ -245,15 +245,60 @@ def _render_context(
     )
 
 
+def _try_rag_context(
+    session: Session,
+    entries: list[tuple[File, str, str | None]],
+    query: str,
+    budget_tokens: int,
+) -> ChatFileContext | None:
+    """优先使用已索引分片；索引不足或 embedding 失败时回退全文。"""
+    file_ids = []
+    seen: set[str] = set()
+    for file_row, _source, _path in entries:
+        key = str(file_row.id)
+        if key not in seen:
+            seen.add(key)
+            file_ids.append(file_row.id)
+    if not file_ids:
+        return None
+    try:
+        from app.modules.rag import service as rag_service
+
+        if not rag_service.should_use_rag(session, file_ids):
+            return None
+        return rag_service.build_chat_context(
+            session,
+            file_ids,
+            query,
+            budget_tokens=min(
+                budget_tokens,
+                get_settings().rag_context_budget_tokens,
+            ),
+        )
+    except Exception:  # noqa: BLE001 - RAG 失败应回退到全文，不阻断聊天
+        import logging
+
+        logging.getLogger("mousehole.rag").exception(
+            "chat RAG context failed; falling back to full text"
+        )
+        return None
+
+
 def build_file_context(
     session: Session,
     task: Task,
     skill=None,
     extra_file_ids: list[str] | None = None,
     budget_tokens: int = CHAT_FILE_BUDGET_TOKENS,
+    *,
+    query: str | None = None,
 ) -> ChatFileContext | None:
     """Synchronous variant (tests, non-async callers)."""
     entries = _collect_entries(session, task, skill, extra_file_ids)
+    if query:
+        rag_context = _try_rag_context(session, entries, query, budget_tokens)
+        if rag_context is not None:
+            return rag_context
     storage = storage_module.get_storage()
     page_file_ids = {
         str(file_row.id)
@@ -285,6 +330,8 @@ async def build_file_context_async(
     extra_file_ids: list[str] | None = None,
     budget_tokens: int = CHAT_FILE_BUDGET_TOKENS,
     timeout_seconds: float | None = None,
+    *,
+    query: str | None = None,
 ) -> ChatFileContext | None:
     """Async variant: DB work on the loop thread, parsing in a worker thread."""
     timeout = float(
@@ -293,6 +340,10 @@ async def build_file_context_async(
         else get_settings().parse_timeout_seconds
     )
     entries = _collect_entries(session, task, skill, extra_file_ids)
+    if query:
+        rag_context = _try_rag_context(session, entries, query, budget_tokens)
+        if rag_context is not None:
+            return rag_context
     storage = storage_module.get_storage()
     parsed: dict[str, str | Exception] = {}
     page_file_ids: set[str] = set()

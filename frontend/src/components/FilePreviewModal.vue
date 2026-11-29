@@ -8,10 +8,12 @@ import {
   fileRawUrl,
   getFile,
   getFileContent,
+  getFileIndex,
   getFileOcr,
+  startFileIndex,
   startFileOcr,
 } from '@/api/endpoints'
-import type { FileContent, FileDetail, OcrJob } from '@/api/types'
+import type { FileContent, FileDetail, IndexJob, OcrJob } from '@/api/types'
 import { errorMessage } from '@/utils/errors'
 import { fileTypeLabel, formatBytes, formatDateTime } from '@/utils/format'
 
@@ -25,8 +27,12 @@ const error = ref<string | null>(null)
 const ocrJob = ref<OcrJob | null>(null)
 const ocrBusy = ref(false)
 const ocrError = ref<string | null>(null)
+const indexJob = ref<IndexJob | null>(null)
+const indexBusy = ref(false)
+const indexError = ref<string | null>(null)
 const pdfTab = ref<'preview' | 'text'>('preview')
 let pollTimer: number | null = null
+let indexPollTimer: number | null = null
 
 const isOpen = computed(() => Boolean(props.fileId))
 const isPdf = computed(() => detail.value?.file_type === 'pdf')
@@ -43,6 +49,56 @@ function stopPolling(): void {
   if (pollTimer !== null) {
     window.clearInterval(pollTimer)
     pollTimer = null
+  }
+}
+
+function stopIndexPolling(): void {
+  if (indexPollTimer !== null) {
+    window.clearInterval(indexPollTimer)
+    indexPollTimer = null
+  }
+}
+
+async function loadIndex(fileId: string): Promise<void> {
+  try {
+    indexJob.value = await getFileIndex(fileId)
+    if (
+      indexJob.value?.status === 'pending' ||
+      indexJob.value?.status === 'running'
+    ) {
+      startIndexPolling(fileId)
+    }
+  } catch (err) {
+    indexError.value = errorMessage(err)
+  }
+}
+
+function startIndexPolling(fileId: string): void {
+  stopIndexPolling()
+  indexPollTimer = window.setInterval(async () => {
+    try {
+      const job = await getFileIndex(fileId)
+      indexJob.value = job
+      if (!job || job.status === 'completed' || job.status === 'failed') {
+        stopIndexPolling()
+      }
+    } catch {
+      stopIndexPolling()
+    }
+  }, 1000)
+}
+
+async function startIndex(): Promise<void> {
+  if (!props.fileId || indexBusy.value) return
+  indexBusy.value = true
+  indexError.value = null
+  try {
+    indexJob.value = await startFileIndex(props.fileId)
+    startIndexPolling(props.fileId)
+  } catch (err) {
+    indexError.value = errorMessage(err)
+  } finally {
+    indexBusy.value = false
   }
 }
 
@@ -64,7 +120,10 @@ function startPolling(fileId: string): void {
       ocrJob.value = job
       if (!job || job.status === 'completed') {
         stopPolling()
-        if (job) await loadText(fileId)
+        if (job) {
+          await loadText(fileId)
+          await loadIndex(fileId)
+        }
       } else if (job.status === 'failed') {
         stopPolling()
       }
@@ -91,12 +150,15 @@ async function startOcr(): Promise<void> {
 
 async function load(fileId: string): Promise<void> {
   stopPolling()
+  stopIndexPolling()
   loading.value = true
   error.value = null
   detail.value = null
   content.value = null
   ocrJob.value = null
   ocrError.value = null
+  indexJob.value = null
+  indexError.value = null
   pdfTab.value = 'preview'
   try {
     const fileDetail = await getFile(fileId)
@@ -105,6 +167,7 @@ async function load(fileId: string): Promise<void> {
       ocrJob.value = await getFileOcr(fileId)
       if (ocrJob.value?.status === 'completed') {
         await loadText(fileId)
+        await loadIndex(fileId)
       } else if (
         ocrJob.value?.status === 'pending' ||
         ocrJob.value?.status === 'running'
@@ -128,12 +191,16 @@ watch(
       void load(value)
     } else {
       stopPolling()
+      stopIndexPolling()
     }
   },
   { immediate: true },
 )
 
-onBeforeUnmount(stopPolling)
+onBeforeUnmount(() => {
+  stopPolling()
+  stopIndexPolling()
+})
 </script>
 
 <template>
@@ -216,6 +283,36 @@ onBeforeUnmount(stopPolling)
             >
               文字
             </button>
+          </div>
+          <div class="ocr-index">
+            <span
+              v-if="indexJob?.status === 'pending' || indexJob?.status === 'running'"
+              class="ocr-bar__text"
+            >
+              正在建立 RAG 索引 {{ indexJob.processed_chunks }} / {{ indexJob.total_chunks }} 块
+            </span>
+            <span v-else-if="indexJob?.status === 'completed'" class="ocr-bar__text">
+              已建立 RAG 索引：{{ indexJob.total_chunks }} 块
+            </span>
+            <span
+              v-else-if="indexJob?.status === 'failed'"
+              class="ocr-bar__text ocr-bar__text--error"
+              :title="indexJob.error || undefined"
+            >
+              索引失败
+            </span>
+            <button
+              v-if="!indexJob || indexJob.status === 'failed'"
+              type="button"
+              class="btn btn--ghost btn--sm"
+              :disabled="indexBusy"
+              @click="startIndex"
+            >
+              {{ indexBusy ? '启动中…' : '建立 RAG 索引' }}
+            </button>
+            <span v-if="indexError" class="ocr-bar__text ocr-bar__text--error">
+              {{ indexError }}
+            </span>
           </div>
         </template>
         <template v-else-if="ocrJob.status === 'failed'">
@@ -317,6 +414,16 @@ onBeforeUnmount(stopPolling)
 .ocr-bar__tabs .btn--active {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.ocr-index {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
 }
 
 .preview-body {

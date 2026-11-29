@@ -56,6 +56,19 @@ class Settings(BaseSettings):
         "openai/gpt-4o-mini": 128_000,
     }
 
+    # --- Phase 6 RAG -------------------------------------------------------
+    # 使用 Ollama 本地 embedding；默认 bge-m3 适合中文资料。
+    rag_embedding_base_url: str = "http://127.0.0.1:11434/api"
+    rag_embedding_model: str = "bge-m3"
+    rag_embedding_timeout_seconds: float = 120.0
+    rag_chunk_size: int = 900
+    rag_chunk_overlap: int = 120
+    rag_recall_top_k: int = 20
+    rag_rerank_top_k: int = 8
+    rag_context_budget_tokens: int = 8_000
+    # 只有索引块达到该数量才优先走 RAG；小文档继续全文。
+    rag_min_chunks: int = 20
+
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024

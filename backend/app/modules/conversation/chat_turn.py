@@ -122,7 +122,12 @@ async def prepare_chat_turn(
         4_000, min(CHAT_FILE_BUDGET_TOKENS, context_budget - 6_000)
     )
     file_context = await build_file_context_async(
-        session, task, skill, payload.file_ids, budget_tokens=file_budget
+        session,
+        task,
+        skill,
+        payload.file_ids,
+        budget_tokens=file_budget,
+        query=payload.content,
     )
     skill_meta = (
         {"id": skill.id, "name": skill.name} if skill is not None else None

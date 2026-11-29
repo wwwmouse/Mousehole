@@ -589,6 +589,9 @@ CORE_TABLES = {
     "task_skills",
     "file_pages",
     "ocr_jobs",
+    "file_chunks",
+    "chunk_embeddings",
+    "index_jobs",
 }
 
 REQUIRED_COLUMNS = {
@@ -749,6 +752,38 @@ REQUIRED_COLUMNS = {
         "created_at",
         "updated_at",
     },
+    "file_chunks": {
+        "id",
+        "file_id",
+        "chunk_index",
+        "page_start",
+        "page_end",
+        "text",
+        "char_count",
+        "content_hash",
+        "created_at",
+    },
+    "chunk_embeddings": {
+        "id",
+        "chunk_id",
+        "model",
+        "dimensions",
+        "vector",
+        "created_at",
+    },
+    "index_jobs": {
+        "id",
+        "file_id",
+        "status",
+        "embedding_model",
+        "total_chunks",
+        "processed_chunks",
+        "error",
+        "started_at",
+        "completed_at",
+        "created_at",
+        "updated_at",
+    },
 }
 
 
@@ -853,6 +888,9 @@ EXPECTED_FOREIGN_KEYS: dict[tuple[str, str], tuple[str, str, str]] = {
     ("skill_files", "file_id"): ("files", "id", "CASCADE"),
     ("file_pages", "file_id"): ("files", "id", "CASCADE"),
     ("ocr_jobs", "file_id"): ("files", "id", "CASCADE"),
+    ("file_chunks", "file_id"): ("files", "id", "CASCADE"),
+    ("chunk_embeddings", "chunk_id"): ("file_chunks", "id", "CASCADE"),
+    ("index_jobs", "file_id"): ("files", "id", "CASCADE"),
 }
 
 _ON_DELETE_LABELS = {
@@ -1401,6 +1439,9 @@ EXPECTED_INDEXES: set[tuple[str, str]] = {
     ("artifacts", "ix_artifacts_source_message_id"),
     ("file_pages", "ix_file_pages_file_id"),
     ("ocr_jobs", "ix_ocr_jobs_file_id"),
+    ("file_chunks", "ix_file_chunks_file_id"),
+    ("chunk_embeddings", "ix_chunk_embeddings_chunk_id"),
+    ("index_jobs", "ix_index_jobs_file_id"),
 }
 
 

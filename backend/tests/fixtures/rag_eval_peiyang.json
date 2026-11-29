@@ -1,0 +1,92 @@
+[
+  {
+    "question": "网络工程专业中C语言实践与提高是哪个学期的？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [67],
+    "expected_answer": "第一学期"
+  },
+  {
+    "question": "网络工程中专业选修课的模块一有哪些专业？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [68],
+    "expected_answer": "计算机通信原理，数据库原理及应用A，计算机组成原理A，编译原理"
+  },
+  {
+    "question": "网络工程中通识教育类必修课有多少学分，专业教育类的必修课呢？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [70],
+    "expected_answer": "通识必修课69学分，专业必修课32学分"
+  },
+  {
+    "question": "大数据专业培养方案的培养目标4是什么？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [78],
+    "expected_answer": "具有自主学习和终身学习的能力，能够快速适应发展，具备创新能力，拥有国际视野和跨文化交流沟通的能力。"
+  },
+  {
+    "question": "大数据毕业要求中10.1是什么？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [81],
+    "expected_answer": "具有良好的团队意识，能主动与其他学科的成员合作开展工作。"
+  },
+  {
+    "question": "大数据毕业总学分要求是多少？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [82],
+    "expected_answer": "170学分"
+  },
+  {
+    "question": "大数据的自然科学基础课中哪些是网络工程专业没有学习的？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [82, 85],
+    "expected_answer": "数据挖掘算法优化基础和大数据数学基础"
+  },
+  {
+    "question": "网络工程专业的自然科学基础有多少是计算机科学与技术专业没有学的？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [66],
+    "expected_answer": "大学物理实验，数学建模D（离散数学计算机科学与技术学习的是双语，笼统视为同一门课）"
+  },
+  {
+    "question": "线性代数A不在第二学期上的专业是？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [48],
+    "expected_answer": "软件工程"
+  },
+  {
+    "question": "四个专业的形势与政策有几门课（课程编号不同算两次）？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [64, 65],
+    "expected_answer": "都是八次"
+  },
+  {
+    "question": "软件工程的毕业要求的8.3是？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [44],
+    "expected_answer": "了解软件工程师的职业性质和责任，能够在软件工程实践中自觉遵守职业道德和规范。"
+  },
+  {
+    "question": "四个专业的金工实习分别在那一学期？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [14, 37, 51, 70, 88],
+    "expected_answer": "均为第三学期"
+  },
+  {
+    "question": "对于网络工程专业而言，除去形势与政策的思想政治课哪一学期最多，分别是什么？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [65, 71],
+    "expected_answer": "第三学期最多，分别是《毛泽东思想和中国特色社会主义理论体系概论》《习近平新时代中国特色社会主义思想概论》"
+  },
+  {
+    "question": "这四个专业的自然科学基础有哪些课程是交集的？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [5, 23],
+    "expected_answer": "高等数学A1，高等数学A2，线性代数A，概率论与数理统计B，大学物理B，离散数学"
+  },
+  {
+    "question": "计算机科学与技术有一门课是专创课，在课程名字后面的括号里体现出来了，这门课名字是？",
+    "expected_file": "3.计算机学院2024版本科培养方案.pdf",
+    "expected_pages": [12],
+    "expected_answer": "微型计算机原理与接口技术"
+  }
+]

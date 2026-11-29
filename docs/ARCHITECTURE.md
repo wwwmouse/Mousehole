@@ -2,7 +2,7 @@
 
 **文档版本：** v0.3.0（Phase 6 进行中）  
 **状态：** living（长期维护）  
-**最后更新：** 2026-11-27  
+**最后更新：** 2026-11-29
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`UI_GUIDE.md`（界面）、`AGENTS.md`（工程约束）。
 
@@ -129,6 +129,7 @@ backend/app/modules/
 ├── ocr/             页文本与任务（service）
 ├── file/            文件与存储（service/storage）
 ├── model/           Provider 与模型（service/adapters）
+├── rag/             RAG 分片/索引/召回（chunker/embeddings/service/retriever/reranker/context）
 ├── execution/       状态机与流水线（service/pipeline/scheduler）
 ├── artifact/        成果系列/版本（service）
 └── supporting       task / project / skill / workspace / stats
@@ -221,6 +222,7 @@ PostgreSQL
 | context | Task 可用文件、预算、分批、摘要 | `modules/context/` |
 | conversation | Conversation/Message、Chat 上下文、受控工具、一轮对话编排 | `modules/conversation/` |
 | model | Provider 配置、模型解析、流式/非流式调用、usage | `modules/model/` |
+| rag | 分片、embedding 索引、召回、重排、Citation 来源 | `modules/rag/` |
 | execution | 状态机、Scheduler、确定性 Pipeline、快照 | `modules/execution/` |
 | artifact | 成果系列/版本、来源、下载/删除 | `modules/artifact/` |
 | skill | Skill Library、文件附件、Task 引用 | `modules/skill/` |
@@ -263,6 +265,7 @@ PostgreSQL
 | `api/v1/task_files.py` | Task 文件上下文/临时文件 |
 | `api/v1/files.py` | Library 文件、原始字节预览、内容读取 |
 | `api/v1/chat.py` | Chat HTTP/SSE 适配（编排在 `modules/conversation/chat_turn.py`） |
+| `api/v1/rag.py` | RAG 索引任务：`POST/GET /files/{id}/index` |
 | `api/v1/executions.py` | Execution 创建/查询/SSE |
 | `api/v1/artifacts.py` | Artifact/Series、下载、存入 Library |
 | `api/v1/skills.py` | Skill Library |
@@ -300,6 +303,7 @@ GET  /api/v1/files/{file_id}/pages     # 页级文本分页
 |---|---|
 | 组织 | `workspaces`、`projects`、`tasks` |
 | 文件 | `files`、`project_files`、`task_file_overrides`、`file_pages`、`ocr_jobs` |
+| RAG | `file_chunks`、`chunk_embeddings`、`index_jobs` |
 | 对话 | `conversations`、`messages` |
 | 执行 | `executions`、`execution_steps`、`execution_file_snapshots` |
 | 成果 | `artifact_series`、`artifacts` |
@@ -557,6 +561,37 @@ SkillsView / Chat +
 → skill service（Skill 定义、文件附件、Task 引用）
 ```
 
+### 5.6 RAG（分片 → 索引 → 召回 → 重排 → 生成）
+
+```text
+file_pages
+→ rag/chunker.py（LangChain RecursiveCharacterTextSplitter）
+→ file_chunks（每块保留 page_start/page_end）
+→ rag/embeddings.py（Ollama bge-m3）
+→ chunk_embeddings（PostgreSQL JSON 向量）
+→ rag/retriever.py（按 Task 可用文件过滤 + 余弦召回）
+→ rag/reranker.py（向量分 + 关键词分融合）
+→ rag/context.py（[S1] 片段编号 + citation 来源）
+→ chat_prompts.py（RAG Citation Prompt）
+→ Chat 回答
+→ citations.py 校验 [S1]
+```
+
+入口：
+
+```http
+POST /api/v1/files/{file_id}/index   # 建立 RAG 索引
+GET  /api/v1/files/{file_id}/index   # 查询索引任务
+```
+
+规则：
+
+- 索引输入必须是 `file_pages`；没有页文本先做页面准备；
+- 只有已索引块达到 `rag_min_chunks` 才优先走 RAG，小文档继续全文；
+- 召回按当前 Task 可用文件过滤，不跨 Task 读取；
+- embedding 使用本地 Ollama `bge-m3`，不引入 pgvector/外部向量库；
+- embedding/索引失败显式记录，不能冒充完成。
+
 ---
 
 ## 6. 模块之间如何衔接
@@ -573,6 +608,8 @@ SkillsView / Chat +
 | JSON metadata | Message / usage | 工具步骤、文件/Skill 引用、usage 等松散扩展数据 |
 | 统一异常 | API ↔ 前端 | `AppError` 映射为错误 envelope |
 | 轮询 | OCR 前端 | `GET /files/{id}/ocr` 获取进度/当前页 |
+| 轮询 | RAG 索引 | `GET /files/{id}/index` 获取索引进度 |
+| HTTP | RAG → Ollama | `POST /api/embed` 生成 embedding |
 
 ### 6.2 依赖方向
 
@@ -581,6 +618,8 @@ api/v1
   ├── conversation ──→ context / file / skill / artifact / execution / model
   ├── execution ─────→ context / document / file / model / artifact / skill / task
   ├── ocr ───────────→ document / file / storage
+  ├── rag ───────────→ ocr（file_pages）/ file / embeddings
+  ├── conversation ──→ rag（召回上下文）
   ├── project ───────→ file / task / workspace
   ├── artifact ──────→ file（导出到 Library）
   └── task ──────────→ artifact / execution / file / conversation（删除清理）

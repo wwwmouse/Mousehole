@@ -13,6 +13,7 @@ import type {
   Execution,
   ExecutionDetail,
   FileListQuery,
+  IndexJob,
   ModelInfo,
   OcrJob,
   Project,
@@ -355,6 +356,16 @@ export function listFilePages(
   return request<FilePages>(`/files/${encodeURIComponent(fileId)}/pages`, {
     query: { offset, limit },
   })
+}
+
+export function startFileIndex(fileId: string): Promise<IndexJob> {
+  return request<IndexJob>(`/files/${encodeURIComponent(fileId)}/index`, {
+    method: 'POST',
+  })
+}
+
+export function getFileIndex(fileId: string): Promise<IndexJob | null> {
+  return request<IndexJob | null>(`/files/${encodeURIComponent(fileId)}/index`)
 }
 
 /* ---------------------------------- stats ------------------------------------ */

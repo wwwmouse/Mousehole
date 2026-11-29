@@ -17,6 +17,8 @@ export interface ChatStreamDone {
     file_id: string
     filename: string
     page_no: number
+    source_id?: string
+    chunk_id?: string
   }>
 }
 
@@ -145,6 +147,8 @@ export function normaliseChatEvent(
                 file_id: asString(item.file_id),
                 filename: asString(item.filename),
                 page_no: Number(item.page_no) || 0,
+                source_id: asString(item.source_id) || undefined,
+                chunk_id: asString(item.chunk_id) || undefined,
               }))
               .filter((item) => item.file_id && item.page_no > 0)
           : [],

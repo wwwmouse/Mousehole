@@ -2,7 +2,7 @@
 
 **文档版本：** v0.3.0（Phase 6 规划中）  
 **状态：** living（长期维护）  
-**最后更新：** 2026-11-24  
+**最后更新：** 2026-11-29
 **定位：** 核心实体、关系、不变量、删除规则与迁移策略。**字段级定义以 `backend/app/modules/*/models.py` 和 `backend/alembic/versions/` 为准**，本文不复制完整字段表。  
 **相关文档：** `ARCHITECTURE.md`（模块与流程）、`ROADMAP.md`（阶段规划）、`UI_GUIDE.md`（界面）。
 
@@ -191,63 +191,94 @@ erDiagram
 
 ---
 
-## 6. Phase 6 规划增量（未实现）
+## 6. Phase 6 增量（OCR/Citation 已实现，RAG 已实现基础链路）
 
-> Phase 6 实施时按本节写 Alembic 迁移；当前尚未落地，勿当成现状。
-
-### 6.1 `file_pages`（页级文本）
+### 6.1 `file_pages`（页级文本，已实现）
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | UUID PK | 主键 |
-| file_id | UUID FK files（RESTRICT） | 所属文件 |
+| file_id | UUID FK files（CASCADE） | 所属文件 |
 | page_no | Integer | 页码，从 1 开始 |
 | text | Text | 该页提取/OCR 文本 |
 | text_source | VARCHAR | `native` / `ocr` |
-| confidence | Float / Nullable | OCR 平均置信度 |
+| confidence | Float / Nullable | 当前 Qwen3-VL 未提供校准置信度，通常为 null |
 | created_at | DateTime | 生成时间 |
 
-约束：UNIQUE(file_id, page_no)；删除 File 前先清理；原文仍只存一份，页文本是派生数据。
+约束：UNIQUE(file_id, page_no)；删除 File 时级联清理；原文仍只存一份，页文本是派生数据。单页 OCR 失败不写该页，任务通过 `failed_pages`/warning 显式记录。
 
-### 6.2 `ocr_jobs`（OCR 异步任务）
+### 6.2 `ocr_jobs`（页面准备任务，已实现）
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | UUID PK | 主键 |
-| file_id | UUID FK files（RESTRICT） | 被 OCR 的 PDF |
+| file_id | UUID FK files（CASCADE） | 被处理的 PDF |
 | status | VARCHAR | `pending / running / completed / failed / cancelled` |
+| route | VARCHAR | `text / ocr / mixed` |
 | total_pages / processed_pages | Integer | 进度 |
+| image_coverage | Float | 全文档面积加权覆盖率 |
+| error | Text / Nullable | 失败原因或页级警告 |
+| created_at / started_at / completed_at | DateTime | 时间线 |
+
+规则：同一文件同一时刻只允许一个运行中的任务；失败可重试；不阻塞上传与 Chat；全部 OCR 页失败且无文本页时任务 failed。
+
+### 6.3 `file_chunks`（检索分片，已实现）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | UUID PK | 主键 |
+| file_id | UUID FK files（CASCADE） | 来源文件 |
+| chunk_index | Integer | 文件内顺序，唯一 |
+| page_start / page_end | Integer | 起止页，供 citation |
+| text | Text | 分片文本 |
+| char_count | Integer | 字符数 |
+| content_hash | VARCHAR(64) | 文本 SHA-256，用于去重/重索引 |
+| created_at | DateTime | 生成时间 |
+
+约束：UNIQUE(file_id, chunk_index)；删除 File 时级联清理 chunks。
+
+### 6.4 `chunk_embeddings`（向量，已实现）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | UUID PK | 主键 |
+| chunk_id | UUID FK file_chunks（CASCADE） | 所属分片 |
+| model | VARCHAR(100) | 例如 `bge-m3` |
+| dimensions | Integer | 向量维度 |
+| vector | JSON | 浮点数组 |
+| created_at | DateTime | 生成时间 |
+
+约束：UNIQUE(chunk_id, model)。当前不引入 pgvector；在 PostgreSQL 存 JSON，Python 做余弦召回，适合个人资料规模。
+
+### 6.5 `index_jobs`（索引任务，已实现）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | UUID PK | 主键 |
+| file_id | UUID FK files（CASCADE） | 被索引文件 |
+| status | VARCHAR | `pending / running / completed / failed` |
+| embedding_model | VARCHAR(100) | 本次使用的 embedding 模型 |
+| total_chunks / processed_chunks | Integer | 进度 |
 | error | Text / Nullable | 失败原因 |
 | created_at / started_at / completed_at | DateTime | 时间线 |
 
-规则：同一文件同一时刻只允许一个运行中的 OCR 任务；失败可重试；不阻塞上传与 Chat。
+规则：同一文件同一时刻只允许一个运行中的索引任务；失败显式落库；索引失败会清理本次半成品 chunks。
 
-### 6.3 `file_chunks`（检索分片，M3）
+### 6.6 Citation（先不建独立表）
 
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| id | UUID PK | 主键 |
-| file_id | UUID FK files（RESTRICT） | 来源文件 |
-| page_start / page_end | Integer | 起止页，供 citation |
-| text | Text | 分片文本 |
-| token_count | Integer | 估算 token |
-
-规则：分片是“分片 → 索引 → 召回”的稳定输入；索引字段与检索实现待定，本文不绑定具体技术。删除 File 时先清理 chunks。
-
-### 6.4 Citation（先不建独立表）
-
-- Chat 回答的引用先存 `messages.metadata.citations`：
-  `[{file_id, page_no, chunk_id, quote}]`。
-- Artifact 的引用先以内联 Markdown 链接/脚注形式保存；结构化 `artifact_citations` 留到需要 Diff/导出时再评估。
+- Chat 回答的引用存 `messages.metadata.citations`：
+  `[{source_id, file_id, filename, page_no, chunk_id}]`。
+- RAG 路径使用 `[S1]` 编号；全文路径仍兼容 `[文件名 p.N]`。
 - 引用由服务端根据上下文编号生成并校验，不接受模型自报的 file_id 作为事实源。
+- Artifact 的引用暂未结构化，留到需要 Diff/导出时再评估。
 
-### 6.5 非目标
+### 6.7 非目标
 
-- Office 解析/导出、独立重排模型、表格版面还原；RAG 本身是 Phase 6 必交，不在非目标内。
+- Office 解析/导出、独立重排模型训练、表格版面还原；RAG 本身是 Phase 6 必交，不在非目标内。
 
 ---
 
 ## 7. 事实源与工程约定
 
-- **字段/约束事实源**：`backend/app/modules/*/models.py`；**变更事实源**：`backend/alembic/versions/`（当前 head `p6q7r8s9t0u1`）。
+- **字段/约束事实源**：`backend/app/modules/*/models.py`；**变更事实源**：`backend/alembic/versions/`（当前 head `r8s9t0u1v2w3`）。
 - 本文只维护：实体关系、业务不变量、删除规则、迁移策略、当前阶段实装变更。

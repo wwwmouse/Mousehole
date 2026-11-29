@@ -12,6 +12,7 @@ from app.modules.execution.models import (
 from app.modules.file.models import File, ProjectFile, TaskFileOverride
 from app.modules.ocr.models import FilePage, OcrJob
 from app.modules.project.models import Project
+from app.modules.rag.models import ChunkEmbedding, FileChunk, IndexJob
 from app.modules.task.models import Task
 from app.modules.workspace.models import Workspace
 
@@ -19,12 +20,15 @@ __all__ = [
     "Artifact",
     "ArtifactSeries",
     "Base",
+    "ChunkEmbedding",
     "Conversation",
     "Execution",
     "ExecutionFileSnapshot",
     "ExecutionStep",
     "File",
+    "FileChunk",
     "FilePage",
+    "IndexJob",
     "Message",
     "OcrJob",
     "Project",

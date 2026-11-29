@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import FilePreviewModal from '@/components/FilePreviewModal.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import MarkdownText from '@/components/MarkdownText.vue'
 import Modal from '@/components/Modal.vue'
@@ -45,6 +46,7 @@ const previewDetail = ref<FileDetail | null>(null)
 const previewContent = ref<FileContent | null>(null)
 const previewLoading = ref(false)
 const previewError = ref<string | null>(null)
+const fullPreviewId = ref<string | null>(null)
 let previewToken = 0
 
 const deleteTarget = ref<FileItem | null>(null)
@@ -352,6 +354,14 @@ onBeforeUnmount(() => {
           <span class="preview-meta__item">{{ formatBytes(previewItem.size) }}</span>
           <span class="preview-meta__item">上传于 {{ formatDateTime(previewItem.created_at) }}</span>
           <span class="preview-meta__item preview-meta__mono">{{ previewItem.mime_type }}</span>
+          <button
+            v-if="previewItem.file_type === 'pdf'"
+            type="button"
+            class="btn btn--ghost btn--sm"
+            @click="fullPreviewId = previewItem.id"
+          >
+            页面准备 / RAG 索引
+          </button>
         </div>
 
         <div v-if="previewDetail && previewDetail.references.length > 0" class="preview-refs">
@@ -394,6 +404,11 @@ onBeforeUnmount(() => {
         />
       </div>
     </Modal>
+
+    <FilePreviewModal
+      :file-id="fullPreviewId"
+      @close="fullPreviewId = null"
+    />
 
     <ConfirmDialog
       :open="deleteTarget !== null"

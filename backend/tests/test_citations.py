@@ -45,5 +45,30 @@ def test_extract_citations_keeps_only_known_pages() -> None:
     ]
 
 
+def test_extract_citations_supports_rag_source_ids() -> None:
+    context = ChatFileContext(
+        text="context",
+        citations=[
+            {
+                "source_id": "S1",
+                "chunk_id": "chunk-1",
+                "file_id": "11111111-1111-4111-8111-111111111111",
+                "filename": "学生手册.pdf",
+                "page_no": 37,
+            }
+        ],
+    )
+    citations = extract_citations("结论来自 [S1]。", context)
+    assert citations == [
+        {
+            "source_id": "S1",
+            "chunk_id": "chunk-1",
+            "file_id": "11111111-1111-4111-8111-111111111111",
+            "filename": "学生手册.pdf",
+            "page_no": 37,
+        }
+    ]
+
+
 def test_extract_citations_without_context_is_empty() -> None:
     assert extract_citations("[学生手册.pdf p.37]", None) == []
