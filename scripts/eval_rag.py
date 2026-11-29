@@ -13,7 +13,7 @@
 
 示例：
     python scripts/eval_rag.py --questions eval.json --file-id <uuid>
-    python scripts/eval_rag.py --questions eval.json --top-k 10 --output eval_result.json
+    python scripts/eval_rag.py --questions eval.json --top-k 20 --output eval_result.json
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=[],
         help="只评测指定文件；可重复，不填则使用全部已索引文件",
     )
-    parser.add_argument("--top-k", type=int, default=10)
+    parser.add_argument("--top-k", type=int, default=25)
     return parser
 
 

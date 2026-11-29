@@ -7,7 +7,7 @@ from app.modules.rag.retriever import RetrievedChunk
 
 
 def rerank(
-    candidates: list[RetrievedChunk], *, top_k: int = 8
+    candidates: list[RetrievedChunk], *, top_k: int = 20
 ) -> list[RetrievedChunk]:
     scored: list[tuple[float, RetrievedChunk]] = []
     for item in candidates:

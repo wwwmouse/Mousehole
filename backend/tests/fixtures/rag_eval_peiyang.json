@@ -38,13 +38,13 @@
   {
     "question": "大数据的自然科学基础课中哪些是网络工程专业没有学习的？",
     "expected_file": "3.计算机学院2024版本科培养方案.pdf",
-    "expected_pages": [82, 85],
+    "expected_pages": [66, 85],
     "expected_answer": "数据挖掘算法优化基础和大数据数学基础"
   },
   {
     "question": "网络工程专业的自然科学基础有多少是计算机科学与技术专业没有学的？",
     "expected_file": "3.计算机学院2024版本科培养方案.pdf",
-    "expected_pages": [66],
+    "expected_pages": [66,11],
     "expected_answer": "大学物理实验，数学建模D（离散数学计算机科学与技术学习的是双语，笼统视为同一门课）"
   },
   {
@@ -54,7 +54,7 @@
     "expected_answer": "软件工程"
   },
   {
-    "question": "四个专业的形势与政策有几门课（课程编号不同算两次）？",
+    "question": "五个专业的形势与政策有几门课（课程编号不同算两次）？",
     "expected_file": "3.计算机学院2024版本科培养方案.pdf",
     "expected_pages": [64, 65],
     "expected_answer": "都是八次"
@@ -66,9 +66,9 @@
     "expected_answer": "了解软件工程师的职业性质和责任，能够在软件工程实践中自觉遵守职业道德和规范。"
   },
   {
-    "question": "四个专业的金工实习分别在那一学期？",
+    "question": "五个专业的金工实习分别在那一学期？",
     "expected_file": "3.计算机学院2024版本科培养方案.pdf",
-    "expected_pages": [14, 37, 51, 70, 88],
+    "expected_pages": [14, 33, 51, 70, 88],
     "expected_answer": "均为第三学期"
   },
   {
@@ -78,9 +78,9 @@
     "expected_answer": "第三学期最多，分别是《毛泽东思想和中国特色社会主义理论体系概论》《习近平新时代中国特色社会主义思想概论》"
   },
   {
-    "question": "这四个专业的自然科学基础有哪些课程是交集的？",
+    "question": "这五个专业的自然科学基础有哪些课程是交集的？",
     "expected_file": "3.计算机学院2024版本科培养方案.pdf",
-    "expected_pages": [5, 23],
+    "expected_pages": [11, 29, 48, 66,85],
     "expected_answer": "高等数学A1，高等数学A2，线性代数A，概率论与数理统计B，大学物理B，离散数学"
   },
   {
