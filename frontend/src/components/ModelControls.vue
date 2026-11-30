@@ -132,7 +132,6 @@ onBeforeUnmount(() => {
       type="button"
       class="model-controls__trigger"
       :title="modelValue ? `当前模型：${modelValue.replace('::', ' / ')}` : '选择模型'"
-      data-glow
       @click.stop="open = !open"
     >
       <AppIcon name="sparkles" :size="13" />

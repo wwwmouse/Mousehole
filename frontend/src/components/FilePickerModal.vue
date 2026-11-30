@@ -141,7 +141,6 @@ function onClose(): void {
             <label
               class="file-row"
               :class="{ 'file-row--selected': selectedIds.includes(file.id) }"
-              data-glow
             >
               <input
                 type="checkbox"
@@ -333,7 +332,7 @@ function onClose(): void {
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
-/* tick, drawn with ::before so the [data-glow] sheen keeps ::after */
+/* tick, drawn with ::before so the row background keeps ::after */
 .file-row:has(.checkbox:checked)::before {
   content: '';
   position: absolute;

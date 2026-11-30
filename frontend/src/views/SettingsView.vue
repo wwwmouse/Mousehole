@@ -322,7 +322,6 @@ onMounted(() => {
               v-for="provider in providers"
               :key="provider.name"
               class="provider-card"
-              data-glow
               :class="{
                 'provider-card--configured': provider.configured,
                 'provider-card--open': expanded[provider.name],

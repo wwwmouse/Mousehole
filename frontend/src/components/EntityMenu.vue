@@ -141,7 +141,7 @@ onBeforeUnmount(() => {
 
     <Teleport to="body">
       <Transition name="entity-menu">
-        <div v-if="menuOpen" class="entity-menu__pop" :style="popStyle" role="menu" data-glow @click.stop>
+        <div v-if="menuOpen" class="entity-menu__pop" :style="popStyle" role="menu" @click.stop>
           <button type="button" role="menuitem" class="entity-menu__item" @click="startRename">
             <AppIcon name="edit" :size="14" />
             重命名

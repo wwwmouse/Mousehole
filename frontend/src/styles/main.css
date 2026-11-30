@@ -157,12 +157,6 @@
   --font-size-section: var(--text-lg);
   --font-size-page-title: 34px;
 
-  /* pointer light, written by usePointerLight */
-  --mx: 50vw;
-  --my: 30vh;
-  --lx: 50%;
-  --ly: 0%;
-
   font-family: var(--font-sans);
   font-size: var(--text-base);
 }
@@ -299,39 +293,6 @@ input[type='search']::-webkit-search-cancel-button {
     box-shadow var(--dur-2) var(--ease-soft),
     transform var(--dur-2) var(--ease-soft),
     background var(--dur-2) var(--ease-soft);
-}
-
-/* pointer-following sheen for cards and any element marked data-glow */
-[data-glow] {
-  position: relative;
-  isolation: isolate;
-}
-
-[data-glow]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(
-    340px circle at var(--lx, 50%) var(--ly, 0%),
-    rgba(140, 170, 255, 0.21),
-    rgba(110, 231, 255, 0.08) 42%,
-    transparent 68%
-  );
-  opacity: 0;
-  transition: opacity var(--dur-3) var(--ease-soft);
-}
-
-[data-glow]:hover::after {
-  opacity: 1;
-}
-
-/* content above the sheen */
-[data-glow] > * {
-  position: relative;
-  z-index: 1;
 }
 
 .card--link:hover {
@@ -768,6 +729,31 @@ input[type='search']::-webkit-search-cancel-button {
   transform: none;
 }
 
+/* v-stagger: children slide in one after another with a light spring */
+.stagger-item {
+  opacity: 0;
+}
+
+.stagger-in > .stagger-item {
+  animation: rise-spring 620ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+
+@keyframes rise-spring {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.988);
+  }
+  62% {
+    opacity: 1;
+    transform: translateY(-2.5px) scale(1.002);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -783,5 +769,9 @@ input[type='search']::-webkit-search-cancel-button {
     opacity: 1;
     transform: none;
     animation: none;
+  }
+
+  .stagger-item {
+    opacity: 1;
   }
 }

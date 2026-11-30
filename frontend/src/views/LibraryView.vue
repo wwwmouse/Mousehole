@@ -323,7 +323,7 @@ onBeforeUnmount(() => {
             <th class="table__actions">操作</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody v-stagger>
           <tr v-for="file in visibleFiles" :key="file.id">
             <td>
               <button type="button" class="cell-file" @click="openPreview(file)">

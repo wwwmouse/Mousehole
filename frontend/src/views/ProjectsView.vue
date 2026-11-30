@@ -155,9 +155,9 @@ onMounted(() => {
       description="尝试调整搜索关键词或状态筛选。"
     />
 
-    <ul v-else class="project-list">
+    <ul v-else class="project-list" v-stagger>
       <li v-for="project in filteredProjects" :key="project.id" class="project-row-item">
-        <RouterLink :to="`/projects/${project.id}`" class="project-row" data-glow>
+        <RouterLink :to="`/projects/${project.id}`" class="project-row">
           <span class="project-row__icon"><AppIcon name="folder" :size="16" /></span>
           <span class="project-row__main">
             <span class="project-card__name">{{ project.name }}</span>

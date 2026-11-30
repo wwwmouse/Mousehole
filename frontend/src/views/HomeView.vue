@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StatsBarChart from '@/components/StatsBarChart.vue'
+import TiltCard from '@/components/TiltCard.vue'
 import EntityMenu from '@/components/EntityMenu.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -241,46 +242,62 @@ onMounted(() => {
 
 <template>
   <div class="home">
-    <section class="hero" v-reveal>
-      <div class="hero__main">
-        <p class="hero__eyebrow">
-          <span class="hero__pulse" aria-hidden="true" />
-          {{ dateText }}
-        </p>
-        <h1 class="hero__greeting gradient-text">{{ greetingText }}</h1>
-        <p class="hero__sub">
-          <template v-if="app.currentWorkspace">
-            欢迎回到 <strong>{{ app.currentWorkspace.name }}</strong
-            >。继续推进你的项目与任务。
-          </template>
-          <template v-else>欢迎回到你的工作空间。继续推进你的项目与任务。</template>
-        </p>
-        <div class="hero__meta">
-          <span class="hero__metric">
-            <span class="hero__metric-value num">{{ activeTasks }}</span>
-            <span class="hero__metric-label">active tasks</span>
-          </span>
-          <span class="hero__metric">
-            <span class="hero__metric-value num">{{ activeProjects }}</span>
-            <span class="hero__metric-label">projects</span>
-          </span>
-          <span class="hero__metric">
-            <span class="hero__metric-value num">{{ libraryCount }}</span>
-            <span class="hero__metric-label">library files</span>
-          </span>
+    <section class="hero-wrap" v-reveal>
+      <TiltCard variant="hero">
+        <div class="hero">
+          <div class="hero__main">
+            <p class="hero__eyebrow">
+              <span class="hero__pulse" aria-hidden="true" />
+              {{ dateText }}
+            </p>
+            <h1 class="hero__greeting gradient-text">{{ greetingText }}</h1>
+            <p class="hero__sub">
+              <template v-if="app.currentWorkspace">
+                欢迎回到 <strong>{{ app.currentWorkspace.name }}</strong
+                >。继续推进你的项目与任务。
+              </template>
+              <template v-else>欢迎回到你的工作空间。继续推进你的项目与任务。</template>
+            </p>
+          </div>
+          <div class="hero__aside">
+            <button
+              type="button"
+              class="btn btn--primary"
+              :disabled="creating"
+              @click="createNewTask"
+            >
+              <span v-if="creating" class="spinner spinner--sm" aria-hidden="true" />
+              <AppIcon v-else name="plus" :size="16" />
+              {{ creating ? '创建中…' : 'New Task' }}
+            </button>
+          </div>
         </div>
-      </div>
-      <div class="hero__actions">
-        <button type="button" class="btn btn--primary" :disabled="creating" @click="createNewTask">
-          <span v-if="creating" class="spinner spinner--sm" aria-hidden="true" />
-          <AppIcon v-else name="plus" :size="16" />
-          {{ creating ? '创建中…' : 'New Task' }}
-        </button>
-      </div>
+
+        <div class="hero__metrics" aria-label="工作空间概况">
+          <div class="hero__metric">
+            <span class="hero__metric-label">Active tasks</span>
+            <span class="hero__metric-value num">{{ activeTasks }}</span>
+          </div>
+          <div class="hero__metric">
+            <span class="hero__metric-label">Projects</span>
+            <span class="hero__metric-value num">{{ activeProjects }}</span>
+          </div>
+          <div class="hero__metric">
+            <span class="hero__metric-label">Library files</span>
+            <span class="hero__metric-value num">{{ libraryCount }}</span>
+          </div>
+          <div class="hero__metric hero__metric--note">
+            <span class="hero__metric-label">Last 7 days</span>
+            <span class="hero__metric-value hero__metric-value--sm num">
+              {{ formatNumber(stats?.conversation_turns ?? 0) }} 轮
+            </span>
+          </div>
+        </div>
+      </TiltCard>
     </section>
 
     <section class="overview" aria-label="使用统计与活跃概况">
-      <div class="card overview-card" data-glow v-reveal="1">
+      <div class="card overview-card" v-reveal="1">
         <header class="overview-card__head">
           <div class="overview-card__heading">
             <span class="eyebrow">Last 7 days</span>
@@ -319,7 +336,7 @@ onMounted(() => {
         <p class="overview-card__note">{{ statsError ?? activeStat.note }}</p>
       </div>
 
-      <aside class="card activity-card" data-glow v-reveal="2">
+      <aside class="card activity-card" v-reveal="2">
         <header class="activity-card__head">
           <span class="eyebrow">Active now</span>
           <h2 class="overview-card__title">最近活跃</h2>
@@ -360,7 +377,7 @@ onMounted(() => {
     </div>
 
     <div class="home-grid">
-      <section class="card section-card" data-glow v-reveal="3">
+      <section class="card section-card" v-reveal="3">
         <header class="section-head">
           <div class="section-heading">
             <h2 class="section-title">最近 Projects</h2>
@@ -385,9 +402,9 @@ onMounted(() => {
         >
           <RouterLink to="/projects" class="btn btn--ghost btn--sm">前往 Projects</RouterLink>
         </EmptyState>
-        <ul v-else class="recent-list">
+        <ul v-else class="recent-list" v-stagger>
           <li v-for="project in recentProjects" :key="project.id" class="recent-list__item">
-            <RouterLink :to="`/projects/${project.id}`" class="recent-row" data-glow>
+            <RouterLink :to="`/projects/${project.id}`" class="recent-row">
               <span class="recent-row__icon"><AppIcon name="folder" :size="15" /></span>
               <span class="recent-row__main">
                 <span class="recent-row__title">{{ project.name }}</span>
@@ -410,7 +427,7 @@ onMounted(() => {
         </ul>
       </section>
 
-      <section class="card section-card" data-glow v-reveal="4">
+      <section class="card section-card" v-reveal="4">
         <header class="section-head">
           <div class="section-heading">
             <h2 class="section-title">最近 Tasks</h2>
@@ -440,7 +457,7 @@ onMounted(() => {
         </EmptyState>
         <ul v-else class="recent-list">
           <li v-for="task in recentTasks" :key="task.id" class="recent-list__item">
-            <button type="button" class="recent-row recent-row--button" data-glow @click="openTask(task)">
+            <button type="button" class="recent-row recent-row--button" @click="openTask(task)">
               <span class="recent-row__icon"><AppIcon name="sparkles" :size="15" /></span>
               <span class="recent-row__main">
                 <span class="recent-row__title">{{ task.title }}</span>
@@ -463,7 +480,7 @@ onMounted(() => {
       </section>
     </div>
 
-    <section class="card section-card artifacts-card" data-glow v-reveal="5">
+    <section class="card section-card artifacts-card" v-reveal="5">
       <header class="section-head">
         <div class="section-heading">
           <h2 class="section-title">最近成果</h2>
@@ -487,7 +504,7 @@ onMounted(() => {
           新建 Task
         </button>
       </EmptyState>
-      <div v-else class="artifact-ledger">
+      <div v-else class="artifact-ledger" v-stagger>
         <div class="artifact-ledger__head" aria-hidden="true">
           <span>成果</span>
           <span>Task</span>
@@ -501,7 +518,6 @@ onMounted(() => {
           :key="item.artifact_id"
           type="button"
           class="artifact-ledger__row"
-          data-glow
           @click="openArtifact(item)"
         >
           <span class="artifact-ledger__title" :title="item.title">{{ item.title }}</span>
@@ -527,12 +543,15 @@ onMounted(() => {
 
 /* --------------------------------- hero ---------------------------------- */
 
+.hero-wrap {
+  margin-bottom: 2px;
+}
+
 .hero {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 32px;
-  padding: 6px 4px 10px;
+  gap: 28px;
 }
 
 .hero__main {
@@ -542,11 +561,11 @@ onMounted(() => {
 .hero__eyebrow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 0 0 14px;
+  gap: 9px;
+  margin: 0 0 16px;
   font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.16em;
+  font-size: 10.5px;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
@@ -556,29 +575,30 @@ onMounted(() => {
   height: 6px;
   border-radius: 50%;
   background: var(--aqua);
-  box-shadow: 0 0 12px 3px rgba(34, 211, 238, 0.55);
-  animation: hero-pulse 2.6s ease-in-out infinite;
+  box-shadow: 0 0 14px 3px rgba(34, 211, 238, 0.6);
+  animation: hero-pulse 2.8s ease-in-out infinite;
 }
 
 @keyframes hero-pulse {
   50% {
-    opacity: 0.35;
-    transform: scale(0.8);
+    opacity: 0.3;
+    transform: scale(0.7);
   }
 }
 
 .hero__greeting {
   margin: 0;
-  font-size: clamp(40px, 4.6vw, 56px);
+  font-size: clamp(44px, 4.9vw, 62px);
   font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.04;
+  letter-spacing: -0.05em;
+  line-height: 1.02;
 }
 
 .hero__sub {
   margin: 14px 0 0;
-  max-width: 560px;
-  font-size: 14px;
+  max-width: 520px;
+  font-size: 13.5px;
+  line-height: 1.7;
   color: var(--text-secondary);
 }
 
@@ -587,38 +607,85 @@ onMounted(() => {
   color: var(--text);
 }
 
-.hero__meta {
-  display: flex;
-  align-items: center;
-  gap: 26px;
-  margin-top: 20px;
+.hero__aside {
+  flex-shrink: 0;
+  padding-top: 6px;
+}
+
+.hero__metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 .hero__metric {
   display: flex;
-  align-items: baseline;
+  flex-direction: column;
   gap: 8px;
+  padding: 0 20px;
+  min-width: 0;
 }
 
-.hero__metric-value {
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--text);
-  letter-spacing: -0.03em;
+.hero__metric:first-child {
+  padding-left: 0;
+}
+
+.hero__metric + .hero__metric {
+  border-left: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .hero__metric-label {
   font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.12em;
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.hero__actions {
-  padding-top: 34px;
-  flex-shrink: 0;
+.hero__metric-value {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--text);
 }
+
+.hero__metric-value--sm {
+  font-size: 20px;
+  color: var(--text-secondary);
+}
+
+.hero__metric--note .hero__metric-label {
+  color: rgba(139, 157, 199, 0.7);
+}
+
+@media (max-width: 1080px) {
+  .hero {
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .hero__aside {
+    padding-top: 0;
+  }
+
+  .hero__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 18px;
+  }
+
+  .hero__metric:nth-child(3) {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
 
 /* ------------------------------ overview --------------------------------- */
 

@@ -164,7 +164,6 @@ onMounted(() => {
             type="button"
             class="artifacts-series__head"
             :class="{ 'artifacts-series__head--active': selected?.id === series.id }"
-            data-glow
             @click="selectSeries(series.id)"
           >
             <AppIcon name="file" :size="14" />
@@ -176,7 +175,6 @@ onMounted(() => {
                 type="button"
                 class="artifacts-version"
                 :class="{ 'artifacts-version--active': selectedArtifact?.id === artifact.id }"
-                data-glow
                 @click="selectedArtifact = artifact"
               >
                 v{{ artifact.version }}
@@ -189,7 +187,7 @@ onMounted(() => {
         </div>
       </aside>
 
-      <article v-if="selectedArtifact" class="artifacts-preview card" data-glow>
+      <article v-if="selectedArtifact" class="artifacts-preview card">
         <header class="artifacts-preview__head">
           <div>
             <h2 class="artifacts-preview__title">{{ selectedArtifact.title }}</h2>

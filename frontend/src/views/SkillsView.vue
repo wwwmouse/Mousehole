@@ -282,7 +282,7 @@ onMounted(() => {
     </EmptyState>
 
     <ul v-else class="skill-cards">
-      <li v-for="skill in skills" :key="skill.id" class="skill-card" data-glow>
+      <li v-for="skill in skills" :key="skill.id" class="skill-card">
         <header class="skill-card__head">
           <span class="skill-card__icon"><AppIcon name="sparkles" :size="16" /></span>
           <div class="skill-card__title-wrap">

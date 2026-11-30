@@ -2,10 +2,6 @@
 import AmbientBackground from '@/components/AmbientBackground.vue'
 import AppShell from '@/components/AppShell.vue'
 import ToastStack from '@/components/ToastStack.vue'
-import { usePointerLight } from '@/composables/usePointerLight'
-
-// ambient light follows the pointer for the whole session
-usePointerLight()
 </script>
 
 <template>

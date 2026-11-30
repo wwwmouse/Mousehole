@@ -454,7 +454,7 @@ onMounted(() => {
               <p v-if="recentTasks.length === 0" class="overview-empty">暂无 Task</p>
               <ul v-else class="overview-list">
                 <li v-for="task in recentTasks" :key="task.id">
-                  <button type="button" class="overview-row" data-glow @click="openTask(task)">
+                  <button type="button" class="overview-row" @click="openTask(task)">
                     <span class="overview-row__title">{{ task.title }}</span>
                     <span class="overview-row__meta">{{ formatRelative(task.updated_at) }}</span>
                   </button>
@@ -469,7 +469,6 @@ onMounted(() => {
                   <button
                     type="button"
                     class="overview-row"
-                    data-glow
                     @click="
                       router.push({
                         name: 'task',
@@ -511,7 +510,7 @@ onMounted(() => {
 
         <ul v-else class="item-list">
           <li v-for="task in tasks" :key="task.id" class="item-row-item">
-            <button type="button" class="item-row" data-glow @click="openTask(task)">
+            <button type="button" class="item-row" @click="openTask(task)">
               <span class="item-row__icon"><AppIcon name="sparkles" :size="15" /></span>
               <span class="item-row__main">
                 <span class="item-row__title">{{ task.title }}</span>
@@ -638,7 +637,6 @@ onMounted(() => {
             <button
               type="button"
               class="item-row"
-              data-glow
               @click="
                 router.push({
                   name: 'task',

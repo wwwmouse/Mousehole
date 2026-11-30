@@ -54,7 +54,6 @@ onBeforeUnmount(stopPolling)
       type="button"
       class="run-progress__head"
       :aria-expanded="expanded"
-      data-glow
       @click="expanded = !expanded"
     >
       <span
@@ -101,7 +100,6 @@ onBeforeUnmount(stopPolling)
               type="button"
               class="run-progress__history-row"
               :class="{ 'run-progress__history-row--active': detail?.id === item.id }"
-              data-glow
               @click="select(item)"
             >
               <span class="run-progress__dot" :class="`run-progress__dot--${item.status}`" />

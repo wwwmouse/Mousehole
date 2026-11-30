@@ -368,9 +368,9 @@ onMounted(() => {
       </button>
     </EmptyState>
 
-    <div v-else class="task-groups">
+    <div v-else class="task-groups" v-stagger>
       <section v-if="globalTasks.length" class="task-group">
-        <header class="task-group__head" data-glow>
+        <header class="task-group__head">
           <button
             type="button"
             class="task-group__toggle"
@@ -390,12 +390,11 @@ onMounted(() => {
           </button>
           <span class="task-group__count">{{ globalTasks.length }}</span>
         </header>
-        <ul v-if="isExpanded('global')" class="task-list">
+        <ul v-if="isExpanded('global')" class="task-list" v-stagger>
           <li v-for="task in globalTasks" :key="task.id" class="task-list__item">
             <button
               type="button"
               class="task-row"
-              data-glow
               @click="router.push({ name: 'task', params: { id: task.id } })"
             >
               <span class="task-row__icon"><AppIcon name="flag" :size="15" /></span>
@@ -426,7 +425,7 @@ onMounted(() => {
         :key="group.projectId"
         class="task-group"
       >
-        <header class="task-group__head" data-glow>
+        <header class="task-group__head">
           <button
             type="button"
             class="task-group__toggle"
@@ -492,12 +491,11 @@ onMounted(() => {
             </div>
           </div>
         </header>
-        <ul v-if="isExpanded(group.projectId)" class="task-list">
+        <ul v-if="isExpanded(group.projectId)" class="task-list" v-stagger>
           <li v-for="task in group.tasks" :key="task.id" class="task-list__item">
             <button
               type="button"
               class="task-row"
-              data-glow
               @click="router.push({ name: 'task', params: { id: task.id } })"
             >
               <span class="task-row__icon"><AppIcon name="flag" :size="15" /></span>

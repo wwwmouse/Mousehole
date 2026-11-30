@@ -16,7 +16,6 @@
       <span class="sky__blob sky__blob--magenta" />
     </div>
     <div class="sky__grid" />
-    <div class="sky__torch" />
     <div class="sky__horizon" />
     <div class="sky__vignette" />
   </div>
@@ -119,24 +118,6 @@
   transform: perspective(900px) rotateX(0deg);
 }
 
-/* cursor torch: position is intentionally NOT transitioned */
-.sky__torch {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(
-      540px circle at var(--mx) var(--my),
-      rgba(122, 162, 255, 0.2),
-      rgba(122, 162, 255, 0.06) 42%,
-      transparent 66%
-    ),
-    radial-gradient(
-      180px circle at var(--mx) var(--my),
-      rgba(110, 231, 255, 0.12),
-      transparent 72%
-    );
-}
-
 .sky__horizon {
   position: absolute;
   left: 50%;
@@ -163,10 +144,6 @@
 @media (prefers-reduced-motion: reduce) {
   .sky__blob {
     animation: none;
-  }
-
-  .sky__torch {
-    background: none;
   }
 }
 </style>
