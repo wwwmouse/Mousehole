@@ -2,7 +2,7 @@
 
 **文档版本：** v0.4.0（Phase 6：OCR / Citation / RAG 主链路已交付）
 **状态：** living（长期维护）  
-**最后更新：** 2026-11-29
+**最后更新：** 2026-11-30
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`UI_GUIDE.md`（界面）、`AGENTS.md`（工程约束）。
 
@@ -143,179 +143,116 @@ backend/app/modules/
 
 ### 4.1 前端层（Vue 3 SPA）
 
-**技术栈 / SDK**
+| 模块 | 技术 | 用途 |
+|---|---|---|
+| 页面与组件 | Vue 3.5 + TypeScript | 页面、消息、文件预览、成果展示 |
+| 构建与开发 | Vite 6 | 开发服务器与生产构建 |
+| 路由 | Vue Router 4 | 页面导航 |
+| 跨页状态 | Pinia 2 | 用户偏好、共享状态 |
+| HTTP / SSE | 原生 `fetch` + 自定义 SSE 解析 | Chat、Execution、OCR/RAG 进度 |
+| 样式 | 原生 CSS 变量 | 暗色单主题、桌面优先 |
+| 测试 | Vitest 5 + Playwright | 单元测试与 E2E |
 
-| 技术 | 用途 |
-|---|---|
-| Vue 3.5 + TypeScript | 页面与组件 |
-| Vite 6 | 开发/构建 |
-| Vue Router 4 | 页面路由 |
-| Pinia 2 | 跨页共享状态 |
-| 原生 `fetch` | HTTP 请求（未使用 Axios） |
-| 自定义 `utils/sse.ts` | 解析 SSE 帧（Chat/执行） |
-| Vitest 5 + Playwright | 单测与 E2E |
-| 原生 CSS 变量 | 主题与组件样式（不引入组件库） |
-
-**文件位置**
-
-- 页面：`frontend/src/views/`（Home、Tasks、Task、Projects、ProjectDetail、Library、Skills、Settings）
-- 路由：`frontend/src/router/index.ts`
-- 壳层：`frontend/src/components/AppShell.vue`
-- 页面组件：`frontend/src/components/`（ChatPanel、TaskArtifacts、FilePreviewModal、RunProgress 等）
-- API 客户端：`frontend/src/api/client.ts`（base URL、超时、错误归一化）
-- API 方法：`frontend/src/api/endpoints.ts`
-- Chat SSE：`frontend/src/api/chat.ts` + `frontend/src/composables/useChatStream.ts`
-- 执行进度：`frontend/src/composables/useExecutionProgress.ts`
-- 类型：`frontend/src/api/types.ts`
-- 全局状态：`frontend/src/stores/app.ts`
-
-**核心边界**
-
-- 页面不直连数据库/模型供应商，只调用 `api/endpoints.ts`。
-- SSE 断开后重新拉取状态，不把断流直接判定为失败。
-- 组件不写业务规则；纯逻辑放 `utils/` 或 `composables/`。
-
----
+```text
+浏览器
+  ↓
+页面 / 组件（Vue）
+  ↓
+Vue Router
+  ↓
+HTTP / SSE 客户端
+  ↓
+/api/v1
+  ↑ JSON / SSE
+页面状态（Pinia + 局部状态）
+  ↓
+Markdown / Citation / 进度渲染
+```
 
 ### 4.2 后端层（FastAPI + 模块化单体）
 
-**技术栈 / SDK**
-
-| 技术 | 用途 |
-|---|---|
-| Python 3.14 | 运行时 |
-| FastAPI + Uvicorn | HTTP/SSE 服务 |
-| Pydantic v2 | API DTO 与校验 |
-| SQLAlchemy 2.x（同步） | ORM |
-| Alembic | 迁移 |
-| PostgreSQL + pg8000 | 数据库 |
-| httpx | Provider / Ollama / VLM HTTP 调用（无官方 SDK） |
-| PyMuPDF | PDF 路由、页文本、页图渲染 |
-| pypdf | 旧 PDF 文本提取路径 |
-| python-multipart | 文件上传 |
-| pytest + TestClient | 测试 |
-
-**分层**
+| 模块 | 技术 | 用途 |
+|---|---|---|
+| 运行时 | Python 3.14 | 应用进程 |
+| HTTP / SSE | FastAPI + Uvicorn | REST、流式响应 |
+| DTO / 校验 | Pydantic v2 | 请求/响应模型 |
+| ORM | SQLAlchemy 2.x（同步） | 数据访问 |
+| 迁移 | Alembic | 表结构版本 |
+| 数据库驱动 | pg8000 | PostgreSQL 连接 |
+| 外部调用 | httpx | Provider、Ollama、VLM |
+| PDF 处理 | PyMuPDF + pypdf | 页文本、页图渲染 |
+| RAG | LangChain splitter + bge-m3 | 分片、embedding、检索 |
+| 测试 | pytest + TestClient | 单元与 API 集成测试 |
 
 ```text
-api/v1/*.py
-  ↓ 调用公开 Service
-modules/*/service.py
-  ↓ 调用 Repository / 其他模块公开 Service
-modules/*/repository.py
-  ↓ ORM
-infrastructure/database + modules/*/models.py
+HTTP / SSE
+  ↓
+api/v1：路由、参数校验、错误映射
+  ↓
+modules/*/service：业务规则、事务、状态机
+  ↓
+modules/*/repository：查询与持久化
+  ↓
+SQLAlchemy / infrastructure
   ↓
 PostgreSQL
+
+旁路：
+  File service ──→ storage/ 内容寻址文件
+  Provider / Ollama ──→ 模型与 embedding
 ```
-
-**模块职责**
-
-| 模块 | 职责 | 关键文件 |
-|---|---|---|
-| workspace | 单例 Workspace、默认配置 | `modules/workspace/` |
-| project | Project CRUD、归档、项目文件关联 | `modules/project/` |
-| task | Task CRUD、Project 绑定、删除清理 | `modules/task/` |
-| file | 上传、哈希、存储、Library、引用保护、项目私有文件 | `modules/file/` |
-| document | 文本解析、PDF 页级路由、VLM OCR 客户端/编排 | `modules/document/` |
-| ocr | `file_pages` / `ocr_jobs` 持久化与任务执行 | `modules/ocr/` |
-| context | Task 可用文件、预算、分批、摘要 | `modules/context/` |
-| conversation | Conversation/Message、Chat 上下文、受控工具、一轮对话编排 | `modules/conversation/` |
-| model | Provider 配置、模型解析、流式/非流式调用、usage | `modules/model/` |
-| rag | 分片、embedding 索引、召回、重排、Citation 来源 | `modules/rag/` |
-| execution | 状态机、Scheduler、确定性 Pipeline、快照 | `modules/execution/` |
-| artifact | 成果系列/版本、来源、下载/删除 | `modules/artifact/` |
-| skill | Skill Library、文件附件、Task 引用 | `modules/skill/` |
-| stats | Home 只读统计 | `modules/stats/` |
-
-**核心入口**
-
-- 应用装配：`backend/app/main.py`
-- 配置：`backend/app/core/config.py`
-- 日志/request-id：`backend/app/core/logging.py`
-- 统一异常：`backend/app/shared/exceptions.py`
-- DB Session：`backend/app/infrastructure/database/session.py`
-- 模型注册：`backend/app/infrastructure/database/models.py`
-
----
 
 ### 4.3 API 层（REST + SSE）
 
-**约定**
+| 模块 | 技术 | 用途 |
+|---|---|---|
+| 普通接口 | REST + JSON | CRUD、查询、任务状态 |
+| 流式接口 | SSE（`text/event-stream`） | Chat、Execution 进度 |
+| DTO | Pydantic v2 | 请求/响应契约 |
+| 错误 | 统一错误 envelope | code / message / details |
+| 请求追踪 | Request ID | 日志关联 |
 
-- 前缀：`/api/v1`
-- 普通接口：JSON；错误统一为：
-
-```json
-{"error": {"code": "not_found", "message": "文件不存在", "details": null}}
+```text
+前端
+  ↓
+/api/v1
+  ├─ Workspace / Project / Task
+  ├─ File / OCR / RAG
+  ├─ Chat / Execution
+  ├─ Artifact / Skill
+  └─ Provider / Model / Stats / Health
+  ↓
+Service 层
+  ↓
+JSON / SSE 返回
 ```
-
-- 流式接口：`text/event-stream`（Chat、Execution 进度）
-- 无登录/权限系统；部署边界即安全边界。
-- 请求带 `X-Request-ID`，日志脱敏。
-
-**路由文件**
-
-| 文件 | 资源 |
-|---|---|
-| `api/v1/router.py` | 路由汇总 |
-| `api/v1/workspaces.py` | Workspace |
-| `api/v1/projects.py` | Project、项目文件 |
-| `api/v1/tasks.py` | Task |
-| `api/v1/task_files.py` | Task 文件上下文/临时文件 |
-| `api/v1/files.py` | Library 文件、原始字节预览、内容读取 |
-| `api/v1/chat.py` | Chat HTTP/SSE 适配（编排在 `modules/conversation/chat_turn.py`） |
-| `api/v1/rag.py` | RAG 索引任务：`POST/GET /files/{id}/index` |
-| `api/v1/executions.py` | Execution 创建/查询/SSE |
-| `api/v1/artifacts.py` | Artifact/Series、下载、存入 Library |
-| `api/v1/skills.py` | Skill Library |
-| `api/v1/providers.py` | Provider 配置/测试 |
-| `api/v1/models.py` | 可选模型 |
-| `api/v1/stats.py` | Home 统计 |
-| `api/v1/health.py` | 健康检查 |
-| `api/v1/ocr.py` | 页面准备任务、页级文本 |
-
-**Phase 6 OCR API（已实现）**
-
-```http
-POST /api/v1/files/{file_id}/ocr       # 创建页面准备任务
-GET  /api/v1/files/{file_id}/ocr       # 最新任务/进度/摘要
-GET  /api/v1/files/{file_id}/pages     # 页级文本分页
-```
-
-任务响应包含 `current_page / native_pages / ocr_pages / image_coverage / route`，供前端展示“正在读取哪一页”和完成后的思维链总结。
-
----
 
 ### 4.4 数据库与存储层
 
-**技术栈**
+| 模块 | 技术 | 用途 |
+|---|---|---|
+| 数据库 | PostgreSQL 16 | 业务数据与派生数据 |
+| ORM | SQLAlchemy 2.x | Session、模型、事务 |
+| 迁移 | Alembic | upgrade / downgrade |
+| 主键与时间 | UUID v4 / UTC | 稳定标识与时间 |
+| 文件字节 | 内容寻址存储 | `storage/objects/...` |
+| Provider 配置 | JSON + `.env` | 运行时配置 |
 
-- PostgreSQL；UUID 主键；枚举用 VARCHAR + CHECK；时间统一 UTC。
-- SQLAlchemy 2.x 同步 Session；pg8000 驱动。
-- Alembic 迁移；每个迁移提供 downgrade。
-- 文件字节：`storage/` 内容寻址（`storage/objects/...`），数据库只保存 `storage_key`、hash、大小。
-- Provider 配置：`data/provider_config.json`；环境配置：`.env`。
+```text
+FastAPI / Service
+  ↓
+Repository / SQLAlchemy
+  ↓
+PostgreSQL
+  ├─ Workspace / Project / Task / File
+  ├─ Conversation / Message
+  ├─ Execution / Artifact / Skill
+  ├─ file_pages / ocr_jobs
+  └─ file_chunks / chunk_embeddings / index_jobs
 
-**数据分组**
-
-| 组 | 表 |
-|---|---|
-| 组织 | `workspaces`、`projects`、`tasks` |
-| 文件 | `files`、`project_files`、`task_file_overrides`、`file_pages`、`ocr_jobs` |
-| RAG | `file_chunks`、`chunk_embeddings`、`index_jobs` |
-| 对话 | `conversations`、`messages` |
-| 执行 | `executions`、`execution_steps`、`execution_file_snapshots` |
-| 成果 | `artifact_series`、`artifacts` |
-| 能力 | `skills`、`skill_files`、`task_skills` |
-
-**关键规则**
-
-- 一个 Task 一个 Conversation；`context_start_sequence` 只影响 Chat 发送给模型的历史，不删除消息。
-- Artifact 版本只追加；`current_artifact_id` 只是指针。
-- File 只存一份；上传 Library ≠ 所有 Task 可读；项目私有文件 `is_temporary + owner_project_id`。
-- `file_pages` 是 PDF 派生文本；`ocr_jobs` 记录页面准备任务状态。
-- 文档删除/项目删除时按引用规则清理；历史快照仍引用的文件保留。
+File service ──→ storage/objects：原始文件字节
+Config ────────→ .env / data/provider_config.json
+```
 
 ---
 
@@ -364,91 +301,95 @@ SSE / API 返回前端
 Chat 与 Execution 是两条消费链路；它们共用文件、页面准备、RAG 索引和模型能力，但分别产出消息与成果。
 
 
-#### 5.1.2 独立功能模块（流程图与代码位置）
+#### 5.1.2 独立功能模块（流程图）
 
-**图 1：Chat 一条消息（前端 `frontend/src/components/`、`frontend/src/api/`；后端 `backend/app/modules/conversation/`、`backend/app/api/v1/chat.py`）**
+**图 1：Chat 一条消息**
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": false}}}%%
 flowchart TD
-    A["ChatPanel.vue"] --> B["api/v1/chat.py::send_message"]
-    B --> C["conversation/chat_turn.py::prepare_chat_turn()"]
-    C --> Q["rag/query.py::build_retrieval_queries()<br/>多轮/多专业 query"]
-    Q --> D{"chat_context.py::_try_rag_context()<br/>已索引且块数 >= rag_min_chunks?"}
-    D -->|是| E["rag/retriever.py::retrieve_many()<br/>RRF 召回 top20"]
-    E --> F["rag/reranker.py::rerank()<br/>保留 top12"]
-    F --> G["rag/context.py::build_chat_context()<br/>邻页扩展 + [S1]"]
-    D -->|否| H{"chat_context.py::_read_text()<br/>file_pages 存在?"}
-    H -->|是| I["ocr/service.py::get_pages_text()"]
-    H -->|否| J{"chat_context.py::_render_context()<br/>原文件 > 10MB?"}
+    A["ChatPanel.vue<br/>输入、流式消息展示"] --> B["chat.py::send_message<br/>接收请求、返回 SSE"]
+    B --> C["chat_turn.py::prepare_chat_turn<br/>收集上下文、构建调用计划"]
+    C --> QRY["query.py::build_retrieval_queries<br/>追问改写、多专业 query"]
+    QRY --> D{"chat_context.py::_try_rag_context<br/>判断是否走 RAG"}
+    D -->|是| E["retriever.py::retrieve_many<br/>RRF 候选召回 top20"]
+    E --> F["reranker.py::rerank<br/>相关性重排 top12"]
+    F --> G["context.py::build_chat_context<br/>邻页扩展、组装 [S1]"]
+    D -->|否| H{"chat_context.py::_read_text<br/>有页文本?"}
+    H -->|是| I["service.py::get_pages_text<br/>读取页级文本"]
+    H -->|否| J{"chat_context.py::_render_context<br/>原文件 > 10MB?"}
     J -->|是| K["标记 skipped<br/>提示 read_task_file"]
-    J -->|否| L["document/parsers.py::parse_pdf()"]
-    G --> M["conversation/chat_prompts.py::build_messages()"]
+    J -->|否| L["parsers.py::parse_pdf<br/>解析原文"]
+    G --> M["chat_prompts.py::build_messages<br/>系统提示 + 历史"]
     I --> M
     L --> M
     K --> M
     M --> N{"mode == work?"}
-    N -->|chat| O["model/service.py::stream_chat()"]
-    N -->|work| P["model/service.py::complete_chat()<br/>工具 pre-pass（最多 4 轮）"]
+    N -->|chat| O["service.py::stream_chat<br/>流式生成回答"]
+    N -->|work| P["service.py::complete_chat<br/>工具 pre-pass（最多 4 轮）"]
     P --> O
-    O --> Q["conversation/citations.py::extract_citations()"]
-    Q --> R["conversation/service.py::append_message()<br/>Message + SSE"]
+    O --> CIT["citations.py::extract_citations<br/>提取并校验 [S#]"]
+    CIT --> R["service.py::append_message<br/>保存消息 + SSE"]
 ```
 
-**图 2：PDF 页面准备（前端 `frontend/src/components/FilePreviewModal.vue`；后端 `backend/app/api/v1/ocr.py`、`backend/app/modules/ocr/`、`backend/app/modules/document/`）**
+**图 2：PDF 页面准备**
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": false}}}%%
 flowchart TD
-    A["FilePreviewModal.vue::startOcr"] --> B["api/v1/ocr.py::start_ocr"]
-    B --> C["ocr/service.py::start_job()"]
-    C --> D["document/pdf_router.py::inspect_pdf()"]
-    D --> E{"每页 coverage >= 70?"}
-    E -->|是| F["document/vlm_ocr.py::VlmOcrClient.recognize_page()"]
-    E -->|否| G["ocr/service.py::run_job()<br/>PyMuPDF page.get_text()"]
-    F --> H["file_pages"]
+    A["FilePreviewModal.vue::startOcr<br/>发起页面准备并轮询"] --> B["ocr.py::start_ocr<br/>创建任务、返回任务摘要"]
+    B --> C["service.py::start_job<br/>落库 pending、提交后台任务"]
+    C --> D["pdf_router.py::inspect_pdf<br/>逐页计算图片覆盖率"]
+    D --> E{"coverage >= 70?"}
+    E -->|是| F["vlm_ocr.py::VlmOcrClient.recognize_page<br/>Qwen3-VL 识别页图"]
+    E -->|否| G["service.py::run_job<br/>PyMuPDF 提取文本层"]
+    F --> H["file_pages 表<br/>写入页文本"]
     G --> H
-    H --> I["ocr/service.py::run_job()<br/>ocr_jobs completed"]
-    I --> J["rag/service.py::invalidate_file()<br/>旧 RAG 索引失效"]
-    H --> K["FilePreviewModal.vue::startPolling()<br/>GET /files/{id}/ocr"]
+    H --> I["service.py::run_job<br/>完成任务、记录失败页"]
+    I --> J["service.py::invalidate_file<br/>旧 RAG 索引失效"]
+    H --> K["FilePreviewModal.vue::startPolling<br/>轮询 GET /files/{id}/ocr"]
 ```
 
-**图 3：RAG 索引与召回（前端 `frontend/src/components/FilePreviewModal.vue`；后端 `backend/app/api/v1/rag.py`、`backend/app/modules/rag/`）**
+**图 3：RAG 索引与召回**
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": false}}}%%
 flowchart TD
     subgraph INDEX["索引侧"]
-        A["FilePreviewModal.vue::startIndex()"] --> B["api/v1/rag.py::start_index"]
-        B --> C["rag/service.py::start_job()"]
-        C --> D["rag/service.py::run_job()<br/>读取 file_pages"]
-        D --> E["rag/chunker.py::split_pages()"]
-        E --> F["file_chunks"]
-        F --> G["rag/embeddings.py::EmbeddingClient.embed_texts()"]
-        G --> H["chunk_embeddings"]
-        H --> I["index_jobs completed"]
-        I --> J["FilePreviewModal.vue::startIndexPolling()<br/>GET /files/{id}/index"]
+        A["FilePreviewModal.vue::startIndex<br/>发起索引并轮询"] --> B["rag.py::start_index<br/>创建索引任务"]
+        B --> C["service.py::start_job<br/>检查页文本、落库任务"]
+        C --> D["service.py::run_job<br/>读取页文本、调度索引"]
+        D --> E["chunker.py::split_pages<br/>LangChain 分片"]
+        E --> F["file_chunks 表<br/>写入分片、页码"]
+        F --> G["embeddings.py::EmbeddingClient.embed_texts<br/>Ollama bge-m3 向量化"]
+        G --> H["chunk_embeddings 表<br/>写入 JSON 向量"]
+        H --> I["service.py::run_job<br/>更新 index_jobs 完成"]
+        I --> J["FilePreviewModal.vue::startIndexPolling<br/>轮询 GET /files/{id}/index"]
     end
 
     subgraph QUERY["提问侧"]
-        Q["用户问题"] --> R["rag/retriever.py::retrieve_many()<br/>RRF 召回 top20"]
-        R --> S["rag/reranker.py::rerank()<br/>保留 top12"]
-        S --> T["rag/context.py::build_chat_context()<br/>邻页 + [S1]"]
+        Q["用户问题"] --> R["retriever.py::retrieve_many<br/>RRF 候选召回 top20"]
+        R --> S["reranker.py::rerank<br/>相关性重排 top12"]
+        S --> T["context.py::build_chat_context<br/>邻页扩展、[S1] 上下文"]
     end
 
     H -.-> R
-    T --> U["Chat 生成 + Citation"]
+    T --> U["Chat 生成 + Citation<br/>模型回答并返回来源"]
 ```
 
-**图 4：Execution 确定性 Pipeline（前端 `frontend/src/api/endpoints.ts`、`frontend/src/components/RunProgress.vue`；后端 `backend/app/api/v1/executions.py`、`backend/app/modules/execution/`）**
+**图 4：Execution 确定性 Pipeline**
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": false}}}%%
 flowchart LR
-    A["TaskView"] --> B["endpoints.ts::createExecution()"]
-    B --> C["api/v1/executions.py::create_execution"]
-    C --> D["execution/service.py::create_execution()"]
-    D --> E["execution/scheduler.py::enqueue()"]
-    E --> F["execution/pipeline.py::run_execution()"]
-    F --> G["model/service.py"]
-    G --> H["artifact/service.py"]
-    H --> I["RunProgress.vue<br/>SSE 进度/结果"]
+    A["TaskView<br/>选择任务、触发生成"] --> B["endpoints.ts::createExecution<br/>调用创建接口"]
+    B --> C["executions.py::create_execution<br/>校验任务、创建 Execution"]
+    C --> D["service.py::create_execution<br/>落库 pending"]
+    D --> E["scheduler.py::enqueue<br/>提交后台队列"]
+    E --> F["pipeline.py::run_execution<br/>RAG/解析→构建上下文"]
+    F --> G["service.py::stream_chat<br/>模型生成"]
+    G --> H["service.py::append_artifact<br/>保存版本化成果"]
+    H --> I["RunProgress.vue<br/>SSE 展示进度/结果"]
     I --> A
 ```
 
