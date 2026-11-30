@@ -11,7 +11,6 @@ withDefaults(defineProps<{ label?: string; compact?: boolean }>(), {
     <span class="loading-state__label">{{ label }}</span>
   </div>
 </template>
-
 <style scoped>
 .loading-state {
   display: flex;
@@ -23,11 +22,15 @@ withDefaults(defineProps<{ label?: string; compact?: boolean }>(), {
 }
 
 .loading-state--compact {
-  padding: 16px;
   justify-content: flex-start;
+  padding: 16px 4px;
 }
 
 .loading-state__label {
-  font-size: 13px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
 }
 </style>

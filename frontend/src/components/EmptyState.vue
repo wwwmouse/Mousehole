@@ -24,54 +24,63 @@ withDefaults(
     </div>
   </div>
 </template>
-
 <style scoped>
 .empty-state {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 9px;
   padding: 56px 24px;
   text-align: center;
 }
 
 .empty-state--compact {
-  padding: 28px 16px;
+  padding: 30px 16px;
 }
 
 .empty-state__icon {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: var(--bg-raised);
-  color: var(--text-muted);
-  margin-bottom: 4px;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 6px;
+  border: 1px solid rgba(122, 162, 255, 0.24);
+  border-radius: 13px;
+  background: linear-gradient(150deg, rgba(79, 124, 255, 0.2), rgba(34, 211, 238, 0.06));
+  color: var(--accent-hover);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 0 28px -10px rgba(79, 124, 255, 0.9);
+}
+
+.empty-state--compact .empty-state__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
 }
 
 .empty-state__title {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 14.5px;
+  font-weight: 620;
+  letter-spacing: -0.015em;
   color: var(--text);
 }
 
 .empty-state__desc {
   margin: 0;
   max-width: 420px;
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 12.5px;
+  line-height: 1.65;
   color: var(--text-muted);
 }
 
 .empty-state__actions {
-  margin-top: 8px;
   display: flex;
-  gap: 8px;
   flex-wrap: wrap;
   justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
 }
 </style>

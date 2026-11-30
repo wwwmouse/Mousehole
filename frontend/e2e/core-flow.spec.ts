@@ -5,10 +5,10 @@ import { installMockApi } from './mockApi'
 test('home renders combined overview with switchable charts', async ({ page }) => {
   await installMockApi(page)
   await page.goto('/')
-  await expect(page.locator('.overview-panel--chart')).toBeVisible()
+  await expect(page.locator('.overview-card')).toBeVisible()
   await expect(page.locator('.bar-chart')).toHaveCount(1)
   await expect(page.locator('.bar-chart__bar')).toHaveCount(7)
-  await expect(page.locator('.overview-panel--activity')).toBeVisible()
+  await expect(page.locator('.activity-card')).toBeVisible()
   await expect(page.locator('.activity-list__value')).toHaveCount(3)
   await page.getByRole('tab', { name: 'Token' }).click()
   await expect(page.locator('.bar-chart__bar')).toHaveCount(7)

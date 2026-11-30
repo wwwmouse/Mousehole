@@ -39,57 +39,60 @@ const text = computed(() => {
     {{ text }}
   </span>
 </template>
-
 <style scoped>
 .status-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px;
+  padding: 2px 9px;
+  border: 1px solid var(--glass-border);
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-raised);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
   line-height: 18px;
   white-space: nowrap;
 }
 
 .status-badge__dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: currentColor;
-  opacity: 0.85;
+  box-shadow: 0 0 8px 1px currentColor;
+  opacity: 0.9;
 }
 
 .status-badge[data-tone='active'] {
-  color: var(--accent);
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
+  color: #a8c2ff;
+  border-color: rgba(122, 162, 255, 0.34);
+  background: rgba(122, 162, 255, 0.12);
 }
 
 .status-badge[data-tone='success'] {
-  color: var(--success);
-  border-color: color-mix(in srgb, var(--success) 42%, transparent);
-  background: var(--success-soft);
+  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.32);
+  background: rgba(74, 222, 128, 0.1);
 }
 
 .status-badge[data-tone='warning'] {
-  color: var(--warning);
-  border-color: color-mix(in srgb, var(--warning) 42%, transparent);
-  background: var(--warning-soft);
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.32);
+  background: rgba(251, 191, 36, 0.1);
 }
 
 .status-badge[data-tone='danger'] {
-  color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
-  background: var(--danger-soft);
+  color: #fda4af;
+  border-color: rgba(251, 113, 133, 0.32);
+  background: rgba(251, 113, 133, 0.1);
 }
 
 .status-badge[data-tone='muted'] {
-  color: var(--text-muted);
-  background: var(--bg-subtle);
+  color: var(--text-faint);
+  border-color: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.025);
 }
 
 .status-badge[data-tone='neutral'] {

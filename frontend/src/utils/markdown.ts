@@ -2,7 +2,7 @@
  * Minimal, dependency-free Markdown -> HTML renderer.
  * Output is always escaped before formatting, so raw user content can never
  * inject markup. Intentionally small: headings, fenced code, lists, quotes,
- * inline code and bold. (Phase 1 preview does not need full CommonMark.)
+ * tables, inline code and bold. (Preview does not need full CommonMark.)
  */
 
 export function escapeHtml(input: string): string {
@@ -20,6 +20,23 @@ function renderInline(text: string): string {
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
 }
 
+function isTableRow(line: string): boolean {
+  return /^\s*\|.*\|\s*$/.test(line)
+}
+
+function isTableDivider(line: string): boolean {
+  return (
+    isTableRow(line) &&
+    /^\s*\|?[\s:|-]+\|?\s*$/.test(line) &&
+    line.includes('-')
+  )
+}
+
+function splitRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '')
+  return trimmed.split('|').map((cell) => cell.trim())
+}
+
 export function renderMarkdown(source: string): string {
   const escaped = escapeHtml(source.replace(/\r\n?/g, '\n'))
   const lines = escaped.split('\n')
@@ -35,7 +52,9 @@ export function renderMarkdown(source: string): string {
     }
   }
 
-  for (const line of lines) {
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+
     if (line.trim().startsWith('```')) {
       if (inCode) {
         out.push(`<pre class="md-code"><code>${codeLines.join('\n')}</code></pre>`)
@@ -50,6 +69,35 @@ export function renderMarkdown(source: string): string {
 
     if (inCode) {
       codeLines.push(line)
+      continue
+    }
+
+    // pipe table: header row followed by a --- divider row
+    if (
+      isTableRow(line) &&
+      index + 1 < lines.length &&
+      isTableDivider(lines[index + 1])
+    ) {
+      closeList()
+      const header = splitRow(line)
+      const rows: string[][] = []
+      let cursor = index + 2
+      while (cursor < lines.length && isTableRow(lines[cursor])) {
+        rows.push(splitRow(lines[cursor]))
+        cursor += 1
+      }
+      out.push('<div class="md-table-wrap"><table class="md-table"><thead><tr>')
+      for (const cell of header) out.push(`<th>${renderInline(cell)}</th>`)
+      out.push('</tr></thead><tbody>')
+      for (const row of rows) {
+        out.push('<tr>')
+        for (let column = 0; column < header.length; column += 1) {
+          out.push(`<td>${renderInline(row[column] ?? '')}</td>`)
+        }
+        out.push('</tr>')
+      }
+      out.push('</tbody></table></div>')
+      index = cursor - 1
       continue
     }
 

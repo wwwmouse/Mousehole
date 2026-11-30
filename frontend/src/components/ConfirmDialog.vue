@@ -52,12 +52,20 @@ const emit = defineEmits<{ confirm: []; close: [] }>()
     </template>
   </Modal>
 </template>
-
 <style scoped>
+/* ConfirmDialog — Aurora Glass
+   The dialog shell is Modal.vue; the confirm copy is a quiet inset line so it
+   reads as part of the dark glass panel. No text shadows. */
+
 .confirm-message {
+  position: relative;
   margin: 0;
+  padding: 2px 0 2px 14px;
+  border-left: 2px solid rgba(122, 162, 255, 0.45);
   color: var(--text-secondary);
-  line-height: 1.65;
+  font-size: 13px;
+  line-height: 1.72;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 </style>

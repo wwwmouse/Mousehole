@@ -90,34 +90,96 @@ async function submit(): Promise<void> {
     </template>
   </Modal>
 </template>
-
 <style scoped>
 .form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .field__label {
-  font-size: 12px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
   font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   color: var(--text-secondary);
+  transition: color var(--dur-2) var(--ease-soft);
 }
 
 .field__hint {
-  color: var(--text-faint);
+  font-size: 9.5px;
   font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--text-faint);
+}
+
+.field:hover .field__label {
+  color: var(--text);
+}
+
+.field:focus-within .field__label {
+  color: var(--accent-hover);
+}
+
+/* stay on top of the global .input / .textarea primitives */
+.field .input,
+.field .textarea {
+  border-color: var(--glass-border);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.field .input {
+  height: 40px;
+}
+
+.field .textarea {
+  min-height: 96px;
+  line-height: 1.65;
+}
+
+.field .input:hover,
+.field .textarea:hover {
+  border-color: var(--border-strong);
+}
+
+.field .input:focus,
+.field .textarea:focus {
+  border-color: var(--accent-border);
+  background: rgba(122, 162, 255, 0.06);
+  box-shadow:
+    0 0 0 3px rgba(79, 124, 255, 0.16),
+    0 0 22px -6px rgba(34, 211, 238, 0.5);
 }
 
 .form-error {
   margin: 0;
+  padding: 9px 12px;
+  border: 1px solid rgba(251, 113, 133, 0.3);
+  border-left: 2px solid var(--danger);
+  border-radius: 10px;
+  background: var(--danger-soft);
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field__label {
+    transition: none;
+  }
 }
 </style>

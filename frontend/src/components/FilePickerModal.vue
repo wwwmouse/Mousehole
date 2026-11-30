@@ -138,7 +138,11 @@ function onClose(): void {
         />
         <ul v-else class="file-rows">
           <li v-for="file in visibleFiles" :key="file.id">
-            <label class="file-row" :class="{ 'file-row--selected': selectedIds.includes(file.id) }">
+            <label
+              class="file-row"
+              :class="{ 'file-row--selected': selectedIds.includes(file.id) }"
+              data-glow
+            >
               <input
                 type="checkbox"
                 class="checkbox"
@@ -169,59 +173,85 @@ function onClose(): void {
     </template>
   </Modal>
 </template>
-
 <style scoped>
+/* FilePickerModal · Aurora Glass
+   File list inside the modal: dense, mono metadata, selection glow. */
+
 .picker {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
 
 .picker-desc {
   margin: 0;
-  font-size: 12px;
-  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--text-faint);
 }
 
 .picker-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .search-box {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   flex: 1;
-  padding: 0 10px;
-  border: 1px solid var(--border);
+  min-width: 0;
+  padding: 0 11px;
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
-  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-faint);
+  transition:
+    border-color var(--dur-2) var(--ease-soft),
+    background var(--dur-2) var(--ease-soft),
+    box-shadow var(--dur-2) var(--ease-soft);
+}
+
+.search-box:hover {
+  border-color: var(--border-strong);
 }
 
 .search-box:focus-within {
   border-color: var(--accent-border);
+  background: rgba(122, 162, 255, 0.06);
+  box-shadow:
+    0 0 0 3px rgba(79, 124, 255, 0.16),
+    0 0 20px -8px rgba(34, 211, 238, 0.5);
 }
 
 .search-box__input {
   flex: 1;
-  height: 32px;
+  min-width: 0;
+  height: 34px;
   border: none;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
+  font-size: 12.5px;
   outline: none;
 }
 
+.search-box__input::placeholder {
+  color: var(--text-faint);
+}
+
+/* ------------------------------- list ------------------------------------ */
+
 .picker-list {
   max-height: 46vh;
-  min-height: 140px;
+  min-height: 148px;
   overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0) 120px),
+    rgba(6, 8, 14, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .picker-error {
@@ -231,7 +261,7 @@ function onClose(): void {
   gap: 12px;
   padding: 14px 16px;
   color: var(--danger);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .picker-error p {
@@ -240,33 +270,83 @@ function onClose(): void {
 
 .file-rows {
   list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   margin: 0;
-  padding: 4px;
+  padding: 5px;
 }
 
 .file-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 10px;
-  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   cursor: pointer;
-  transition: background 0.13s ease;
+  transition:
+    background var(--dur-2) var(--ease-soft),
+    border-color var(--dur-2) var(--ease-soft);
 }
 
 .file-row:hover {
-  background: var(--bg-hover);
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.07);
 }
 
-.file-row--selected {
-  background: var(--accent-soft);
+.file-row.file-row--selected {
+  border-color: rgba(122, 162, 255, 0.32);
+  background: linear-gradient(100deg, rgba(79, 124, 255, 0.22), rgba(34, 211, 238, 0.07));
+  box-shadow:
+    inset 2px 0 0 var(--accent),
+    0 6px 20px -14px rgba(79, 124, 255, 0.9);
 }
 
 .checkbox {
+  appearance: none;
+  -webkit-appearance: none;
   width: 14px;
   height: 14px;
-  accent-color: var(--accent);
+  margin: 0;
   flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-soft),
+    background var(--dur-1) var(--ease-soft),
+    box-shadow var(--dur-2) var(--ease-soft);
+}
+
+.file-row:hover .checkbox {
+  border-color: rgba(122, 162, 255, 0.5);
+}
+
+.checkbox:checked {
+  border-color: transparent;
+  background: var(--gradient-accent);
+  box-shadow:
+    0 0 12px -3px rgba(79, 124, 255, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* tick, drawn with ::before so the [data-glow] sheen keeps ::after */
+.file-row:has(.checkbox:checked)::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 15px;
+  z-index: 2;
+  width: 4px;
+  height: 7.5px;
+  margin-top: -4.5px;
+  border: solid var(--accent-ink);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
 }
 
 .file-row__icon {
@@ -275,34 +355,46 @@ function onClose(): void {
   width: 28px;
   height: 28px;
   flex-shrink: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-raised);
-  color: var(--text-muted);
+  border: 1px solid rgba(122, 162, 255, 0.18);
+  border-radius: 8px;
+  background: linear-gradient(150deg, rgba(79, 124, 255, 0.18), rgba(34, 211, 238, 0.05));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: var(--accent-hover);
 }
 
 .file-row__main {
   display: flex;
   flex-direction: column;
+  gap: 1px;
   min-width: 0;
 }
 
 .file-row__name {
-  font-size: 13px;
-  color: var(--text);
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--text);
 }
 
 .file-row__meta {
-  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--text-faint);
 }
 
 .picker-count {
   margin-right: auto;
-  font-size: 12px;
-  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
 }
 </style>

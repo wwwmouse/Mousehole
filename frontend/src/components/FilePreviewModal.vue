@@ -347,50 +347,85 @@ onBeforeUnmount(() => {
     </template>
   </Modal>
 </template>
-
 <style scoped>
+/* FilePreviewModal — Aurora Glass
+   Modal content only (the shell belongs to Modal.vue). Dark glass meta bar,
+   framed PDF/text area, mono page counters and OCR / RAG progress rows. */
+
 .preview-loading {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 24px;
-  color: var(--text-muted);
-  font-size: 12.5px;
+  gap: 9px;
+  padding: 28px 2px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-faint);
 }
+
+/* ------------------------------- meta bar --------------------------------- */
 
 .preview-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  padding-bottom: 10px;
   margin-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-  font-size: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
   color: var(--text-faint);
 }
 
-.preview-meta__warn {
-  color: var(--warning);
+.preview-meta .chip {
+  height: 19px;
+  padding: 0 8px;
+  border-color: rgba(122, 162, 255, 0.26);
+  border-radius: 999px;
+  background: rgba(122, 162, 255, 0.09);
+  color: var(--accent-hover);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
+
+.preview-meta__warn {
+  padding: 1px 8px;
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  border-radius: 999px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
+/* ------------------------------- OCR / RAG -------------------------------- */
 
 .ocr-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 9px 10px;
+  gap: 9px 12px;
   margin-bottom: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
-  font-size: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-left: 2px solid rgba(122, 162, 255, 0.5);
+  border-radius: 10px;
+  background: rgba(122, 162, 255, 0.05);
+  font-size: 11.5px;
+  line-height: 1.6;
   color: var(--text-muted);
 }
 
 .ocr-bar__text {
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .ocr-bar__text--error {
@@ -402,8 +437,16 @@ onBeforeUnmount(() => {
 }
 
 .ocr-bar__progress {
+  padding: 2px 9px;
+  border: 1px solid rgba(110, 231, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.08);
+  color: var(--aqua);
   font-family: var(--font-mono);
-  color: var(--text-secondary);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 18px -9px rgba(34, 211, 238, 0.9);
 }
 
 .ocr-bar__tabs {
@@ -411,48 +454,105 @@ onBeforeUnmount(() => {
   gap: 4px;
 }
 
+.ocr-bar__tabs .btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .ocr-bar__tabs .btn--active {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-border);
+  background: rgba(122, 162, 255, 0.16);
+  color: var(--text);
+  box-shadow:
+    0 0 0 1px rgba(122, 162, 255, 0.12),
+    0 0 20px -10px rgba(122, 162, 255, 0.9);
 }
 
 .ocr-index {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   width: 100%;
-  flex-wrap: wrap;
-  padding-top: 6px;
-  border-top: 1px dashed var(--border);
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.055);
 }
 
+.ocr-index .ocr-bar__text {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+
+.ocr-index .ocr-bar__text--error {
+  color: var(--danger);
+}
+
+.ocr-index .btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* -------------------------------- preview --------------------------------- */
+
 .preview-body {
-  max-height: 60vh;
+  max-height: 64vh;
   overflow-y: auto;
-  padding-right: 4px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .preview-pdf {
+  display: block;
   width: 100%;
-  height: 60vh;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: #fff;
+  height: 56vh;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  /* light paper tone behind the browser PDF canvas */
+  background: var(--text);
 }
 
 .preview-text {
   margin: 0;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.22);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--text-secondary);
+}
+
+.preview-body :deep(.md-content) {
+  padding: 2px 4px 4px;
+  font-size: 13px;
+  line-height: 1.75;
 }
 
 .preview-empty {
   margin: 0;
-  font-size: 12.5px;
-  color: var(--text-muted);
+  padding: 20px 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
 }
 </style>

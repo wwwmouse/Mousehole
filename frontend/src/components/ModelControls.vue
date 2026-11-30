@@ -132,6 +132,7 @@ onBeforeUnmount(() => {
       type="button"
       class="model-controls__trigger"
       :title="modelValue ? `当前模型：${modelValue.replace('::', ' / ')}` : '选择模型'"
+      data-glow
       @click.stop="open = !open"
     >
       <AppIcon name="sparkles" :size="13" />
@@ -195,10 +196,14 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
-
 <style scoped>
+/* ModelControls — Aurora Glass
+   Mono trigger in the composer bar, dark glass popover with accent focus
+   ring and mono value readouts from the sliders. */
+
 .model-controls {
   position: relative;
+  display: inline-flex;
 }
 
 .model-controls__trigger {
@@ -207,54 +212,229 @@ onBeforeUnmount(() => {
   gap: 6px;
   height: 28px;
   padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-soft),
+    background var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft),
+    box-shadow var(--dur-2) var(--ease-soft);
+}
+
+.model-controls__trigger svg {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  transition: color var(--dur-1) var(--ease-soft);
+}
+
+.model-controls__trigger > svg:first-child {
+  color: var(--accent);
 }
 
 .model-controls__trigger:hover {
   border-color: var(--accent-border);
+  background: rgba(122, 162, 255, 0.12);
   color: var(--text);
+  box-shadow:
+    0 0 0 1px rgba(122, 162, 255, 0.1),
+    0 0 22px -10px rgba(34, 211, 238, 0.9);
+}
+
+.model-controls__trigger:hover svg {
+  color: var(--accent-hover);
+}
+
+.model-controls__trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .model-controls__name {
-  max-width: 110px;
+  max-width: 132px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* -------------------------------- popover -------------------------------- */
+
 .model-controls__panel {
   position: absolute;
   bottom: calc(100% + 8px);
   left: 0;
-  z-index: 40;
-  width: 300px;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
   gap: 12px;
+  width: 308px;
   padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-elevated, var(--bg-subtle));
-  box-shadow: var(--shadow-lg, 0 18px 40px rgba(0, 0, 0, 0.35));
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 14px;
+  background:
+    linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.075) 0%,
+      rgba(255, 255, 255, 0.022) 46%,
+      rgba(255, 255, 255, 0.008) 100%
+    ),
+    rgba(10, 13, 22, 0.94);
+  box-shadow:
+    var(--shadow-lg),
+    0 0 0 1px rgba(122, 162, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  animation: mc-in 180ms var(--ease-out) both;
+}
+
+/* aurora hairline across the top edge */
+.model-controls__panel::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  border-radius: 14px 14px 0 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(122, 162, 255, 0.6),
+    rgba(34, 211, 238, 0.4),
+    transparent
+  );
+  pointer-events: none;
 }
 
 .model-controls__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
-  font-weight: 600;
+  gap: 10px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-faint);
 }
 
-.model-controls__hint {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
+.model-controls__head .spinner {
+  width: 12px;
+  height: 12px;
+}
+
+/* ------------------------------- controls -------------------------------- */
+
+.model-controls__panel .field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.model-controls__panel .field__label {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--text-faint);
+}
+
+.model-controls__panel .select {
+  height: 32px;
+  padding: 0 28px 0 10px;
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0;
+}
+
+/* ParticleSlider readouts inside the panel: mono, compact, aqua values */
+.model-controls__panel :deep(.pslider) {
+  gap: 5px;
+}
+
+.model-controls__panel :deep(.pslider__label) {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.model-controls__panel :deep(.pslider__hint) {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+.model-controls__panel :deep(.pslider__value) {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--aqua);
+}
+
+.model-controls__panel :deep(.pslider__track) {
+  height: 20px;
+}
+
+.model-controls__panel :deep(.pslider__track)::before {
+  height: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
+.model-controls__panel :deep(.pslider__fill) {
+  height: 3px;
+  background: var(--gradient-accent);
+  box-shadow: 0 0 12px -2px rgba(34, 211, 238, 0.75);
+}
+
+.model-controls__panel :deep(.pslider__thumb) {
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+  border-width: 1.5px;
+  border-color: var(--aqua);
+  background: var(--bg-deep);
+  box-shadow:
+    0 0 0 3px rgba(34, 211, 238, 0.12),
+    0 0 14px rgba(34, 211, 238, 0.6);
+}
+
+.model-controls__panel :deep(.pslider__bounds) {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+@keyframes mc-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .model-controls__panel {
+    animation: none;
+  }
+
+  .model-controls__trigger {
+    transition: none;
+  }
 }
 </style>

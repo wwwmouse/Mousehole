@@ -241,32 +241,56 @@ onMounted(() => {
 
 <template>
   <div class="home">
-    <section class="hero">
+    <section class="hero" v-reveal>
       <div class="hero__main">
-        <p class="hero__date">{{ dateText }}</p>
-        <h1 class="hero__greeting">{{ greetingText }}</h1>
+        <p class="hero__eyebrow">
+          <span class="hero__pulse" aria-hidden="true" />
+          {{ dateText }}
+        </p>
+        <h1 class="hero__greeting gradient-text">{{ greetingText }}</h1>
         <p class="hero__sub">
           <template v-if="app.currentWorkspace">
-            欢迎回到 <strong>{{ app.currentWorkspace.name }}</strong>。继续推进你的项目与任务。
+            欢迎回到 <strong>{{ app.currentWorkspace.name }}</strong
+            >。继续推进你的项目与任务。
           </template>
           <template v-else>欢迎回到你的工作空间。继续推进你的项目与任务。</template>
         </p>
+        <div class="hero__meta">
+          <span class="hero__metric">
+            <span class="hero__metric-value num">{{ activeTasks }}</span>
+            <span class="hero__metric-label">active tasks</span>
+          </span>
+          <span class="hero__metric">
+            <span class="hero__metric-value num">{{ activeProjects }}</span>
+            <span class="hero__metric-label">projects</span>
+          </span>
+          <span class="hero__metric">
+            <span class="hero__metric-value num">{{ libraryCount }}</span>
+            <span class="hero__metric-label">library files</span>
+          </span>
+        </div>
       </div>
-      <button type="button" class="btn btn--primary" :disabled="creating" @click="createNewTask">
-        <span v-if="creating" class="spinner spinner--sm" aria-hidden="true" />
-        <AppIcon v-else name="plus" :size="16" />
-        {{ creating ? '创建中…' : 'New Task' }}
-      </button>
+      <div class="hero__actions">
+        <button type="button" class="btn btn--primary" :disabled="creating" @click="createNewTask">
+          <span v-if="creating" class="spinner spinner--sm" aria-hidden="true" />
+          <AppIcon v-else name="plus" :size="16" />
+          {{ creating ? '创建中…' : 'New Task' }}
+        </button>
+      </div>
     </section>
 
     <section class="overview" aria-label="使用统计与活跃概况">
-      <div class="overview-panel overview-panel--chart">
-        <header class="overview-panel__head">
-          <div class="stat-switch" role="tablist" aria-label="统计指标">
+      <div class="card overview-card" data-glow v-reveal="1">
+        <header class="overview-card__head">
+          <div class="overview-card__heading">
+            <span class="eyebrow">Last 7 days</span>
+            <h2 class="overview-card__title">{{ activeStat.label }}</h2>
+          </div>
+          <div class="segmented" role="tablist" aria-label="统计指标">
             <button
               type="button"
-              class="stat-switch__item"
-              :class="{ 'stat-switch__item--active': activeStatKey === 'conversations' }"
+              class="segmented__item"
+              :class="{ 'segmented__item--active': activeStatKey === 'conversations' }"
               role="tab"
               :aria-selected="activeStatKey === 'conversations'"
               @click="setActiveStat('conversations')"
@@ -275,8 +299,8 @@ onMounted(() => {
             </button>
             <button
               type="button"
-              class="stat-switch__item"
-              :class="{ 'stat-switch__item--active': activeStatKey === 'tokens' }"
+              class="segmented__item"
+              :class="{ 'segmented__item--active': activeStatKey === 'tokens' }"
               role="tab"
               :aria-selected="activeStatKey === 'tokens'"
               @click="setActiveStat('tokens')"
@@ -284,11 +308,7 @@ onMounted(() => {
               Token
             </button>
           </div>
-          <div class="overview-panel__heading">
-            <span class="overview-panel__eyebrow">LAST 7 DAYS</span>
-            <h2 class="overview-panel__title">{{ activeStat.label }}</h2>
-          </div>
-          <span class="overview-panel__value">{{ activeStat.value }}</span>
+          <span class="overview-card__value num gradient-text">{{ activeStat.value }}</span>
         </header>
         <StatsBarChart
           v-if="stats && !statsError"
@@ -296,15 +316,13 @@ onMounted(() => {
           :labels="activeStat.labels"
           :format="activeStat.format"
         />
-        <p class="overview-panel__note">{{ statsError ?? activeStat.note }}</p>
+        <p class="overview-card__note">{{ statsError ?? activeStat.note }}</p>
       </div>
 
-      <aside class="overview-panel overview-panel--activity">
-        <header class="overview-panel__head overview-panel__head--activity">
-          <div class="overview-panel__heading">
-            <span class="overview-panel__eyebrow">ACTIVE NOW</span>
-            <h2 class="overview-panel__title">最近活跃</h2>
-          </div>
+      <aside class="card activity-card" data-glow v-reveal="2">
+        <header class="activity-card__head">
+          <span class="eyebrow">Active now</span>
+          <h2 class="overview-card__title">最近活跃</h2>
         </header>
         <ul class="activity-list">
           <li>
@@ -312,21 +330,21 @@ onMounted(() => {
               <span class="activity-list__en">Tasks</span>
               <span class="activity-list__cn">未归档任务</span>
             </span>
-            <strong class="activity-list__value">{{ activeTasks }}</strong>
+            <strong class="activity-list__value num">{{ activeTasks }}</strong>
           </li>
           <li>
             <span class="activity-list__label">
               <span class="activity-list__en">Projects</span>
               <span class="activity-list__cn">未归档项目</span>
             </span>
-            <strong class="activity-list__value">{{ activeProjects }}</strong>
+            <strong class="activity-list__value num">{{ activeProjects }}</strong>
           </li>
           <li>
             <span class="activity-list__label">
               <span class="activity-list__en">Library</span>
               <span class="activity-list__cn">资料库文件总数</span>
             </span>
-            <strong class="activity-list__value">{{ libraryCount }}</strong>
+            <strong class="activity-list__value num">{{ libraryCount }}</strong>
           </li>
         </ul>
       </aside>
@@ -342,11 +360,11 @@ onMounted(() => {
     </div>
 
     <div class="home-grid">
-      <section class="card section-card">
+      <section class="card section-card" data-glow v-reveal="3">
         <header class="section-head">
           <div class="section-heading">
             <h2 class="section-title">最近 Projects</h2>
-            <span class="section-count">{{ activeProjects }}</span>
+            <span class="section-count num">{{ activeProjects }}</span>
           </div>
           <RouterLink to="/projects" class="section-link">
             查看全部
@@ -369,7 +387,7 @@ onMounted(() => {
         </EmptyState>
         <ul v-else class="recent-list">
           <li v-for="project in recentProjects" :key="project.id" class="recent-list__item">
-            <RouterLink :to="`/projects/${project.id}`" class="recent-row">
+            <RouterLink :to="`/projects/${project.id}`" class="recent-row" data-glow>
               <span class="recent-row__icon"><AppIcon name="folder" :size="15" /></span>
               <span class="recent-row__main">
                 <span class="recent-row__title">{{ project.name }}</span>
@@ -392,11 +410,11 @@ onMounted(() => {
         </ul>
       </section>
 
-      <section class="card section-card">
+      <section class="card section-card" data-glow v-reveal="4">
         <header class="section-head">
           <div class="section-heading">
             <h2 class="section-title">最近 Tasks</h2>
-            <span class="section-count">{{ activeTasks }}</span>
+            <span class="section-count num">{{ activeTasks }}</span>
           </div>
           <RouterLink to="/tasks" class="section-link">
             查看全部
@@ -422,7 +440,7 @@ onMounted(() => {
         </EmptyState>
         <ul v-else class="recent-list">
           <li v-for="task in recentTasks" :key="task.id" class="recent-list__item">
-            <button type="button" class="recent-row recent-row--button" @click="openTask(task)">
+            <button type="button" class="recent-row recent-row--button" data-glow @click="openTask(task)">
               <span class="recent-row__icon"><AppIcon name="sparkles" :size="15" /></span>
               <span class="recent-row__main">
                 <span class="recent-row__title">{{ task.title }}</span>
@@ -445,11 +463,11 @@ onMounted(() => {
       </section>
     </div>
 
-    <section class="card section-card">
+    <section class="card section-card artifacts-card" data-glow v-reveal="5">
       <header class="section-head">
         <div class="section-heading">
           <h2 class="section-title">最近成果</h2>
-          <span class="section-count">{{ recentArtifacts.length }}</span>
+          <span class="section-count num">{{ recentArtifacts.length }}</span>
         </div>
         <span class="section-caption">最近 5 条</span>
       </header>
@@ -483,6 +501,7 @@ onMounted(() => {
           :key="item.artifact_id"
           type="button"
           class="artifact-ledger__row"
+          data-glow
           @click="openArtifact(item)"
         >
           <span class="artifact-ledger__title" :title="item.title">{{ item.title }}</span>
@@ -490,13 +509,12 @@ onMounted(() => {
           <span class="artifact-ledger__cell" :title="item.project_name ?? 'Global Workspace'">
             {{ item.project_name ?? 'Global Workspace' }}
           </span>
-          <span class="artifact-ledger__cell">v{{ item.version }}</span>
+          <span class="artifact-ledger__cell artifact-ledger__version num">v{{ item.version }}</span>
           <span class="artifact-ledger__cell">{{ formatRelative(item.created_at) }}</span>
           <AppIcon name="chevron-right" :size="14" class="artifact-ledger__chevron" />
         </button>
       </div>
     </section>
-
   </div>
 </template>
 
@@ -504,166 +522,218 @@ onMounted(() => {
 .home {
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  gap: 22px;
 }
+
+/* --------------------------------- hero ---------------------------------- */
 
 .hero {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 24px;
-  padding: 2px 2px 4px;
+  gap: 32px;
+  padding: 6px 4px 10px;
 }
 
-.hero__date {
-  margin: 0 0 10px;
+.hero__main {
+  min-width: 0;
+}
+
+.hero__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11px;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--text-secondary);
-  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.hero__pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--aqua);
+  box-shadow: 0 0 12px 3px rgba(34, 211, 238, 0.55);
+  animation: hero-pulse 2.6s ease-in-out infinite;
+}
+
+@keyframes hero-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
 }
 
 .hero__greeting {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 46px;
-  font-weight: 600;
-  letter-spacing: -0.04em;
-  line-height: 1.08;
+  font-size: clamp(40px, 4.6vw, 56px);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1.04;
 }
 
 .hero__sub {
-  margin: 10px 0 0;
+  margin: 14px 0 0;
+  max-width: 560px;
   font-size: 14px;
   color: var(--text-secondary);
 }
 
 .hero__sub strong {
-  font-weight: 600;
+  font-weight: 620;
   color: var(--text);
 }
+
+.hero__meta {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin-top: 20px;
+}
+
+.hero__metric {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.hero__metric-value {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.03em;
+}
+
+.hero__metric-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.hero__actions {
+  padding-top: 34px;
+  flex-shrink: 0;
+}
+
+/* ------------------------------ overview --------------------------------- */
 
 .overview {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.75fr);
-  gap: 32px;
-  padding: 18px 0 16px;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.8fr);
+  gap: 18px;
 }
 
-.overview-panel {
-  min-width: 0;
+.overview-card {
+  padding: 22px 24px 18px;
+  overflow: hidden;
 }
 
-.overview-panel--chart {
-  display: flex;
-  flex-direction: column;
-  padding-right: 32px;
-  border-right: 1px solid var(--border);
-}
-
-.overview-panel__head {
+.overview-card__head {
   display: flex;
   align-items: flex-start;
   gap: 16px;
-  margin-bottom: 10px;
+  margin-bottom: 14px;
 }
 
-.overview-panel__head--activity {
-  margin-bottom: 0;
-}
-
-.stat-switch {
-  display: inline-flex;
-  flex-shrink: 0;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.stat-switch__item {
-  padding: 5px 9px;
-  border: 0;
-  border-radius: 2px;
-  background: transparent;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.03em;
-  cursor: pointer;
-}
-
-.stat-switch__item:hover {
-  color: var(--text);
-}
-
-.stat-switch__item--active {
-  background: var(--accent);
-  color: #1b120d;
-}
-
-.overview-panel__heading {
+.overview-card__heading {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 
-.overview-panel__eyebrow {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.overview-panel__title {
+.overview-card__title {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 620;
   letter-spacing: -0.02em;
-  line-height: 1.15;
   color: var(--text);
 }
 
-.overview-panel__value {
+.overview-card__value {
   margin-left: auto;
-  font-family: var(--font-display);
-  font-size: 32px;
+  font-size: 40px;
   font-weight: 600;
-  letter-spacing: -0.03em;
   line-height: 1;
-  color: var(--text);
+  letter-spacing: -0.05em;
   white-space: nowrap;
 }
 
-.overview-panel__note {
-  margin: 10px 0 0;
+.overview-card__note {
+  margin: 12px 0 0;
   font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.03em;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+
+.segmented {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.segmented__item {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
   color: var(--text-muted);
-  line-height: 1.5;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition:
+    background var(--dur-2) var(--ease-soft),
+    color var(--dur-2) var(--ease-soft),
+    box-shadow var(--dur-2) var(--ease-soft);
+}
+
+.segmented__item:hover {
+  color: var(--text);
+}
+
+.segmented__item--active {
+  background: linear-gradient(100deg, rgba(79, 124, 255, 0.9), rgba(34, 211, 238, 0.75));
+  color: #04070f;
+  font-weight: 600;
+  box-shadow: 0 4px 16px -6px rgba(79, 124, 255, 0.9);
+}
+
+/* ------------------------------ activity --------------------------------- */
+
+.activity-card {
+  padding: 22px 24px 14px;
+}
+
+.activity-card__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .activity-list {
   list-style: none;
-  margin: 14px 0 0;
+  margin: 16px 0 0;
   padding: 0;
 }
 
 .activity-list li {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--border);
+  padding: 13px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
 }
 
 .activity-list li:last-child {
@@ -673,46 +743,45 @@ onMounted(() => {
 .activity-list__label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
 }
 
 .activity-list__en {
   font-family: var(--font-mono);
-  font-size: 13px;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-secondary);
 }
 
 .activity-list__cn {
-  font-size: 12.5px;
+  font-size: 11.5px;
   letter-spacing: 0.01em;
-  color: var(--text-muted);
+  color: var(--text-faint);
 }
 
 .activity-list__value {
-  font-family: var(--font-display);
-  font-size: 30px;
+  font-size: 32px;
   font-weight: 600;
-  letter-spacing: -0.03em;
   line-height: 1;
-  color: var(--text);
+  letter-spacing: -0.04em;
+  background: var(--gradient-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
+
+/* -------------------------------- grids ---------------------------------- */
 
 .home-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 32px;
+  gap: 18px;
 }
 
 .section-card {
-  padding: 16px 0 0;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-  overflow: hidden;
+  padding: 20px 22px 10px;
 }
 
 .section-head {
@@ -720,7 +789,8 @@ onMounted(() => {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 2px 10px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
 }
 
 .section-heading {
@@ -730,18 +800,15 @@ onMounted(() => {
 }
 
 .section-count {
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-muted);
+  font-size: 12px;
+  color: var(--text-faint);
 }
 
 .section-title {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--font-size-section);
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
   color: var(--text);
 }
 
@@ -750,21 +817,26 @@ onMounted(() => {
   align-items: center;
   gap: 3px;
   font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.04em;
+  font-size: 10px;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--text-secondary);
+  color: var(--text-muted);
+  transition:
+    color var(--dur-2) var(--ease-soft),
+    gap var(--dur-2) var(--ease-soft);
 }
 
 .section-link:hover {
-  color: var(--accent);
+  color: var(--aqua);
+  gap: 6px;
 }
 
 .section-caption {
   font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
 }
 
 .section-error {
@@ -772,7 +844,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 4px 16px 16px;
+  padding: 12px 4px 16px;
   color: var(--danger);
   font-size: 12.5px;
 }
@@ -781,119 +853,64 @@ onMounted(() => {
   margin: 0;
 }
 
+/* --------------------------------- rows ---------------------------------- */
+
 .recent-list {
   list-style: none;
   margin: 0;
-  padding: 0;
-}
-
-.artifact-ledger {
-  margin: 0 2px;
-}
-
-.artifact-ledger__head,
-.artifact-ledger__row {
-  display: grid;
-  grid-template-columns:
-    minmax(0, 2.6fr) minmax(0, 1.5fr) minmax(0, 1.2fr)
-    54px 112px 16px;
-  gap: 18px;
-  align-items: center;
-}
-
-.artifact-ledger__head {
-  padding: 0 2px 9px;
-  border-bottom: 1px solid var(--border);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.artifact-ledger__row {
-  width: 100%;
-  padding: 15px 2px;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.13s ease;
-}
-
-.artifact-ledger__row:hover {
-  background: var(--bg-subtle);
-}
-
-.artifact-ledger__title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  color: var(--text);
-}
-
-.artifact-ledger__cell {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.artifact-ledger__chevron {
-  color: var(--text-muted);
+  padding: 6px 0 0;
 }
 
 .recent-list__item {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .recent-row {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   flex: 1;
   min-width: 0;
-  padding: 12px 2px;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
+  padding: 11px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   text-align: left;
-  transition: border-color 0.13s ease, background 0.13s ease;
+  transition:
+    background var(--dur-2) var(--ease-soft),
+    border-color var(--dur-2) var(--ease-soft);
 }
 
 .recent-row:hover {
-  background: var(--bg-subtle);
-  border-bottom-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.07);
 }
 
 .recent-row--button {
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   cursor: pointer;
   font: inherit;
   color: inherit;
 }
 
+.recent-row--button:hover {
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
 .recent-row__icon {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--accent);
+  border: 1px solid rgba(122, 162, 255, 0.18);
+  border-radius: 9px;
+  background: linear-gradient(150deg, rgba(79, 124, 255, 0.2), rgba(34, 211, 238, 0.06));
+  color: var(--accent-hover);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .recent-row__main {
@@ -905,7 +922,8 @@ onMounted(() => {
 }
 
 .recent-row__title {
-  font-size: 14px;
+  font-size: 13.5px;
+  font-weight: 520;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -913,34 +931,100 @@ onMounted(() => {
 }
 
 .recent-row__meta {
-  font-size: 12px;
-  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.01em;
+  color: var(--text-faint);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-@media (max-width: 980px) {
+/* ------------------------------- artifacts -------------------------------- */
+
+.artifacts-card {
+  padding: 20px 22px 12px;
+}
+
+.artifact-ledger {
+  padding-top: 4px;
+}
+
+.artifact-ledger__head,
+.artifact-ledger__row {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 2.4fr) minmax(0, 1.6fr) minmax(0, 1.4fr)
+    58px 110px 16px;
+  gap: 18px;
+  align-items: center;
+}
+
+.artifact-ledger__head {
+  padding: 10px 10px 9px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.artifact-ledger__row {
+  width: 100%;
+  padding: 12px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--dur-2) var(--ease-soft),
+    border-color var(--dur-2) var(--ease-soft);
+}
+
+.artifact-ledger__row:hover {
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.artifact-ledger__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 560;
+  color: var(--text);
+}
+
+.artifact-ledger__cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.artifact-ledger__version {
+  color: var(--accent-hover);
+}
+
+.artifact-ledger__chevron {
+  color: var(--text-faint);
+}
+
+@media (max-width: 1080px) {
   .home-grid,
   .overview {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .overview {
-    gap: 18px;
-  }
-
-  .overview-panel--chart {
-    padding-right: 0;
-    padding-bottom: 16px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-
   .hero {
     flex-direction: column;
     align-items: flex-start;
-    gap: 14px;
+    gap: 18px;
   }
 }
 </style>

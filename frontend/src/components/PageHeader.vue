@@ -32,16 +32,31 @@ withDefaults(
     </div>
   </header>
 </template>
-
 <style scoped>
 .page-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 28px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 26px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  position: relative;
+}
+
+.page-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(122, 162, 255, 0.4),
+    rgba(110, 231, 255, 0.16) 40%,
+    transparent 80%
+  );
 }
 
 .page-header__main {
@@ -52,17 +67,17 @@ withDefaults(
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-bottom: 10px;
-  color: var(--text-muted);
+  margin-bottom: 12px;
   font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.04em;
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  transition: color 0.15s ease;
+  color: var(--text-muted);
+  transition: color var(--dur-1) var(--ease-soft);
 }
 
 .page-header__back:hover {
-  color: var(--text);
+  color: var(--aqua);
 }
 
 .page-header__heading {
@@ -74,12 +89,15 @@ withDefaults(
 
 .page-header__title {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--font-size-page-title);
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.15;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.12;
   overflow-wrap: anywhere;
+  background: linear-gradient(100deg, #ffffff 0%, #ffffff 42%, #a8c2ff 78%, #6ee7ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .page-header__meta {
@@ -90,11 +108,11 @@ withDefaults(
 }
 
 .page-header__desc {
-  margin: 8px 0 0;
+  margin: 10px 0 0;
   max-width: 680px;
-  color: var(--text-secondary);
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.65;
+  color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -104,6 +122,6 @@ withDefaults(
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
-  padding-top: 4px;
+  padding-top: 6px;
 }
 </style>

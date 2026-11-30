@@ -37,7 +37,9 @@ const search = ref('')
 const statusFilters = ref<Array<'active' | 'archived'>>([])
 const scopeFilters = ref<Array<'global' | 'project'>>([])
 const filterOpen = ref(false)
-const expandedGroups = ref<string[]>([])
+// Groups start expanded so the index reads as a list of tasks, not a stack of
+// empty folders; toggling remembers what the user collapsed.
+const collapsedGroups = ref<string[]>([])
 const pinnedProjects = ref<string[]>(readPinnedProjects())
 const deleteProjectTarget = ref<{ id: string; name: string } | null>(null)
 const deletingProject = ref(false)
@@ -61,13 +63,13 @@ function toggleScope(scope: 'global' | 'project'): void {
 }
 
 function isExpanded(key: string): boolean {
-  return expandedGroups.value.includes(key)
+  return !collapsedGroups.value.includes(key)
 }
 
 function toggleGroup(key: string): void {
-  expandedGroups.value = isExpanded(key)
-    ? expandedGroups.value.filter((item) => item !== key)
-    : [...expandedGroups.value, key]
+  collapsedGroups.value = isExpanded(key)
+    ? [...collapsedGroups.value, key]
+    : collapsedGroups.value.filter((item) => item !== key)
 }
 
 function clearFilters(): void {
@@ -368,7 +370,7 @@ onMounted(() => {
 
     <div v-else class="task-groups">
       <section v-if="globalTasks.length" class="task-group">
-        <header class="task-group__head">
+        <header class="task-group__head" data-glow>
           <button
             type="button"
             class="task-group__toggle"
@@ -393,6 +395,7 @@ onMounted(() => {
             <button
               type="button"
               class="task-row"
+              data-glow
               @click="router.push({ name: 'task', params: { id: task.id } })"
             >
               <span class="task-row__icon"><AppIcon name="flag" :size="15" /></span>
@@ -423,7 +426,7 @@ onMounted(() => {
         :key="group.projectId"
         class="task-group"
       >
-        <header class="task-group__head">
+        <header class="task-group__head" data-glow>
           <button
             type="button"
             class="task-group__toggle"
@@ -494,6 +497,7 @@ onMounted(() => {
             <button
               type="button"
               class="task-row"
+              data-glow
               @click="router.push({ name: 'task', params: { id: task.id } })"
             >
               <span class="task-row__icon"><AppIcon name="flag" :size="15" /></span>
@@ -532,46 +536,69 @@ onMounted(() => {
     />
   </div>
 </template>
-
 <style scoped>
+/* TasksView · Aurora Glass
+   Accordion bands + dense instrument rows. Tokens only. */
+
 .tasks-view {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
 }
+
+/* -------------------------------- toolbar -------------------------------- */
 
 .tasks-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .search-box {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   width: min(420px, 100%);
   padding: 0 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
-  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-faint);
+  transition:
+    border-color var(--dur-2) var(--ease-soft),
+    background var(--dur-2) var(--ease-soft),
+    box-shadow var(--dur-2) var(--ease-soft);
+}
+
+.search-box:hover {
+  border-color: var(--border-strong);
 }
 
 .search-box:focus-within {
   border-color: var(--accent-border);
+  background: rgba(122, 162, 255, 0.06);
+  box-shadow:
+    0 0 0 3px rgba(79, 124, 255, 0.16),
+    0 0 22px -8px rgba(34, 211, 238, 0.5);
 }
 
 .search-box__input {
   flex: 1;
-  height: 40px;
+  min-width: 0;
+  height: 38px;
   border: none;
   background: transparent;
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 13px;
   outline: none;
 }
+
+.search-box__input::placeholder {
+  color: var(--text-faint);
+}
+
+/* filter trigger */
 
 .filter-wrap {
   position: relative;
@@ -582,34 +609,47 @@ onMounted(() => {
   z-index: 60;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   height: 40px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
+  padding: 0 13px;
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-soft),
+    background var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft);
 }
 
-.filter-trigger:hover,
+.filter-trigger:hover {
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+
 .filter-trigger--active {
   border-color: var(--accent-border);
-  color: var(--text);
+  background: rgba(122, 162, 255, 0.1);
+  color: var(--accent-hover);
 }
 
 .filter-trigger__badge {
   display: grid;
   place-items: center;
-  min-width: 18px;
-  height: 18px;
+  min-width: 17px;
+  height: 17px;
   padding: 0 5px;
-  border-radius: 9px;
-  background: var(--accent);
-  color: #1b120d;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 9.5px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .filter-backdrop {
@@ -618,48 +658,124 @@ onMounted(() => {
   z-index: 40;
 }
 
+/* dark glass filter popover with a soft accent edge */
+
 .filter-popover {
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
   z-index: 50;
-  width: 280px;
-  padding: 16px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--bg-raised);
-  box-shadow: var(--shadow-lg);
+  width: 282px;
+  padding: 8px;
+  border: 1px solid rgba(122, 162, 255, 0.24);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(160deg, rgba(18, 22, 38, 0.97), rgba(7, 9, 16, 0.99));
+  box-shadow:
+    var(--glass-depth),
+    0 0 0 1px rgba(122, 162, 255, 0.06),
+    0 0 34px -18px rgba(79, 124, 255, 0.7),
+    0 30px 70px -30px rgba(0, 0, 0, 0.95);
+  animation: pop-in var(--dur-2) var(--ease-out) both;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.filter-section {
+  padding: 8px 6px;
 }
 
 .filter-section + .filter-section {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid rgba(255, 255, 255, 0.055);
 }
 
 .filter-section__title {
-  margin: 0 0 10px;
+  margin: 2px 0 7px;
+  padding-left: 3px;
   font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.06em;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--text-faint);
 }
 
 .filter-option {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 0;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft);
+}
+
+.filter-option:hover {
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text);
+}
+
+.filter-option:has(input:checked) {
+  background: rgba(122, 162, 255, 0.1);
+  color: var(--text);
 }
 
 .filter-option input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--accent);
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-soft),
+    background var(--dur-1) var(--ease-soft),
+    box-shadow var(--dur-2) var(--ease-soft);
+}
+
+.filter-option:hover input {
+  border-color: rgba(122, 162, 255, 0.5);
+}
+
+.filter-option input:checked {
+  border-color: transparent;
+  background: var(--gradient-accent);
+  box-shadow:
+    0 0 12px -3px rgba(79, 124, 255, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* check glyph drawn over the filled box */
+.filter-option:has(input:checked)::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 13.5px;
+  width: 4px;
+  height: 7.5px;
+  margin-top: -4.5px;
+  border: solid var(--accent-ink);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
 }
 
 .filter-clear {
@@ -668,49 +784,98 @@ onMounted(() => {
   justify-content: center;
   gap: 6px;
   width: 100%;
-  margin-top: 16px;
-  padding: 10px 0 2px;
+  margin-top: 4px;
+  padding: 10px 0 6px;
   border: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid rgba(255, 255, 255, 0.055);
   background: transparent;
-  color: var(--text-muted);
-  font-size: 12px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   cursor: pointer;
+  transition: color var(--dur-1) var(--ease-soft);
 }
 
 .filter-clear:hover {
-  color: var(--text);
+  color: var(--aqua);
 }
 
 .toolbar__count {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.03em;
-  color: var(--text-muted);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
 }
+
+/* -------------------------------- groups --------------------------------- */
 
 .task-groups {
   display: flex;
   flex-direction: column;
-  gap: 30px;
+  gap: 14px;
 }
+
+/* group header = glass band */
 
 .task-group__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 0 2px 10px;
-  border-bottom: 1px solid var(--border);
+  gap: 14px;
+  padding: 9px 12px 9px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--glass-solid);
+  box-shadow: var(--glass-depth);
+  transition:
+    border-color var(--dur-2) var(--ease-soft),
+    box-shadow var(--dur-2) var(--ease-soft),
+    background var(--dur-2) var(--ease-soft);
+}
+
+.task-group__head:hover {
+  border-color: rgba(122, 162, 255, 0.28);
+  background: var(--glass-solid-hover);
+  box-shadow:
+    var(--glass-depth),
+    0 0 28px -12px rgba(79, 124, 255, 0.75);
+}
+
+/* expanded group: the band picks up the active accent edge */
+.task-group:has(.task-list) .task-group__head {
+  border-color: rgba(122, 162, 255, 0.22);
+  background: var(--glass-solid-hover);
+  box-shadow:
+    var(--glass-depth),
+    inset 2px 0 0 var(--accent),
+    0 0 26px -16px rgba(79, 124, 255, 0.8);
+}
+
+.task-group:has(.task-list) .task-group__head:hover {
+  border-color: rgba(122, 162, 255, 0.36);
+  box-shadow:
+    var(--glass-depth),
+    inset 2px 0 0 var(--accent),
+    0 0 30px -12px rgba(79, 124, 255, 0.85);
+}
+
+.task-group:has(.task-list) .task-group__count {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
 }
 
 .task-group__toggle {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
-  padding: 0;
+  padding: 2px 4px 2px 0;
   border: 0;
   background: transparent;
   color: inherit;
@@ -720,13 +885,20 @@ onMounted(() => {
 
 .task-group__chevron {
   flex-shrink: 0;
-  color: var(--text-muted);
+  color: var(--text-faint);
   transform: rotate(-90deg);
-  transition: transform 0.16s ease;
+  transition:
+    transform var(--dur-2) var(--ease-soft),
+    color var(--dur-2) var(--ease-soft);
+}
+
+.task-group__toggle:hover .task-group__chevron {
+  color: var(--accent-hover);
 }
 
 .task-group__chevron--open {
   transform: rotate(0deg);
+  color: var(--accent);
 }
 
 .task-group__title {
@@ -734,25 +906,44 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-display);
-  font-size: var(--font-size-section);
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 620;
   letter-spacing: -0.02em;
+  line-height: 1.35;
   color: var(--text);
 }
 
 .task-group__desc {
   display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--text-muted);
+  margin-top: 1px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
 }
 
 .task-group__actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
+}
+
+.task-group__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 21px;
+  padding: 0 7px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.045);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
 }
 
 .task-group__menu-wrap {
@@ -764,19 +955,23 @@ onMounted(() => {
   z-index: 60;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-faint);
   cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease-soft),
+    border-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft);
 }
 
 .task-group__menu-trigger:hover {
-  border-color: var(--border);
-  background: var(--bg-subtle);
+  border-color: var(--glass-border);
+  background: rgba(255, 255, 255, 0.06);
   color: var(--text);
 }
 
@@ -791,31 +986,39 @@ onMounted(() => {
   top: calc(100% + 6px);
   right: 0;
   z-index: 50;
-  width: 190px;
-  padding: 6px;
-  border: 1px solid var(--border-strong);
+  width: 186px;
+  padding: 5px;
+  border: 1px solid rgba(122, 162, 255, 0.24);
   border-radius: var(--radius);
-  background: var(--bg-raised);
-  box-shadow: var(--shadow-lg);
+  background: linear-gradient(160deg, rgba(18, 22, 38, 0.97), rgba(7, 9, 16, 0.99));
+  box-shadow:
+    var(--glass-depth),
+    0 0 0 1px rgba(122, 162, 255, 0.06),
+    0 0 30px -18px rgba(79, 124, 255, 0.7),
+    0 26px 60px -28px rgba(0, 0, 0, 0.95);
+  animation: pop-in var(--dur-1) var(--ease-out) both;
 }
 
 .task-group__menu-item {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
-  padding: 9px 10px;
+  padding: 8px 9px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12.5px;
   text-align: left;
   cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft);
 }
 
 .task-group__menu-item:hover {
-  background: var(--bg-subtle);
+  background: rgba(255, 255, 255, 0.06);
   color: var(--text);
 }
 
@@ -828,37 +1031,37 @@ onMounted(() => {
   color: var(--danger);
 }
 
-.task-group__count {
-  font-family: var(--font-display);
-  font-size: 15px;
-  color: var(--text-muted);
-}
-
 .task-group__link {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--text-muted);
+  transition: color var(--dur-1) var(--ease-soft);
 }
 
 .task-group__link:hover {
-  color: var(--accent);
+  color: var(--aqua);
 }
+
+/* --------------------------------- rows ---------------------------------- */
 
 .task-list {
   list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   margin: 0;
-  padding: 0;
-  border-top: 0;
+  padding: 8px 2px 2px;
 }
 
 .task-list__item {
   display: flex;
   align-items: center;
-  gap: 4px;
-  border-bottom: 1px solid var(--border);
+  gap: 2px;
 }
 
 .task-row {
@@ -867,31 +1070,44 @@ onMounted(() => {
   gap: 12px;
   flex: 1;
   min-width: 0;
-  padding: 15px 4px;
-  border: 0;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: transparent;
   color: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    background var(--dur-2) var(--ease-soft),
+    border-color var(--dur-2) var(--ease-soft);
 }
 
 .task-row:hover {
-  background: var(--bg-subtle);
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.task-row:active {
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .task-row__icon {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
-  color: var(--accent);
+  border: 1px solid rgba(122, 162, 255, 0.18);
+  border-radius: 9px;
+  background: linear-gradient(150deg, rgba(79, 124, 255, 0.18), rgba(34, 211, 238, 0.05));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: var(--accent-hover);
 }
 
 .task-row__main {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   flex: 1;
   min-width: 0;
 }
@@ -900,9 +1116,9 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 520;
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 
@@ -910,18 +1126,47 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
-  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--text-faint);
 }
 
 .task-row__chevron {
   flex-shrink: 0;
-  color: var(--text-muted);
+  color: var(--text-faint);
+  opacity: 0.45;
+  transition:
+    opacity var(--dur-2) var(--ease-soft),
+    color var(--dur-2) var(--ease-soft),
+    transform var(--dur-2) var(--ease-soft);
+}
+
+.task-row:hover .task-row__chevron {
+  color: var(--accent-hover);
+  opacity: 1;
+  transform: translateX(1px);
+}
+
+/* row-level status pill should never be squeezed */
+.task-row :deep(.status-badge) {
+  flex-shrink: 0;
 }
 
 @media (max-width: 720px) {
   .toolbar__count {
     margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filter-popover,
+  .task-group__menu {
+    animation: none;
+  }
+
+  .task-row:hover .task-row__chevron {
+    transform: none;
   }
 }
 </style>
