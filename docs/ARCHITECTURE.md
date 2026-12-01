@@ -267,251 +267,138 @@ Config ────────→ .env / data/provider_config.json
 
 ## 5. 核心链路
 
-### 5.1 整体链路与模块
-
-```text
-前端入口：frontend/src/components/ChatPanel.vue
-         frontend/src/api/chat.ts
-后端入口：backend/app/api/v1/chat.py
-主干文件：backend/app/modules/conversation/chat_turn.py
-```
-
-`chat.py` 只负责 HTTP/SSE；一条消息怎么处理由 `chat_turn.py` 驱动。
-
-#### 5.1.1 整体链路（代码块）
-
-```text
-用户请求
-├─ Chat：ChatPanel → POST /tasks/{id}/messages
-├─ PDF 页面准备：FilePreviewModal → POST /files/{id}/ocr
-├─ RAG 索引：FilePreviewModal → POST /files/{id}/index
-├─ Execution：TaskView / Chat 工具 → POST /tasks/{id}/executions
-└─ 文件：Library / Project → POST /files
-
-文件服务
-  file/service.py：上传、哈希、内容寻址存储、Library/Project/Task 引用
-        ↓
-页面准备（PDF）
-  ocr/service.py + document/：按页选择文本层或 Qwen3-VL，写入 file_pages
-        ↓
-RAG 索引
-  rag/service.py：file_pages → LangChain 分片 → Ollama bge-m3 → chunks + embeddings
-        ↓
-Chat / Execution
-  Chat：conversation/chat_turn.py → RAG 或全文上下文 → chat_prompts.py → model/service.py
-  Execution：execution/service.py → scheduler.py → pipeline.py → model/service.py
-        ↓
-结果
-  Message + citations / Artifact
-        ↓
-SSE / API 返回前端
-```
-
-Chat 与 Execution 是两条消费链路；它们共用文件、页面准备、RAG 索引和模型能力，但分别产出消息与成果。
-
-
-#### 5.1.2 独立功能模块（流程图）
-
-**图 1：Chat 一条消息**
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": false}}}%%
-flowchart TD
-    A["ChatPanel.vue<br/>输入、流式消息展示"] --> B["chat.py::send_message<br/>接收请求、返回 SSE"]
-    B --> C["chat_turn.py::prepare_chat_turn<br/>收集上下文、构建调用计划"]
-    C --> QRY["query.py::build_retrieval_queries<br/>追问改写、多专业 query"]
-    QRY --> D{"chat_context.py::_try_rag_context<br/>判断是否走 RAG"}
-    D -->|是| E["retriever.py::retrieve_many<br/>RRF 候选召回 top20"]
-    E --> F["reranker.py::rerank<br/>相关性重排 top12"]
-    F --> G["context.py::build_chat_context<br/>邻页扩展、组装 [S1]"]
-    D -->|否| H{"chat_context.py::_read_text<br/>有页文本?"}
-    H -->|是| I["service.py::get_pages_text<br/>读取页级文本"]
-    H -->|否| J{"chat_context.py::_render_context<br/>原文件 > 10MB?"}
-    J -->|是| K["标记 skipped<br/>提示 read_task_file"]
-    J -->|否| L["parsers.py::parse_pdf<br/>解析原文"]
-    G --> M["chat_prompts.py::build_messages<br/>系统提示 + 历史"]
-    I --> M
-    L --> M
-    K --> M
-    M --> N{"mode == work?"}
-    N -->|chat| O["service.py::stream_chat<br/>流式生成回答"]
-    N -->|work| P["service.py::complete_chat<br/>工具 pre-pass（最多 4 轮）"]
-    P --> O
-    O --> CIT["citations.py::extract_citations<br/>提取并校验 [S#]"]
-    CIT --> R["service.py::append_message<br/>保存消息 + SSE"]
-```
-
-**图 2：PDF 页面准备**
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": false}}}%%
-flowchart TD
-    A["FilePreviewModal.vue::startOcr<br/>发起页面准备并轮询"] --> B["ocr.py::start_ocr<br/>创建任务、返回任务摘要"]
-    B --> C["service.py::start_job<br/>落库 pending、提交后台任务"]
-    C --> D["pdf_router.py::inspect_pdf<br/>逐页计算图片覆盖率"]
-    D --> E{"coverage >= 70?"}
-    E -->|是| F["vlm_ocr.py::VlmOcrClient.recognize_page<br/>Qwen3-VL 识别页图"]
-    E -->|否| G["service.py::run_job<br/>PyMuPDF 提取文本层"]
-    F --> H["file_pages 表<br/>写入页文本"]
-    G --> H
-    H --> I["service.py::run_job<br/>完成任务、记录失败页"]
-    I --> J["service.py::invalidate_file<br/>旧 RAG 索引失效"]
-    H --> K["FilePreviewModal.vue::startPolling<br/>轮询 GET /files/{id}/ocr"]
-```
-
-**图 3：RAG 索引与召回**
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": false}}}%%
-flowchart TD
-    subgraph INDEX["索引侧"]
-        A["FilePreviewModal.vue::startIndex<br/>发起索引并轮询"] --> B["rag.py::start_index<br/>创建索引任务"]
-        B --> C["service.py::start_job<br/>检查页文本、落库任务"]
-        C --> D["service.py::run_job<br/>读取页文本、调度索引"]
-        D --> E["chunker.py::split_pages<br/>LangChain 分片"]
-        E --> F["file_chunks 表<br/>写入分片、页码"]
-        F --> G["embeddings.py::EmbeddingClient.embed_texts<br/>Ollama bge-m3 向量化"]
-        G --> H["chunk_embeddings 表<br/>写入 JSON 向量"]
-        H --> I["service.py::run_job<br/>更新 index_jobs 完成"]
-        I --> J["FilePreviewModal.vue::startIndexPolling<br/>轮询 GET /files/{id}/index"]
-    end
-
-    subgraph QUERY["提问侧"]
-        Q["用户问题"] --> R["retriever.py::retrieve_many<br/>RRF 候选召回 top20"]
-        R --> S["reranker.py::rerank<br/>相关性重排 top12"]
-        S --> T["context.py::build_chat_context<br/>邻页扩展、[S1] 上下文"]
-    end
-
-    H -.-> R
-    T --> U["Chat 生成 + Citation<br/>模型回答并返回来源"]
-```
-
-**图 4：Execution 确定性 Pipeline**
+### 5.1 整体链路
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": false}}}%%
 flowchart LR
-    A["TaskView<br/>选择任务、触发生成"] --> B["endpoints.ts::createExecution<br/>调用创建接口"]
-    B --> C["executions.py::create_execution<br/>校验任务、创建 Execution"]
-    C --> D["service.py::create_execution<br/>落库 pending"]
-    D --> E["scheduler.py::enqueue<br/>提交后台队列"]
-    E --> F["pipeline.py::run_execution<br/>RAG/解析→构建上下文"]
-    F --> G["service.py::stream_chat<br/>模型生成"]
-    G --> H["service.py::append_artifact<br/>保存版本化成果"]
-    H --> I["RunProgress.vue<br/>SSE 展示进度/结果"]
-    I --> A
+    U[用户] --> T[Task 工作区]
+    T --> C[Chat 对话]
+    T --> E[Execution 执行]
+    F[文件 / Library] --> K[知识库]
+    K --> C
+    K --> E
+    C --> M[Message]
+    E --> A[Artifact]
+    A --> L[Library 复用]
+    L --> F
 ```
 
-#### 5.1.3 核心数据落点
+Chat 与 Execution 是两条消费链路：前者产出消息与引用，后者产出可追溯的成果。它们共用文件、页面准备、知识库与模型能力，但状态与产物互不混用。
 
-```text
-files → file_pages → file_chunks → chunk_embeddings
-messages.metadata.citations：本轮引用来源
-executions → artifacts：执行产物
+| 数据 | 作用 | 是否派生 |
+|---|---|---|
+| `files` | 用户上传的原始文件，内容寻址存储 | 否，事实源 |
+| `file_pages` | PDF 页文本（文本层或 OCR） | 是，可重建 |
+| `file_chunks` / `chunk_embeddings` | 检索切片与向量 | 是，可重建 |
+| `messages` | 对话消息与引用元数据 | 否，对话结果 |
+| `executions` / `artifacts` | 运行记录与版本化成果 | 否，运行结果 |
+
+### 5.2 功能模块
+
+#### 5.2.1 Chat：一条消息如何被组织
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": false}}}%%
+flowchart TD
+    A[任务消息] --> B[上下文编排]
+    B --> C{已索引且达到阈值?}
+    C -->|是| D[RAG 召回 → 重排 → 邻页扩展]
+    C -->|否| E[页文本 / 原文件解析]
+    D --> F[Prompt 组装]
+    E --> F
+    F --> G[模型流式生成]
+    G --> H[Citation 校验]
+    H --> I[Message + 引用]
 ```
 
-Chat 回答落在 Message；Execution 结果落在 Artifact；页面文本、RAG 分片与向量都是可重建的派生数据。
+关键规则：
 
-### 5.2 Chat：行为约束
+- 对话模式不启用工具；工作模式由模型决定是否调用工具，工具失败显式回传。
+- 自动文件上下文与 `read_task_file` 是两条路径：前者受上下文预算约束，后者由模型主动读取。
+- 长文档达到 `rag_min_chunks` 后优先 RAG；短文档继续全文，不把两者混成无预算的全文拼接。
+- 回答中的 `[S#]` 由服务端校验后才写入引用；缺失或部分无法核验时前端明确提示，不伪装成有来源。
 
-- 对话模式无工具；工作模式工具由模型决定。
-- 历史只取 `context_start_sequence` 之后、最近 `CHAT_HISTORY_LIMIT` 条。
-- 工具失败显式回传，不伪装成功。
-- 自动文件上下文与工具读取是两条路径：前者由 `chat_context.py` 处理，后者由模型主动调用 `read_task_file`。
-- 长文档优先 RAG（已索引块 ≥ `rag_min_chunks`）；小文档继续全文，不能把两者混成一条无预算的全文拼接。
-- RAG 路径只允许引用本轮片段编号 `[S1]`，全文路径兼容 `[文件名 p.N]`；服务端校验后才写入 `metadata.citations`。
-- `citation_status` 为 `missing/partial` 时前端显示“未找到可核验引用/部分引用无法核验”，不把无依据回答伪装成有来源。
+#### 5.2.2 Execution：确定性运行
 
-### 5.3 Execution（确定性 Pipeline）
-
-```text
-TaskView / RunProgress
-→ POST /tasks/{id}/executions
-→ execution service + scheduler
-→ pipeline:
-   resolve_files → parse_documents → build_context
-   → model_call → generate_artifact → save_artifact → complete
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": false}}}%%
+flowchart LR
+    A[触发执行] --> B[创建 pending]
+    B --> C[调度器领取]
+    C --> D[解析文件 / 组织上下文]
+    D --> E[模型生成]
+    E --> F[写入 Artifact 版本]
+    F --> G[completed]
+    C -.->|取消| H[cancelled]
 ```
 
-依赖模块：`context`、`document`、`file`、`model`、`artifact`、`skill`、`task`。  
-Execution 状态只由 `execution/service.py` 修改，SSE 只做进度通知。
+- 执行按固定阶段推进：解析文件 → 构建上下文 → 模型调用 → 生成成果；每一步都落库，失败不跳过后续状态。
+- 状态只由 Execution Service 修改；SSE 只负责进度通知，断流不等于失败。
+- 运行前记录文件快照，运行结果进入 Artifact，不写入对话。
 
-### 5.4 文件 / 项目 / OCR
+#### 5.2.3 文件与页面准备
 
-```text
-LibraryView / ProjectDetail / FilePreviewModal
-→ /api/v1/files、/api/v1/projects/{id}/files
-→ file service：
-   上传 → 存储 → File 行 → ProjectFile/TaskFileOverride
-   项目私有文件：is_temporary + owner_project_id；不进入 Library
-
-PDF 页准备：
-→ POST /files/{id}/ocr
-→ ocr service：
-   document.pdf_router（页级图像覆盖率）
-   → text 页：PyMuPDF 提取
-   → OCR 页：PyMuPDF 渲染 → vlm_ocr（Qwen3-VL）
-   → file_pages 落库 + ocr_jobs 进度
-→ GET /files/{id}/pages
-→ GET /files/{id}/content 优先返回页文本
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": false}}}%%
+flowchart TD
+    U[上传] --> F[File + 内容寻址]
+    F --> P{PDF?}
+    P -->|是| R[页级路由]
+    R -->|文本层| T[PyMuPDF 提取]
+    R -->|扫描页| V[VLM OCR]
+    T --> PG[file_pages]
+    V --> PG
+    P -->|否| M[Office / Markdown]
+    M --> K[知识库]
+    PG --> K
 ```
 
-### 5.5 Artifact / Skill / Library
+- 文件只存一份：Library 文件、项目私有文件、Task 临时文件都是同一张 `files` 表，通过引用关系区分作用域。
+- PDF 按页判断文本层或 OCR：覆盖率低于阈值走 VLM，页文本写入 `file_pages`；Office/Word/Excel 先转 Markdown。
+- 页文本是派生数据，原文件仍是唯一事实源；重新页面准备会让旧索引失效。
 
-```text
-TaskArtifacts
-→ /artifact-series、/artifacts
-→ artifact service（版本、current 指针、来源）
-→ 存入 Library：artifact service → file service（内容寻址复用）
+#### 5.2.4 知识库：索引与召回
 
-SkillsView / Chat +
-→ skill service（Skill 定义、文件附件、Task 引用）
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": false}}}%%
+flowchart TD
+    F[文件] --> MD[统一 Markdown]
+    MD --> B[结构块 + 标题层级]
+    B --> C[结构优先 / 递归兜底]
+    C --> FC[file_chunks]
+    FC --> V[bge-m3 向量]
+    V --> CE[chunk_embeddings]
+    Q[问题] --> RT[RRF 召回]
+    RT --> RR[重排]
+    RR --> CT[上下文 + 引用]
+    CE -.-> RT
 ```
 
-### 5.6 知识库流水线（v0.5.0）
+| 规则 | 含义 |
+|---|---|
+| 结构优先 | 标题、段落、列表优先保留；超长段落按段落 → 换行 → 句末标点 → 字符数递归切 |
+| 原子保护 | 真实表格/代码/公式内部不截断；PDF 表格页按行切到 900 字，避免整页向量稀释 |
+| 页边界 | 默认不跨页，保证引用页码准确；跨页原子块保留起止页 |
+| 人工兜底 | 人工切片与 QA 补丁永久保留，重索引只重建自动切片；QA 召回时加权 |
 
-```text
-文件（PDF / Word / Excel / Markdown / TXT...）
-→ document：PDF 页文本（native / OCR）或 Office → Markdown
-→ rag/markdown_blocks.py：结构块（heading/paragraph/list/table/code/math/table_page）
-   + heading_path + page_start/page_end
-→ rag/structure_chunker.py：结构优先 + 递归兜底
-   目标 800 字 / 最小 200 / 原子硬上限 4000 / 兜底重叠 80
-   真实表格·代码·公式原子；PDF 表格页按行切到 900
-→ file_chunks（page_start/page_end/heading_path/block_type/chunk_kind/is_manual）
-→ rag/embeddings.py（Ollama bge-m3）
-→ chunk_embeddings（PostgreSQL JSON 向量）
-→ index_jobs：completed / done
+索引任务通过 PostgreSQL `FOR UPDATE SKIP LOCKED` 队列领取，阶段为 `queued → prepare_pages → normalize → chunk → embed → done`；失败/取消只删除自动切片，人工与 QA 保留。
+
+#### 5.2.5 成果与复用
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": false}}}%%
+flowchart LR
+    X[Chat / Execution] --> A[Artifact 系列]
+    A --> V[版本 + current 指针]
+    A --> L[存入 Library]
+    L --> F[File]
+    F --> T[后续 Task]
+    S[Skill] --> X
 ```
 
-召回侧不变：`retriever`（RRF）→ `reranker`（向量 + 关键词）→ `context`（邻页扩展 + `[S1]` + heading_path）→ `citations` 校验。QA 补丁在 rerank 中加权，上下文标记「人工补丁」。
-
-入口：
-
-```http
-POST /api/v1/files/{file_id}/index          # 202，创建知识库任务
-GET  /api/v1/files/{file_id}/index          # 阶段/页数/分流/chunks
-POST /api/v1/files/{file_id}/index/retry    # 失败/取消任务重试
-POST /api/v1/files/{file_id}/index/cancel   # 取消
-GET  /api/v1/knowledge/jobs/active          # 浮窗进度
-GET  /api/v1/files/{file_id}/chunks         # 切片列表
-PATCH /api/v1/files/{file_id}/chunks/{id}   # 编辑并同步重嵌入
-POST /api/v1/files/{file_id}/chunks         # QA 补丁
-DELETE /api/v1/files/{file_id}/chunks/{id}  # 删除切片
-```
-
-规则：
-
-- 任务只能通过 `rag/queue.py` 流转；PostgreSQL 用 `FOR UPDATE SKIP LOCKED` 领取；
-- 任务状态 `pending → running → completed / failed / cancelled`；阶段 `queued → prepare_pages → normalize → chunk → embed → done`；
-- 页级进度逐页镜像到任务（`native_pages / ocr_pages / failed_pages`），失败带 `error_code + retry_hint`；
-- 重索引只重建 `auto && !is_manual`，人工/QA 切片永久保留；编辑必须先嵌入成功再落库；
-- 真实 Markdown 表格/代码/公式不内部截断；PDF 表格页按行切分但不丢行；
-- 切片不跨页，`page_start` 即引用页；人工/QA 切片编号从 1,000,000 起；
-- 召回默认 `top20`、重排 `top12`、页窗口扩展；只有索引块达到 `rag_min_chunks` 才优先走 RAG；
-- OCR 页图按 `OCR_VLM_MAX_PIXELS` 上限降采样后送 VLM，避免图片 token 挤满上下文返回空文本；
-- embedding 使用本地 Ollama `bge-m3`，不引入 pgvector/外部向量库；
-- Execution 复用同一套 RAG 上下文，未索引时回退全文/摘要 Pipeline。
+- Artifact 按系列追加版本，`current` 指针只移动、不覆盖历史；导出到 Library 是快照，之后改版本不影响已导出文件。
+- Skill 是全局能力库，文件附件与 System Prompt 在引用时进入本轮上下文；不直接写入 Artifact。
 
 ---
 
