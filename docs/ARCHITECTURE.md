@@ -1,8 +1,8 @@
 # ARCHITECTURE.md — mousehole 系统架构
 
-**文档版本：** v0.4.0（Phase 6：OCR / Citation / RAG 主链路已交付）
+**文档版本：** v0.5.0（Phase 7：知识库与数据治理已交付）
 **状态：** living（长期维护）  
-**最后更新：** 2026-11-30
+**最后更新：** 2026-12-01
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`UI_GUIDE.md`（界面）、`AGENTS.md`（工程约束）。
 
@@ -43,9 +43,14 @@ FastAPI（backend/app/api/v1）
    │      ├── File/Storage → storage/（内容寻址）
    │      └── Model Adapter → OpenAI / DeepSeek / Ollama
    │
-   └── OCR 任务线程（进程内）
-          ├── PyMuPDF：PDF 页路由与渲染
-          └── Qwen3-VL（Ollama OpenAI 兼容接口）：页图 OCR
+   ├── OCR 任务线程（进程内）
+   │      ├── PyMuPDF：PDF 页路由与渲染
+   │      └── Qwen3-VL（Ollama OpenAI 兼容接口）：页图 OCR
+   │
+   └── 知识库 worker（进程内，v0.5.0）
+          ├── PostgreSQL 队列（FOR UPDATE SKIP LOCKED）
+          ├── Ollama bge-m3：embedding
+          └── Ollama JSON 模式：文档标签
 ```
 
 ### 2.2 部署形态
@@ -98,9 +103,10 @@ mousehole/
 frontend/src/
 ├── api/            HTTP/SSE 客户端与 DTO（client/chat/endpoints/types）
 ├── composables/    Chat 流、Execution 进度
-├── components/     ChatPanel / FilePreviewModal / TaskArtifacts / RunProgress
+├── components/     ChatPanel / FilePreviewModal / TaskArtifacts / RunProgress /
+│                   KnowledgeProgressDock
 ├── views/          TaskView / LibraryView / ProjectDetailView
-├── stores/         app.ts
+├── stores/         app.ts、knowledge.ts（活跃知识库任务轮询）
 └── utils/          sse.ts
 ```
 
@@ -116,6 +122,7 @@ backend/app/api/v1/
 ├── task_files.py    Task 可用文件
 ├── projects.py      Project / 项目文件
 ├── artifacts.py     成果系列/版本/导出
+├── rag.py           知识库任务 / 切片治理 / 画像
 └── supporting       skills / providers / models / stats / health
 ```
 
@@ -125,11 +132,12 @@ backend/app/api/v1/
 backend/app/modules/
 ├── conversation/    Chat 主干（chat_turn/chat_context/chat_prompts/tools）
 ├── context/         Task 可用文件与预算（service/builder）
-├── document/        PDF/文本解析（service/parsers/pdf_router/ocr_service/vlm_ocr）
-├── ocr/             页文本与任务（service）
-├── file/            文件与存储（service/storage）
-├── model/           Provider 与模型（service/adapters）
-├── rag/             RAG 分片/索引/召回（chunker/embeddings/service/retriever/reranker/context）
+├── document/        PDF/Word/Excel 解析（service/parsers/parsers_office/pdf_router/ocr_service/vlm_ocr）
+├── ocr/             页文本与页面准备任务（service）
+├── file/            文件与存储、文档画像（service/storage/profile_service/profile_models）
+├── model/           Provider 与模型（service/adapters，JSON 模式）
+├── rag/             知识库流水线（markdown_blocks/structure_chunker/queue/worker/tagging/
+│                    service/chunk_service/embeddings/retriever/reranker/context）
 ├── execution/       状态机与流水线（service/pipeline/scheduler）
 ├── artifact/        成果系列/版本（service）
 └── supporting       task / project / skill / workspace / stats
@@ -181,7 +189,9 @@ Markdown / Citation / 进度渲染
 | 数据库驱动 | pg8000 | PostgreSQL 连接 |
 | 外部调用 | httpx | Provider、Ollama、VLM |
 | PDF 处理 | PyMuPDF + pypdf | 页文本、页图渲染 |
-| RAG | LangChain splitter + bge-m3 | 分片、embedding、检索 |
+| Office 解析 | python-docx + openpyxl | Word/Excel → Markdown |
+| RAG | 结构分片 + bge-m3 | 分片、embedding、检索 |
+| 后台任务 | asyncio worker + ThreadPoolExecutor | 索引队列、OCR 任务、失联回收 |
 | 测试 | pytest + TestClient | 单元与 API 集成测试 |
 
 ```text
@@ -248,7 +258,8 @@ PostgreSQL
   ├─ Conversation / Message
   ├─ Execution / Artifact / Skill
   ├─ file_pages / ocr_jobs
-  └─ file_chunks / chunk_embeddings / index_jobs
+  ├─ file_chunks / chunk_embeddings / index_jobs（队列 + 阶段 + 页级进度）
+  └─ file_profiles（物理属性 + LLM 标签 + 人工修正）
 
 File service ──→ storage/objects：原始文件字节
 Config ────────→ .env / data/provider_config.json
@@ -459,42 +470,55 @@ SkillsView / Chat +
 → skill service（Skill 定义、文件附件、Task 引用）
 ```
 
-### 5.6 RAG（分片 → 索引 → 召回 → 重排 → 生成）
+### 5.6 知识库流水线（v0.5.0）
 
 ```text
-file_pages
-→ rag/chunker.py（LangChain RecursiveCharacterTextSplitter）
-→ file_chunks（每块保留 page_start/page_end）
+文件（PDF / Word / Excel / Markdown / TXT...）
+→ document：PDF 页文本（native / OCR）或 Office → Markdown
+→ rag/markdown_blocks.py：结构块（heading/paragraph/list/table/code/math/table_page）
+   + heading_path + page_start/page_end
+→ rag/structure_chunker.py：结构优先 + 递归兜底
+   目标 800 字 / 最小 200 / 原子硬上限 4000 / 兜底重叠 80
+   真实表格·代码·公式原子；PDF 表格页按行切到 900
+→ file_chunks（page_start/page_end/heading_path/block_type/chunk_kind/is_manual）
 → rag/embeddings.py（Ollama bge-m3）
 → chunk_embeddings（PostgreSQL JSON 向量）
-→ rag/query.py（多轮追问改写 / 多专业多 query）
-→ rag/retriever.py::retrieve_many（RRF 融合召回）
-→ rag/reranker.py（向量分 + 关键词分融合，保留 top12）
-→ rag/context.py（邻页扩展 + [S1] 片段编号 + citation 来源）
-→ chat_prompts.py（RAG Citation Prompt）
-→ Chat 回答
-→ citations.py 校验 [S1] + citation_status
+→ rag/tagging.py（JSON 模式 + Pydantic）：doc_type/keywords/summary/language
+→ file_profiles（物理属性 + 标签 + user_edited）
+→ index_jobs：completed / done
 ```
 
-向量没有独立数据库：`chunk_embeddings.vector` 就是 PostgreSQL 中的 JSON 浮点数组；数据库文件由 `pgdata` 卷持久化。
+召回侧不变：`retriever`（RRF）→ `reranker`（向量 + 关键词）→ `context`（邻页扩展 + `[S1]` + heading_path）→ `citations` 校验。QA 补丁在 rerank 中加权，上下文标记「人工补丁」。
 
 入口：
 
 ```http
-POST /api/v1/files/{file_id}/index   # 建立 RAG 索引
-GET  /api/v1/files/{file_id}/index   # 查询索引任务
+POST /api/v1/files/{file_id}/index          # 202，创建知识库任务
+GET  /api/v1/files/{file_id}/index          # 阶段/页数/分流/chunks
+POST /api/v1/files/{file_id}/index/retry    # 失败/取消任务重试
+POST /api/v1/files/{file_id}/index/cancel   # 取消
+GET  /api/v1/knowledge/jobs/active          # 浮窗进度
+GET  /api/v1/files/{file_id}/chunks         # 切片列表
+PATCH /api/v1/files/{file_id}/chunks/{id}   # 编辑并同步重嵌入
+POST /api/v1/files/{file_id}/chunks         # QA 补丁
+DELETE /api/v1/files/{file_id}/chunks/{id}  # 删除切片
+GET/PATCH /api/v1/files/{file_id}/profile   # 文档画像 / 人工修正
+POST /api/v1/files/{file_id}/profile/refresh
 ```
 
 规则：
 
-- 索引输入必须是 `file_pages`；没有页文本先做页面准备；
-- 召回默认 `top20`，重排保留 `top12`，再按页窗口扩展邻页；
-- 多轮追问会合并上一轮用户问题；多专业问题会生成多个 query 后 RRF 融合；
-- 只有已索引块达到 `rag_min_chunks` 才优先走 RAG，小文档继续全文；
-- 召回按当前 Task 可用文件过滤，不跨 Task 读取；
+- 任务只能通过 `rag/queue.py` 流转；PostgreSQL 用 `FOR UPDATE SKIP LOCKED` 领取；
+- 任务状态 `pending → running → completed / failed / cancelled`；阶段 `queued → prepare_pages → normalize → chunk → embed → tag → done`；
+- 页级进度逐页镜像到任务（`native_pages / ocr_pages / failed_pages`），失败带 `error_code + retry_hint`；
+- 重索引只重建 `auto && !is_manual`，人工/QA 切片永久保留；编辑必须先嵌入成功再落库；
+- 真实 Markdown 表格/代码/公式不内部截断；PDF 表格页按行切分但不丢行；
+- 切片不跨页，`page_start` 即引用页；人工/QA 切片编号从 1,000,000 起；
+- 打标失败只影响 `file_profiles.meta_status`，不影响索引；`user_edited=true` 时不覆盖人工字段；
+- 召回默认 `top20`、重排 `top12`、页窗口扩展；只有索引块达到 `rag_min_chunks` 才优先走 RAG；
+- OCR 页图按 `OCR_VLM_MAX_PIXELS` 上限降采样后送 VLM，避免图片 token 挤满上下文返回空文本；
 - embedding 使用本地 Ollama `bge-m3`，不引入 pgvector/外部向量库；
-- embedding/索引失败显式记录，不能冒充完成；
-- Execution 已复用 RAG 上下文，未索引时回退原全文/摘要 Pipeline。
+- Execution 复用同一套 RAG 上下文，未索引时回退全文/摘要 Pipeline。
 
 ---
 
@@ -512,8 +536,9 @@ GET  /api/v1/files/{file_id}/index   # 查询索引任务
 | JSON metadata | Message / usage | 工具步骤、文件/Skill 引用、usage 等松散扩展数据 |
 | 统一异常 | API ↔ 前端 | `AppError` 映射为错误 envelope |
 | 轮询 | OCR 前端 | `GET /files/{id}/ocr` 获取进度/当前页 |
-| 轮询 | RAG 索引 | `GET /files/{id}/index` 获取索引进度 |
-| HTTP | RAG → Ollama | `POST /api/embed` 生成 embedding |
+| 轮询 | 知识库任务 | `GET /files/{id}/index`、`GET /knowledge/jobs/active`（阶段/页数/分流） |
+| 队列 | 知识库 worker | PostgreSQL `FOR UPDATE SKIP LOCKED` 领取；SQLite 仅测试 |
+| HTTP | RAG → Ollama | `POST /api/embed` 生成 embedding；`/api/chat` JSON 模式打标 |
 
 ### 6.2 依赖方向
 
@@ -522,7 +547,7 @@ api/v1
   ├── conversation ──→ context / file / skill / artifact / execution / model
   ├── execution ─────→ context / document / file / model / artifact / skill / task
   ├── ocr ───────────→ document / file / storage
-  ├── rag ───────────→ ocr（file_pages）/ file / embeddings
+  ├── rag ───────────→ ocr（file_pages）/ document / file（profile）/ embeddings / model
   ├── conversation ──→ rag（召回上下文）
   ├── project ───────→ file / task / workspace
   ├── artifact ──────→ file（导出到 Library）
@@ -545,6 +570,8 @@ api/v1
 
 - Execution：`pending → running → completed / failed / cancelled`；取消 ≠ 失败。
 - OCR Job：`pending → running → completed / failed`；重启后残留任务标记 failed。
+- 知识库任务：`pending → running → completed / failed / cancelled`，阶段 `queued → prepare_pages → normalize → chunk → embed → tag → done`；心跳失联由 reaper 重排或标记 worker_lost。
+- 文档画像：`meta_status = pending / running / completed / failed / skipped`；skipped 表示未配置模型。
 - Artifact：版本只追加；current 指针移动，不覆盖历史。
 
 ### 7.2 失败
@@ -552,6 +579,9 @@ api/v1
 - 解析失败：显式 `FileParseError`；空文本不伪装成功。
 - 模型失败：`ProviderError`；前端显示错误。
 - 保存失败：不把 Execution 标记 completed。
+- 知识库索引失败：任务落 `error_code + error + retryable + retry_hint`，删除本次 auto 切片，人工/QA 保留。
+- 打标失败：只影响 `file_profiles.meta_status`，索引仍成功。
+- 切片编辑嵌入失败：整体回滚并返回 502，文本与向量不得半更新。
 - 前端 SSE 断开：重新拉取状态，不直接判定失败。
 
 ### 7.3 安全
@@ -560,3 +590,72 @@ api/v1
 - 无 Shell、无任意文件系统、无外部写。
 - API Key 只存 `data/provider_config.json`；日志不写 Key/全文/Prompt。
 - 单用户本地部署；无登录/权限系统。
+
+---
+
+## 8. 地基约定（v0.5.0 收口）
+
+这一节记录「大面积功能开发之前已经统一的事实」，所有新模块必须遵守；与 §4/§6 冲突时以本节为准。
+
+### 8.1 事务归属
+
+- 一个 HTTP 写请求 = 一个事务，**由 Service 在返回前 `commit()`**；API 层只做参数校验与 DTO 转换，不出现 `db.commit()` / `db.rollback()`。
+- 例外：长流程编排（Execution Pipeline、Chat 落库、OCR / 知识库 worker）由编排者在检查点提交，必须覆盖失败路径。
+- 只读接口不提交。
+- 跨模块的「多步写入」必须收口到一个 Service 函数，不允许 API 层串联两个各自提交的 Service。
+
+### 8.2 失败与降级可见
+
+- 显式失败优先。只有具备明确兜底语义的降级才允许继续，且必须写进可观测位置：
+  - Chat：`done` 事件与 assistant `metadata.degraded`（`kind` = `tools` / `context`）；`metadata.context.kind` 标明 `rag` / `full_text`；
+  - Execution：降级原因写入对应 `ExecutionStep.output_summary`；
+  - 知识库：`index_jobs.error_code / retryable / retry_hint` + 页级失败计数；`file_profiles.meta_status` 记录 failed/skipped；
+  - 后台任务：失败写任务的 error 字段，不能只留日志。
+- 入队失败：`scheduler.enqueue_safely` 返回 False 并记录；Execution 保持 pending。
+- 日志只用于诊断，不能当作「失败已告知用户」的手段。
+
+### 8.3 分层边界（可检查版本）
+
+- 允许：跨模块 import `models`（ORM 行作为只读契约）、import 对方 `service` / `schemas`。
+- 禁止：跨模块 import 对方的 `repository`；禁止绕过 Service 写对方模块的表。
+- 共享基础设施：`core/*`、`shared/*`、`file/storage`、`document/*` 可被 Service 直接使用。
+- 只读报表例外：`stats` 允许直接查询多模块模型（不写数据）。
+- 已收敛的跨模块调用：`rag → ocr.service`、`task → project.service`、`project → file.service`。
+
+### 8.4 配置面
+
+- 所有运行参数只在 `core/config.py` 的 `Settings` 声明，环境变量同名覆盖；业务模块禁止 `os.getenv`。
+- 新增参数必须同步 `.env.example`；容器内需要覆盖时同步 `docker-compose*.yml`。
+- 知识库参数：`RAG_CHUNK_TARGET_CHARS`、`RAG_CHUNK_MIN_CHARS`、`RAG_ATOMIC_HARD_CAP_CHARS`、`RAG_TABLE_PAGE_CHUNK_CHARS`、`RAG_WORKER_COUNT`、`RAG_JOB_*`、`META_TAGGING_*`、`OFFICE_*`；OCR 参数含 `OCR_DPI`、`OCR_VLM_MAX_PIXELS`（单页图像像素上限）。
+
+### 8.5 后台任务
+
+- 载体：Execution Scheduler（asyncio）、OCR ThreadPoolExecutor、知识库 worker + reaper（asyncio + `to_thread`）、启动恢复（`recover_interrupted`）。
+- 单实例假设不变；知识库队列本身支持多进程领取，但 SSE / 事件总线仍是进程内。
+- 进程内线程池 shutdown 后不可复用；新增后台任务必须自己管理生命周期。
+
+### 8.6 基线测试
+
+- SQLite：**237 passed**（`pytest -m "not postgres"`）。
+- Postgres：**63 passed**（需要一次性测试库；`scripts/test.ps1 -Postgres`）。
+- 前端：单元测试 **88 passed**、E2E **3 passed（1 skipped real-model）**。
+- 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py` 是示例。
+
+---
+
+## 9. 文档边界与事实源
+
+| 文档 | 负责 | 不负责 | 更新时机 |
+|---|---|---|---|
+| `docs/ROADMAP.md` | 阶段目标、范围、验收、后置项、阶段流程与文档规则 | 字段级设计、API 细节 | 阶段开始/结束时 |
+| `docs/ARCHITECTURE.md` | 模块边界、依赖方向、关键流程、地基约定、文档边界 | 字段清单、页面细节 | 结构变化当次 |
+| `docs/DATA_MODEL.md` | 实体关系、不变量、删除规则、迁移策略、阶段增量 | 接口参数、界面文案 | 表/规则变化当次 |
+| `docs/UI_GUIDE.md` | 页面地图、交互红线 | 后端规则 | 前端任务时 |
+| `AGENTS.md` | 工程红线与协作约束 | 产品范围 | 需要改约束时（先提案） |
+| `docs/archive/mvp/*` | 已交付 MVP 的历史快照 | 一切现行规范 | 只读，不再更新 |
+| `docs/notes/PROJECT_LEARNING_GUIDE.md` | 学习笔记 | 规范 | 非规范，随时可写 |
+
+- **事实优先级**：代码与迁移 > 设计文档 > `AGENTS.md` > 个人习惯。
+- **单一事实源**：表结构以 `modules/*/models.py` + `alembic/versions/` 为准；API 以 FastAPI 路由/OpenAPI 为准；界面以 `frontend/src` 为准。
+- **不复制**：同一事实只在一个文档详细写，其它文档只链接。
+- **未实现标记**：living 文档可以写「已确认但未实现」的增量，但必须显式标注「未实现」，交付后回填实装补充。

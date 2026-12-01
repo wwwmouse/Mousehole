@@ -1,7 +1,7 @@
 # ROADMAP.md — mousehole 演进路线
 
-**文档版本：** v0.4.0（Phase 6 已交付）
-**状态：** Phase 6（v0.4.0）OCR / Citation / RAG 主链路已交付；RAG 评测当前为 15 条基线，20–30 条全集待补
+**文档版本：** v0.5.0（Phase 7 已交付）
+**状态：** Phase 7（v0.5.0）知识库与数据治理已交付；15 条固定评测 Recall@20 86.7%、context recall 93.3%
 **定位：** MVP 之后的阶段规划文档。一个阶段一个章节，只写清楚三件事：**要解决什么问题、用什么手段、最终结果如何**。技术细节见 `ARCHITECTURE.md`、`DATA_MODEL.md`、`UI_GUIDE.md`。
 
 ---
@@ -27,8 +27,9 @@ mousehole 是面向个人用户的 **Local-first AI Workspace**：让资料、�
 | 1–4 | `v0.2.0-mvp` | MVP：核心闭环与可用性 | 已完成 |
 | **5** | **`v0.3.0`** | **复用与效率** | **已完成** |
 | **6** | **`v0.4.0`** | **长文档与 RAG** | **已完成（MVP 基线）** |
-| 7 | `v0.5.0` | 集成与自动化（候选） | 未排期 |
-| 8 | `v0.6.0` | 能力体系（候选） | 未排期 |
+| **7** | **`v0.5.0`** | **知识库与数据治理** | **已完成** |
+| 8 | `v0.6.0` | 集成与自动化（候选） | 未排期 |
+| 9 | `v0.7.0` | 能力体系（候选） | 未排期 |
 
 ### Phase 1–4 结果
 
@@ -208,10 +209,90 @@ RAG/向量库/embedding；Office/OCR/音视频；MCP/GitHub/IDE/外部 Agent；�
 
 ---
 
-## 5. 后续阶段候选
+## 5. Phase 7：v0.5.0「知识库与数据治理」
 
-- **Phase 7 集成与自动化**：Office 解析/导出、只读 MCP、GitHub/仓库分析、IDE/CLI 导出、外部 Agent 接入（先有权限与审批模型）。
-- **Phase 8 能力体系**：Skill 版本/组合、轻量 Workflow 模板、Mini Eval、成本报表、`save_skill` 自动化。
-- **Phase 6 后续增强**：重排模型、query rewrite、DOCX/PDF 导出、现代 UI 全站升级。
+### 5.1 要解决的问题
+
+RAG 已是核心入口，但仍停留在「能检索」：
+
+1. **格式窄**：只能吃 PDF / Markdown，Word / Excel 资料进不来。
+2. **切得碎**：按页 + 字符切，标题、段落、表格、代码、公式没有结构概念，关键信息被切开。
+3. **不可解释**：没有文档画像（类型、关键词），用户也无法修正模型判断。
+4. **不可观测 / 不可恢复**：索引是单线程后台任务；大 PDF 看不到页数与 OCR/文本分流，失败没有原因与重试建议，进程重启后任务卡死。
+5. **不可干预**：切片是黑盒，切错只能整篇重建，缺少 HITL 兜底。
+
+### 5.2 采用的手段
+
+**多格式接入（M1）**
+
+- 新增 Word（.docx）与 Excel（.xlsx）：标题层级、列表、表格、合并单元格 → Markdown。
+- `.doc/.xls` 明确拒绝（415）并提示另存为 `.docx/.xlsx`，不做静默降级。
+
+**统一中间表示（M2）**
+
+- 所有来源先转 Markdown：PDF 页文本、Word/Excel 转换结果、Markdown/TXT 原文。
+- `markdown_blocks` 解析出 heading / paragraph / list / table / code / math / table_page，记录 `heading_path` 与页码区间。
+- 结构优先 + 递归兜底：目标 800 字、最小 200 字、原子硬上限 4000 字、兜底重叠 80 字；超长段落按「段落 → 换行 → 句末标点 → 字符数」递归切。
+- 真实 Markdown 表格 / 代码 / 公式为原子块，内部不截断；PDF 表格页（启发式文本行）按行切到 900 字，避免整页向量稀释。
+- 切片不跨页：页码是引用的一部分，跨页合并会让 citation 指错页。
+
+**混合元数据（M3）**
+
+- 物理属性自动提取：页数、章节数、表格数、字符数、工作表数。
+- 文档类型 / 关键词 / 摘要 / 语言通过 JSON 模式 + Pydantic 校验生成；失败重试一次，仍失败只影响画像（`meta_status=failed`），不影响索引。
+- `user_edited=true` 后自动打标不覆盖人工结果；未配置 Provider → `skipped`，索引照常成功。
+
+**状态机与队列（M4）**
+
+- `index_jobs` 扩展为知识流水线任务：`pending → running → completed / failed / cancelled`，阶段 `queued → prepare_pages → normalize → chunk → embed → tag → done`。
+- 页级进度与分流：`total/processed/current_page/current_route/native_pages/ocr_pages/failed_pages`，处理中逐页更新，完成后统一显示两侧页数。
+- PostgreSQL `FOR UPDATE SKIP LOCKED` 领取任务；worker 线程池 + 心跳 + 失联回收；SQLite 仅测试路径。
+- 失败码 + 中文重试建议；取消 ≠ 失败；重试有退避窗口。
+- 前端 Library 浮窗（常态隐藏）显示阶段、页数、分流、切片进度、失败原因与建议，并支持取消/重试。
+
+**HITL 切片治理（M5）**
+
+- Project 文件「切片」入口 → 切片列表（页码、章节、类型、字数、auto/manual/qa）。
+- 编辑切片：先重嵌入成功再落库，失败整体回滚；编辑后的自动切片移入人工编号区间。
+- 新增 QA 补丁：独立切片参与召回并小幅加权，上下文标记「人工补丁」。
+- 重索引只重建自动切片，人工 / QA 永久保留。
+
+### 5.3 里程碑与验收
+
+| 里程碑 | 内容 | 结果 |
+|---|---|---|
+| **M1 多格式** | Word/Excel → Markdown；旧格式显式拒绝 | 上传/预览/索引可用；`.doc/.xls` 415 且提示另存为 |
+| **M2 统一表示与分块** | Markdown 结构块 + 结构优先/递归兜底 | 800 字目标、原子保护、页码与章节正确；PDF 表格页按行切到 900 字 |
+| **M3 混合元数据** | 物理属性 + LLM 标签 + 人工修正 | 索引完成即可见；人工修改重索引不覆盖；无模型时 skipped |
+| **M4 队列与状态机** | SKIP LOCKED 队列、worker、页级进度、失败兜底 | 多文件并行；大 PDF 进度可见；失联可回收；失败有原因 + 建议 + 重试 |
+| **M5 HITL** | 切片列表/编辑/QA 补丁/删除 | 编辑重嵌入；重索引保留人工切片；QA 可召回 |
+| **M6 验证** | SQLite + Postgres + 真实评测 + E2E | 237 SQLite / 63 Postgres / 88 前端单测 / 3 E2E；Recall@20 86.7%、context 93.3% |
+
+评测说明：开发库同一份 94 页培养方案、同一 bge-m3、15 条固定问题；新流水线与旧切片达到相同召回（13/15、14/15），context MRR 0.3862 → 0.3933。首次尝试整页表格 chunk 时掉到 12/15，改为表格页按行切后恢复，说明「表格不可截断」针对真实 Markdown 结构，PDF 表格页需要更细粒度。
+
+### 5.4 关键规则
+
+- Markdown 是唯一中间表示；任何格式先转换再分块，不在解析器里直接切。
+- 真实表格/代码/公式不可内部截断；PDF 表格页按行切分，但不得丢行。
+- 切片不跨页；`page_start` 必须是引用页。
+- 人工切片与 QA 补丁不被重索引删除；编辑必须先嵌入成功再落库。
+- 索引任务只能通过队列状态机流转；失败必须留 `error_code + retry_hint`。
+- 打标失败不拖垮索引；人工修改优先于自动打标。
+- OCR 页图按像素上限降采样（`OCR_VLM_MAX_PIXELS`），避免图像 token 挤满 VLM 上下文导致返回空文本。
+- 新增运行参数只进 `Settings`，业务模块禁止 `os.getenv`。
+
+### 5.5 非目标
+
+- pgvector / 外部向量库；query rewrite 与独立重排模型训练；扫描件版面/表格结构还原。
+- Office 导出、`.doc/.xls` 旧格式、图片 OCR（Word/Excel 内嵌图片）。
+- 多副本调度；跨文件全局检索；Modern UI 全站重写。
+
+---
+
+## 6. 后续阶段候选
+
+- **Phase 8 集成与自动化（v0.6.0）**：Office 导出、只读 MCP、GitHub/仓库分析、IDE/CLI 导出、外部 Agent 接入（先有权限与审批模型）。
+- **Phase 9 能力体系（v0.7.0）**：Skill 版本/组合、轻量 Workflow 模板、Mini Eval、成本报表、`save_skill` 自动化。
+- **Phase 7 后续增强**：重排模型、query rewrite、DOCX/PDF 导出、Modern UI 全站升级、pgvector 评估、OCR 文本基线复核。
 
 均不承诺时间；触发条件满足后按阶段重新写“问题 / 手段 / 结果”三节。
