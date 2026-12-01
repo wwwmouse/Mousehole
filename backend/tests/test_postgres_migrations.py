@@ -592,6 +592,7 @@ CORE_TABLES = {
     "file_chunks",
     "chunk_embeddings",
     "index_jobs",
+    "file_profiles",
 }
 
 REQUIRED_COLUMNS = {
@@ -761,7 +762,12 @@ REQUIRED_COLUMNS = {
         "text",
         "char_count",
         "content_hash",
+        "heading_path",
+        "block_type",
+        "chunk_kind",
+        "is_manual",
         "created_at",
+        "updated_at",
     },
     "chunk_embeddings": {
         "id",
@@ -775,12 +781,49 @@ REQUIRED_COLUMNS = {
         "id",
         "file_id",
         "status",
+        "stage",
         "embedding_model",
         "total_chunks",
         "processed_chunks",
+        "total_pages",
+        "processed_pages",
+        "native_pages",
+        "ocr_pages",
+        "failed_pages",
+        "current_page",
+        "current_route",
+        "locked_by",
+        "locked_at",
+        "heartbeat_at",
+        "next_run_at",
+        "attempts",
+        "max_attempts",
+        "cancel_requested",
         "error",
+        "error_code",
+        "retryable",
+        "retry_hint",
         "started_at",
         "completed_at",
+        "created_at",
+        "updated_at",
+    },
+    "file_profiles": {
+        "file_id",
+        "doc_type",
+        "keywords",
+        "summary",
+        "language",
+        "page_count",
+        "section_count",
+        "table_count",
+        "word_count",
+        "sheet_count",
+        "meta_status",
+        "meta_model",
+        "meta_error",
+        "meta_updated_at",
+        "user_edited",
         "created_at",
         "updated_at",
     },
@@ -891,6 +934,7 @@ EXPECTED_FOREIGN_KEYS: dict[tuple[str, str], tuple[str, str, str]] = {
     ("file_chunks", "file_id"): ("files", "id", "CASCADE"),
     ("chunk_embeddings", "chunk_id"): ("file_chunks", "id", "CASCADE"),
     ("index_jobs", "file_id"): ("files", "id", "CASCADE"),
+    ("file_profiles", "file_id"): ("files", "id", "CASCADE"),
 }
 
 _ON_DELETE_LABELS = {
@@ -1056,6 +1100,12 @@ CHECK_CONSTRAINT_NAMES = {
     "ck_execution_file_snapshots_snapshot_source_type_valid",
     "ck_execution_file_snapshots_snapshot_usage_mode_valid",
     "ck_artifacts_artifact_version_positive",
+    "ck_file_chunks_file_chunk_block_type_valid",
+    "ck_file_chunks_file_chunk_kind_valid",
+    "ck_index_jobs_index_job_status_valid",
+    "ck_index_jobs_index_job_stage_valid",
+    "ck_file_profiles_file_profile_doc_type_valid",
+    "ck_file_profiles_file_profile_meta_status_valid",
 }
 
 
@@ -1442,6 +1492,8 @@ EXPECTED_INDEXES: set[tuple[str, str]] = {
     ("file_chunks", "ix_file_chunks_file_id"),
     ("chunk_embeddings", "ix_chunk_embeddings_chunk_id"),
     ("index_jobs", "ix_index_jobs_file_id"),
+    ("index_jobs", "ix_index_jobs_status_next_run"),
+    ("file_chunks", "ix_file_chunks_file_id_kind"),
 }
 
 

@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     ocr_vlm_timeout_seconds: float = 180.0
     ocr_vlm_max_tokens: int = 4_096
     ocr_dpi: int = 200
+    # 送 VLM 的单页图像像素上限：Ollama 默认上下文较小，过大会把图片 token
+    # 挤满导致模型返回空内容；按页面尺寸自动降采样到该上限。
+    ocr_vlm_max_pixels: int = 1_500_000
     ocr_image_coverage_threshold: float = 70.0
 
     # --- Phase 6 RAG -------------------------------------------------------
@@ -91,6 +94,36 @@ class Settings(BaseSettings):
     rag_neighbor_max_chunks: int = 12
     # 只有索引块达到该数量才优先走 RAG；小文档继续全文。
     rag_min_chunks: int = 20
+
+    # --- 知识库：结构化分块 ------------------------------------------------
+    # 目标块大小（字符）；超长的普通段落才进入递归兜底。
+    rag_chunk_target_chars: int = 800
+    rag_chunk_min_chars: int = 200
+    # 表格/代码/公式等原子块的硬上限：超过后按行切分，公式不切。
+    rag_atomic_hard_cap_chars: int = 4_000
+    # PDF 表格页（启发式识别，本质是文本行）按行切分的目标大小；
+    # 真实 Markdown 表格仍保持原子，直到 hard_cap。
+    rag_table_page_chunk_chars: int = 900
+    # 递归兜底到字符级时的重叠字符数（结构层不重叠）。
+    rag_chunk_fallback_overlap: int = 80
+
+    # --- 知识库：任务队列 ------------------------------------------------
+    # 并行 worker 数（PostgreSQL 用 FOR UPDATE SKIP LOCKED 领取任务）。
+    rag_worker_count: int = 2
+    rag_worker_poll_seconds: float = 1.0
+    # 心跳超过该秒数未更新，视为 worker 失联，任务可回收重试。
+    rag_job_stale_seconds: float = 120.0
+    rag_job_max_attempts: int = 3
+    rag_job_retry_backoff_seconds: int = 30
+
+    # --- 知识库：文档标签（structured outputs）--------------------------
+    # 送进模型的大纲文本上限（字符），控制打标成本与延迟。
+    meta_tagging_max_outline_chars: int = 6_000
+    meta_tagging_max_tokens: int = 512
+
+    # --- Office 接入上限（Word/Excel → Markdown）------------------------
+    office_max_rows_per_sheet: int = 2_000
+    office_max_cols_per_sheet: int = 50
 
     @property
     def max_upload_bytes(self) -> int:
