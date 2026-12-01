@@ -8,10 +8,27 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.file.models import File, ProjectFile, TaskFileOverride
+from app.modules.file.profile_models import FileProfile
 
 
 def get(session: Session, file_id: uuid.UUID) -> File | None:
     return session.get(File, file_id)
+
+
+def get_profile(session: Session, file_id: uuid.UUID) -> FileProfile | None:
+    return session.get(FileProfile, file_id)
+
+
+def list_profiles(
+    session: Session, file_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, FileProfile]:
+    """批量读取文档画像，避免列表接口 N+1 查询。"""
+    if not file_ids:
+        return {}
+    rows = session.scalars(
+        select(FileProfile).where(FileProfile.file_id.in_(file_ids))
+    )
+    return {row.file_id: row for row in rows}
 
 
 def list_files(

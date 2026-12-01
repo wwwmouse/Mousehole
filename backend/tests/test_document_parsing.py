@@ -100,10 +100,15 @@ def test_extract_text_dispatches_on_extension() -> None:
 
 
 def test_extract_text_rejects_unknown_type() -> None:
+    # .doc 属于不支持的旧版二进制格式；.zip 是未知类型，两者都必须显式失败。
     with pytest.raises(FileParseError) as excinfo:
-        extract_text("docx", b"PK\x03\x04")
+        extract_text("doc", b"PK\x03\x04")
     assert excinfo.value.status_code == 422
     assert "不支持" in excinfo.value.message
+
+    with pytest.raises(FileParseError) as unknown:
+        extract_text("zip", b"PK\x03\x04")
+    assert unknown.value.status_code == 422
 
 
 def test_extract_text_never_returns_empty_string() -> None:

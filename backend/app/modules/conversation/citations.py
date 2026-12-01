@@ -21,6 +21,11 @@ def _base_citation(source: dict) -> dict:
         citation["source_id"] = source["source_id"]
     if source.get("chunk_id"):
         citation["chunk_id"] = source["chunk_id"]
+    # 章节路径 / 切片来源：前端用于展示「第几节」与「人工补丁」标记。
+    if source.get("heading_path"):
+        citation["heading_path"] = source["heading_path"]
+    if source.get("chunk_kind"):
+        citation["chunk_kind"] = source["chunk_kind"]
     return citation
 
 

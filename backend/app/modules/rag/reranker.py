@@ -13,6 +13,9 @@ def rerank(
     scored: list[tuple[float, RetrievedChunk]] = []
     for item in candidates:
         score = 0.75 * item.vector_score + 0.25 * item.keyword_score
+        # 人工 QA 补丁是小样本高价值内容：给一个小幅加权，保证能被召回。
+        if getattr(item.chunk, "chunk_kind", "auto") == "qa":
+            score += 0.05
         scored.append((score, item))
     scored.sort(key=lambda pair: pair[0], reverse=True)
 

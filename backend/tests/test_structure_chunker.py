@@ -1,0 +1,217 @@
+"""结构优先 + 递归兜底分块测试。"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+
+import pytest
+
+from app.modules.rag.chunker import split_pages
+from app.modules.rag.structure_chunker import split_markdown
+
+FENCE = chr(96) * 3
+
+
+def _table(rows: int) -> str:
+    lines = ["| 课程 | 学分 |", "| --- | --- |"]
+    lines += [f"| 课程{i} | {i % 5 + 1} |" for i in range(rows)]
+    return "\n".join(lines)
+
+
+def test_short_paragraphs_are_packed_to_target() -> None:
+    paragraph = "段落内容。" * 20
+    text = "\n\n".join([paragraph] * 6)
+
+    drafts = split_markdown([(1, text)], target=300, min_chars=0)
+
+    assert len(drafts) >= 2
+    assert all(len(draft.text) <= 300 for draft in drafts)
+    assert sum(draft.text.count("段落内容。") for draft in drafts) == 120
+
+
+def test_long_paragraph_splits_at_sentence_boundary() -> None:
+    text = "这是一个句子。" * 500
+
+    drafts = split_markdown([(1, text)], target=800, min_chars=0)
+
+    assert drafts
+    assert all(len(draft.text) <= 800 for draft in drafts)
+    # 句末标点层级切分：除最后一块外都应落在句号后。
+    assert all(draft.text.endswith("。") for draft in drafts)
+    assert "".join(draft.text for draft in drafts) == text
+
+
+def test_table_is_not_split_below_hard_cap() -> None:
+    table = _table(30)
+
+    drafts = split_markdown([(1, table)], target=200, min_chars=0, hard_cap=4_000)
+
+    assert len(drafts) == 1
+    assert len(drafts[0].text) > 200
+    assert drafts[0].block_type == "table"
+    assert drafts[0].text.startswith("| 课程 | 学分 |")
+
+
+def test_table_above_hard_cap_repeats_header_and_keeps_rows() -> None:
+    table = _table(200)
+
+    drafts = split_markdown([(1, table)], target=200, min_chars=0, hard_cap=600)
+
+    assert len(drafts) > 1
+    for draft in drafts:
+        assert "| 课程 | 学分 |" in draft.text
+        assert draft.text.startswith("*(表格续)*") is (draft is not drafts[0])
+    assert sum(
+        len(re.findall(r"\| 课程\d+ \|", draft.text)) for draft in drafts
+    ) == 200
+
+
+def test_pdf_table_page_splits_at_line_target() -> None:
+    """PDF 表格页本质是文本行：按行切到目标大小，内容不丢。"""
+    page = "\n".join(
+        f"JS1000{i:02d} 课程{i} 3 48 3 1 必修" for i in range(60)
+    )
+
+    drafts = split_markdown(
+        [(1, page)],
+        target=800,
+        min_chars=0,
+        hard_cap=4_000,
+        table_page_target=900,
+    )
+
+    assert len(drafts) > 1
+    assert all(draft.block_type == "table_page" for draft in drafts)
+    assert all(
+        len(draft.text) <= 900 + len("*(表格续)*\n") for draft in drafts
+    )
+    assert sum(draft.text.count("JS1000") for draft in drafts) == 60
+
+
+def test_markdown_table_stays_atomic_below_hard_cap() -> None:
+    """真实 Markdown 表格仍按硬上限保护，不受表格页目标大小影响。"""
+    table = "\n".join(
+        ["| a | b |", "| --- | --- |"]
+        + [f"| {index} | {index} |" for index in range(50)]
+    )
+
+    drafts = split_markdown(
+        [(1, table)],
+        target=800,
+        min_chars=0,
+        hard_cap=4_000,
+        table_page_target=300,
+    )
+
+    assert len(drafts) == 1
+    assert drafts[0].block_type == "table"
+
+
+def test_code_block_is_not_split_below_hard_cap() -> None:
+    code = FENCE + "\n" + "\n".join(f"line-{index}" for index in range(50)) + "\n" + FENCE
+
+    drafts = split_markdown([(1, code)], target=100, min_chars=0, hard_cap=4_000)
+
+    assert len(drafts) == 1
+    assert drafts[0].text.startswith(FENCE)
+    assert drafts[0].text.endswith(FENCE)
+    assert drafts[0].block_type == "code"
+
+
+def test_code_above_hard_cap_closes_each_fence() -> None:
+    code = FENCE + "\n" + "\n".join(f"line-{index}" for index in range(200)) + "\n" + FENCE
+
+    drafts = split_markdown([(1, code)], target=100, min_chars=0, hard_cap=300)
+
+    assert len(drafts) > 1
+    content_lines = 0
+    for draft in drafts:
+        text = draft.text
+        if text.startswith("*(代码续)*"):
+            text = text.split("\n", 1)[1]
+        assert text.startswith(FENCE)
+        assert text.endswith(FENCE)
+        inner = text[len(FENCE) : -len(FENCE)].strip("\n")
+        content_lines += len(inner.splitlines())
+    assert content_lines == 200
+
+
+def test_math_is_never_split_and_marked_oversized() -> None:
+    math = "$$\n" + ("x = y + 1\n" * 500) + "$$"
+
+    drafts = split_markdown([(1, math)], target=100, min_chars=0, hard_cap=500)
+
+    assert len(drafts) == 1
+    assert drafts[0].block_type == "math"
+    assert drafts[0].oversized is True
+
+
+def test_chunks_do_not_cross_heading_boundaries() -> None:
+    text = (
+        "# 第一章\n\n"
+        + "甲内容。" * 100
+        + "\n\n# 第二章\n\n"
+        + "乙内容。" * 100
+    )
+
+    drafts = split_markdown([(1, text)], target=300, min_chars=0)
+
+    first = [draft for draft in drafts if "甲内容" in draft.text]
+    second = [draft for draft in drafts if "乙内容" in draft.text]
+    assert first and second
+    assert all(draft.heading_path == "第一章" for draft in first)
+    assert all(draft.heading_path == "第二章" for draft in second)
+    assert not any(
+        "甲内容" in draft.text and "乙内容" in draft.text for draft in drafts
+    )
+
+
+def test_chunks_never_span_pages() -> None:
+    """跨页合并会让 citation 指向错误页；短页必须保持独立切片。"""
+    drafts = split_markdown(
+        [(1, "第一页的短内容"), (2, "第二页的短内容")],
+        target=800,
+        min_chars=200,
+    )
+
+    assert [(draft.page_start, draft.page_end) for draft in drafts] == [
+        (1, 1),
+        (2, 2),
+    ]
+    assert "第一页的短内容" in drafts[0].text
+    assert "第二页的短内容" in drafts[1].text
+
+
+def test_page_span_char_count_and_hash() -> None:
+    drafts = split_markdown([(3, "第三页内容。" * 50)], target=800, min_chars=0)
+
+    assert drafts
+    for draft in drafts:
+        assert (draft.page_start, draft.page_end) == (3, 3)
+        assert draft.char_count == len(draft.text)
+        assert draft.content_hash == hashlib.sha256(
+            draft.text.encode("utf-8")
+        ).hexdigest()
+
+
+def test_invalid_parameters_are_rejected() -> None:
+    with pytest.raises(ValueError):
+        split_markdown([(1, "内容")], target=0)
+    with pytest.raises(ValueError):
+        split_markdown([(1, "内容")], target=100, hard_cap=50)
+    with pytest.raises(ValueError):
+        split_markdown([(1, "内容")], target=100, overlap=100)
+
+
+def test_compat_split_pages_keeps_legacy_contract() -> None:
+    chunks = split_pages(
+        [(1, "内容句子。" * 100), (2, "第二章内容。" * 100)],
+        chunk_size=200,
+        chunk_overlap=20,
+    )
+
+    assert chunks
+    assert {chunk.page_no for chunk in chunks} == {1, 2}
+    assert all(chunk.char_count == len(chunk.text) for chunk in chunks)
+    assert [chunk.chunk_index for chunk in chunks] == list(range(len(chunks)))

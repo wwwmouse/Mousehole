@@ -11,6 +11,8 @@ from app.shared.exceptions import FileParseError
 
 SUPPORTED_FILE_TYPES = (
     "pdf",
+    "docx",
+    "xlsx",
     "md",
     "markdown",
     "txt",
@@ -21,8 +23,24 @@ SUPPORTED_FILE_TYPES = (
     "css",
 )
 
+
+def _parse_docx(data: bytes) -> str:
+    """Word → Markdown 正文；依赖延迟导入，避免拖慢应用启动。"""
+    from app.modules.document.parsers_office import docx_to_markdown
+
+    return docx_to_markdown(data).text
+
+
+def _parse_xlsx(data: bytes) -> str:
+    """Excel → Markdown 表格；依赖延迟导入，避免拖慢应用启动。"""
+    from app.modules.document.parsers_office import xlsx_to_markdown
+
+    return xlsx_to_markdown(data).text
+
 _PARSERS = {
     "pdf": parse_pdf,
+    "docx": _parse_docx,
+    "xlsx": _parse_xlsx,
     "md": parse_markdown,
     "markdown": parse_markdown,
     "txt": parse_text,

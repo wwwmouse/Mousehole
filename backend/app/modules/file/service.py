@@ -40,6 +40,7 @@ from app.modules.file.models import File
 from app.modules.file.schemas import (
     FileContentRead,
     FileDetail,
+    FileProfileRead,
     FileRead,
     FileReference,
 )
@@ -56,6 +57,14 @@ from app.shared.exceptions import (
 # extension -> (canonical file_type, mime_type)
 ALLOWED_EXTENSIONS: dict[str, tuple[str, str]] = {
     ".pdf": ("pdf", "application/pdf"),
+    ".docx": (
+        "docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ),
+    ".xlsx": (
+        "xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ),
     ".md": ("md", "text/markdown"),
     ".markdown": ("md", "text/markdown"),
     ".txt": ("txt", "text/plain"),
@@ -76,6 +85,10 @@ def _safe_filename(raw: str | None) -> str:
     return filename
 
 
+# 旧版二进制 Office 格式不支持：给出明确的另存为提示，而不是笼统的 415。
+LEGACY_OFFICE_EXTENSIONS = {".doc": ".docx", ".xls": ".xlsx"}
+
+
 def _extension_of(filename: str) -> str:
     return Path(filename).suffix.lower()
 
@@ -84,6 +97,15 @@ def _file_type_for(
     filename: str, original: str | None
 ) -> tuple[str, str]:
     extension = _extension_of(filename)
+    if extension in LEGACY_OFFICE_EXTENSIONS:
+        raise UnsupportedFileTypeError(
+            f"不支持旧版 Office 格式 {extension}，请另存为 "
+            f"{LEGACY_OFFICE_EXTENSIONS[extension]} 后重新上传",
+            details={
+                "filename": original,
+                "suggested_extension": LEGACY_OFFICE_EXTENSIONS[extension],
+            },
+        )
     if not filename or extension not in ALLOWED_EXTENSIONS:
         raise UnsupportedFileTypeError(
             f"不支持的文件类型：{extension or '未知'}",
@@ -301,7 +323,21 @@ def list_files(
     )
     # created_at has second precision in SQLite; break ties deterministically.
     files.sort(key=lambda item: (item.created_at, str(item.id)), reverse=True)
-    return [FileRead.model_validate(file) for file in files]
+    # 批量取画像，列表页展示 doc_type/keywords 时不产生 N+1 查询。
+    profiles = repository.list_profiles(session, [file.id for file in files])
+    result: list[FileRead] = []
+    for file in files:
+        read = FileRead.model_validate(file)
+        profile = profiles.get(file.id)
+        if profile is not None:
+            read = read.model_copy(
+                update={
+                    "doc_type": profile.doc_type,
+                    "keywords": profile.keywords,
+                }
+            )
+        result.append(read)
+    return result
 
 
 def _references(
@@ -322,7 +358,17 @@ def get_file_detail(session: Session, file_id: uuid.UUID) -> FileDetail:
     file = _get_active_file(session, file_id)
     project_refs, task_refs = _references(session, file.id)
     detail = FileDetail.model_validate(file)
-    return detail.model_copy(update={"references": [*project_refs, *task_refs]})
+    profile = repository.get_profile(session, file.id)
+    return detail.model_copy(
+        update={
+            "references": [*project_refs, *task_refs],
+            "profile": (
+                FileProfileRead.model_validate(profile)
+                if profile is not None
+                else None
+            ),
+        }
+    )
 
 
 def get_file_raw(

@@ -97,9 +97,15 @@ def test_upload_structured_and_design_text_formats(client: TestClient) -> None:
 def test_upload_rejects_unsupported_empty_and_oversized(
     client: TestClient, monkeypatch
 ) -> None:
-    unsupported = upload(client, "report.docx", b"docx bytes")
+    # .docx 已支持；这里用一个真正不支持的扩展名验证 415 契约。
+    unsupported = upload(client, "report.zip", b"zip bytes")
     assert unsupported.status_code == 415
     assert unsupported.json()["error"]["code"] == "unsupported_file_type"
+
+    # 旧版 .doc 需要给出「另存为 .docx」的明确提示。
+    legacy = upload(client, "report.doc", b"legacy bytes")
+    assert legacy.status_code == 415
+    assert "另存为 .docx" in legacy.json()["error"]["message"]
 
     no_extension = upload(client, "README", b"hello")
     assert no_extension.status_code == 415

@@ -64,14 +64,19 @@ def _expand_neighbors(
     return result
 
 
-def _source_header(
-    source_id: str, filename: str, page_start: int, page_end: int
-) -> str:
-    if page_start == page_end:
-        page = f"第 {page_start} 页"
+def _source_header(source_id: str, filename: str, chunk) -> str:
+    """片段标题：编号 + 文件名 +（章节路径）+ 页码。
+
+    Word/Excel 没有真实页码（page_start 恒为 1），此时章节路径才是可核对的
+    定位信息，必须出现在上下文与 citation 里。
+    """
+    if chunk.page_start == chunk.page_end:
+        page = f"第 {chunk.page_start} 页"
     else:
-        page = f"第 {page_start}-{page_end} 页"
-    return f"[{source_id}] {filename} {page}"
+        page = f"第 {chunk.page_start}-{chunk.page_end} 页"
+    heading = f" · {chunk.heading_path}" if chunk.heading_path else ""
+    label = "[人工补丁] " if chunk.chunk_kind == "qa" else ""
+    return f"[{source_id}] {label}{filename}{heading} {page}"
 
 
 def build_chat_context(
@@ -147,12 +152,7 @@ def build_chat_context(
             continue
         source_index += 1
         source_id = f"S{source_index}"
-        header = _source_header(
-            source_id,
-            file_row.filename,
-            item.chunk.page_start,
-            item.chunk.page_end,
-        )
+        header = _source_header(source_id, file_row.filename, item.chunk)
         block = f"{header}\n{item.chunk.text}"
         tokens = estimate_tokens(block)
         if used_tokens + tokens > budget and source_index > 1:
@@ -168,6 +168,9 @@ def build_chat_context(
                 "page_no": item.chunk.page_start,
                 "page_start": item.chunk.page_start,
                 "page_end": item.chunk.page_end,
+                # 非分页文档靠章节路径定位；人工补丁切片要在 UI 上可区分。
+                "heading_path": item.chunk.heading_path,
+                "chunk_kind": item.chunk.chunk_kind,
             }
         )
         files.append(
