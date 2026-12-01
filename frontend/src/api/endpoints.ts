@@ -12,7 +12,6 @@ import type {
   FileDetail,
   FileItem,
   FilePages,
-  FileProfile,
   Execution,
   ExecutionDetail,
   FileListQuery,
@@ -429,33 +428,6 @@ export function deleteFileChunk(
   return request<void>(
     `/files/${encodeURIComponent(fileId)}/chunks/${encodeURIComponent(chunkId)}`,
     { method: 'DELETE' },
-  )
-}
-
-export function getFileProfile(fileId: string): Promise<FileProfile | null> {
-  return request<FileProfile | null>(
-    `/files/${encodeURIComponent(fileId)}/profile`,
-  )
-}
-
-export function updateFileProfile(
-  fileId: string,
-  payload: {
-    doc_type?: string | null
-    keywords?: string[] | null
-    summary?: string | null
-  },
-): Promise<FileProfile> {
-  return request<FileProfile>(`/files/${encodeURIComponent(fileId)}/profile`, {
-    method: 'PATCH',
-    json: payload,
-  })
-}
-
-export function refreshFileProfile(fileId: string): Promise<FileProfile> {
-  return request<FileProfile>(
-    `/files/${encodeURIComponent(fileId)}/profile/refresh`,
-    { method: 'POST' },
   )
 }
 

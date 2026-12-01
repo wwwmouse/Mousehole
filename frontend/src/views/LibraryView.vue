@@ -26,12 +26,7 @@ import {
   fileExtension,
   isSupportedFile,
 } from '@/utils/fileTypes'
-import {
-  docTypeLabel,
-  fileTypeLabel,
-  formatBytes,
-  formatDateTime,
-} from '@/utils/format'
+import { fileTypeLabel, formatBytes, formatDateTime } from '@/utils/format'
 
 const app = useAppStore()
 const knowledge = useKnowledgeStore()
@@ -178,6 +173,13 @@ function closePreview(): void {
   previewToken += 1
 }
 
+function openFullPreview(): void {
+  if (!previewItem.value) return
+  fullPreviewId.value = previewItem.value.id
+  previewOpen.value = false
+  previewToken += 1
+}
+
 async function confirmDelete(): Promise<void> {
   const target = deleteTarget.value
   if (!target) return
@@ -215,7 +217,7 @@ watch(search, () => {
 watch(typeFilter, () => {
   void load()
 })
-// 索引任务全部结束时刷新列表，让新生成的标签/关键词立即出现。
+// 索引任务全部结束时刷新列表，让切片计数与状态立即更新。
 watch(
   () => knowledge.hasActive,
   (active, previous) => {
@@ -347,21 +349,6 @@ onBeforeUnmount(() => {
                 <span class="cell-file__icon"><AppIcon name="file" :size="14" /></span>
                 <span class="cell-file__name" :title="file.filename">{{ file.filename }}</span>
               </button>
-              <div
-                v-if="file.doc_type || (file.keywords && file.keywords.length > 0)"
-                class="cell-tags"
-              >
-                <span v-if="file.doc_type" class="chip chip--muted">
-                  {{ docTypeLabel(file.doc_type) }}
-                </span>
-                <span
-                  v-for="keyword in file.keywords ?? []"
-                  :key="keyword"
-                  class="chip chip--muted"
-                >
-                  {{ keyword }}
-                </span>
-              </div>
             </td>
             <td><span class="chip">{{ fileTypeLabel(file.file_type) }}</span></td>
             <td class="cell-muted">{{ formatBytes(file.size) }}</td>
@@ -390,9 +377,9 @@ onBeforeUnmount(() => {
             v-if="previewItem.file_type === 'pdf'"
             type="button"
             class="btn btn--ghost btn--sm"
-            @click="fullPreviewId = previewItem.id"
+            @click="openFullPreview"
           >
-            页面准备 / RAG 索引
+            知识库与切片
           </button>
         </div>
 

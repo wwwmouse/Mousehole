@@ -96,8 +96,6 @@ export function knowledgeStageLabel(stage: string): string {
       return '结构化分块'
     case 'embed':
       return '生成向量'
-    case 'tag':
-      return '识别标签'
     case 'done':
       return '已完成'
     default:

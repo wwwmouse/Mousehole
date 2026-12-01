@@ -13,20 +13,16 @@ import {
   getFileContent,
   getFileIndex,
   getFileOcr,
-  getFileProfile,
   listFileChunks,
-  refreshFileProfile,
   retryFileIndex,
   startFileIndex,
   startFileOcr,
   updateFileChunk,
-  updateFileProfile,
 } from '@/api/endpoints'
 import type {
   FileChunk,
   FileContent,
   FileDetail,
-  FileProfile,
   IndexJob,
   OcrJob,
 } from '@/api/types'
@@ -54,12 +50,6 @@ const indexBusy = ref(false)
 const indexError = ref<string | null>(null)
 const pdfTab = ref<'preview' | 'text'>('preview')
 const viewTab = ref<'content' | 'chunks'>('content')
-const profile = ref<FileProfile | null>(null)
-const profileError = ref<string | null>(null)
-const tagEditing = ref(false)
-const tagDocType = ref('')
-const tagKeywords = ref('')
-const tagSummary = ref('')
 const chunks = ref<FileChunk[]>([])
 const chunkTotal = ref(0)
 const chunkOffset = ref(0)
@@ -74,22 +64,6 @@ const qaAnswer = ref('')
 const qaBusy = ref(false)
 let pollTimer: number | null = null
 let indexPollTimer: number | null = null
-
-const DOC_TYPE_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: 'teaching_material', label: '教学资料' },
-  { value: 'policy', label: '规章制度' },
-  { value: 'finance', label: '财务报表' },
-  { value: 'contract', label: '合同' },
-  { value: 'report', label: '报告' },
-  { value: 'notes', label: '笔记' },
-  { value: 'paper', label: '论文' },
-  { value: 'other', label: '其他' },
-]
-
-function docTypeLabel(value: string | null | undefined): string {
-  if (!value) return '未识别'
-  return DOC_TYPE_OPTIONS.find((item) => item.value === value)?.label ?? value
-}
 
 function chunkKindLabel(kind: string): string {
   if (kind === 'qa') return 'QA 补丁'
@@ -109,8 +83,6 @@ function stageText(job: IndexJob): string {
       return '结构化分块'
     case 'embed':
       return '生成向量'
-    case 'tag':
-      return '识别标签'
     case 'done':
       return '已完成'
     default:
@@ -127,6 +99,20 @@ const isMarkdown = computed(() => {
   const type = detail.value?.file_type
   return type === 'md' || type === 'markdown'
 })
+const hasPageStats = computed(() => (indexJob.value?.total_pages ?? 0) > 0)
+const showOcrBar = computed(
+  () =>
+    isPdf.value &&
+    (!ocrJob.value ||
+      ocrJob.value.status !== 'completed' ||
+      (ocrJob.value.failed_pages ?? 0) > 0),
+)
+const showPdfToggle = computed(
+  () => isPdf.value && ocrJob.value?.status === 'completed',
+)
+const displayChunkTotal = computed(
+  () => chunkTotal.value || indexJob.value?.total_chunks || 0,
+)
 const ocrDone = computed(() => ocrJob.value?.status === 'completed')
 
 function stopPolling(): void {
@@ -167,8 +153,7 @@ function isIndexTerminal(job: IndexJob | null): boolean {
   )
 }
 
-async function refreshKnowledgeSideEffects(fileId: string): Promise<void> {
-  await loadProfile(fileId)
+async function refreshKnowledgeSideEffects(): Promise<void> {
   if (viewTab.value === 'chunks') {
     await loadChunks(chunkOffset.value)
   }
@@ -182,22 +167,12 @@ function startIndexPolling(fileId: string): void {
       indexJob.value = job
       if (!isIndexActive(job)) {
         stopIndexPolling()
-        if (job) await refreshKnowledgeSideEffects(fileId)
+        if (job) await refreshKnowledgeSideEffects()
       }
     } catch {
       stopIndexPolling()
     }
   }, 1000)
-}
-
-async function loadProfile(fileId: string): Promise<void> {
-  try {
-    profile.value = await getFileProfile(fileId)
-    profileError.value = null
-  } catch {
-    // 画像尚未生成时保持空态，不影响预览。
-    profile.value = null
-  }
 }
 
 async function loadChunks(offset = 0): Promise<void> {
@@ -213,42 +188,6 @@ async function loadChunks(offset = 0): Promise<void> {
     chunkError.value = errorMessage(err)
   } finally {
     chunksLoading.value = false
-  }
-}
-
-function startTagEdit(): void {
-  tagDocType.value = profile.value?.doc_type ?? ''
-  tagKeywords.value = (profile.value?.keywords ?? []).join('，')
-  tagSummary.value = profile.value?.summary ?? ''
-  tagEditing.value = true
-}
-
-async function saveTags(): Promise<void> {
-  if (!props.fileId) return
-  tagEditing.value = false
-  try {
-    profile.value = await updateFileProfile(props.fileId, {
-      doc_type: tagDocType.value || null,
-      keywords: tagKeywords.value
-        .split(/[，,、\s]+/)
-        .map((item) => item.trim())
-        .filter(Boolean),
-      summary: tagSummary.value.trim() || null,
-    })
-    profileError.value = null
-  } catch (err) {
-    profileError.value = errorMessage(err)
-  }
-}
-
-async function refreshTags(): Promise<void> {
-  if (!props.fileId) return
-  tagEditing.value = false
-  try {
-    profile.value = await refreshFileProfile(props.fileId)
-    profileError.value = null
-  } catch (err) {
-    profileError.value = errorMessage(err)
   }
 }
 
@@ -407,9 +346,6 @@ async function load(fileId: string): Promise<void> {
   ocrError.value = null
   indexJob.value = null
   indexError.value = null
-  profile.value = null
-  profileError.value = null
-  tagEditing.value = false
   chunks.value = []
   chunkTotal.value = 0
   chunkOffset.value = 0
@@ -420,7 +356,6 @@ async function load(fileId: string): Promise<void> {
   try {
     const fileDetail = await getFile(fileId)
     detail.value = fileDetail
-    await loadProfile(fileId)
     await loadIndex(fileId)
     if (viewTab.value === 'chunks') await loadChunks(0)
     if (fileDetail.file_type === 'pdf') {
@@ -502,168 +437,147 @@ onBeforeUnmount(() => {
         <span class="chip">{{ fileTypeLabel(detail.file_type) }}</span>
         <span>{{ formatBytes(detail.size) }}</span>
         <span>更新于 {{ formatDateTime(detail.updated_at) }}</span>
-        <span v-if="content?.truncated" class="preview-meta__warn">内容已截断</span>
       </div>
 
-      <div class="knowledge-bar">
-        <template v-if="!indexJob">
-          <span class="knowledge-bar__text">
-            尚未建立知识库索引：支持 PDF / Word / Excel / Markdown 等格式。
-          </span>
-          <button
-            type="button"
-            class="btn btn--primary btn--sm"
-            :disabled="indexBusy"
-            @click="startIndex"
-          >
-            {{ indexBusy ? '启动中…' : '建立索引' }}
-          </button>
-        </template>
-        <template v-else-if="isIndexActive(indexJob)">
-          <span class="knowledge-bar__text">
-            {{ stageText(indexJob) }}
-            <template v-if="indexJob.total_pages > 0">
-              · 第
-              {{ indexJob.current_page ?? Math.min(indexJob.processed_pages + 1, indexJob.total_pages) }}/{{ indexJob.total_pages }}
-              页（文本 {{ indexJob.native_pages }} · OCR {{ indexJob.ocr_pages }}<template v-if="indexJob.failed_pages"> · 失败 {{ indexJob.failed_pages }}</template>）
+      <section class="kb-card">
+        <header class="card-head">
+          <div class="card-head__text">
+            <h3 class="card-title">文件总览</h3>
+          </div>
+          <div class="card-actions">
+            <template v-if="!indexJob">
+              <button
+                type="button"
+                class="btn btn--primary btn--sm"
+                :disabled="indexBusy"
+                @click="startIndex"
+              >
+                {{ indexBusy ? '启动中…' : '建立索引' }}
+              </button>
             </template>
-            <template v-if="indexJob.total_chunks > 0">
-              · 切片 {{ indexJob.processed_chunks }}/{{ indexJob.total_chunks }}
+            <template v-else-if="isIndexActive(indexJob)">
+              <button
+                type="button"
+                class="btn btn--ghost btn--sm"
+                :disabled="indexBusy"
+                @click="cancelIndex"
+              >
+                取消
+              </button>
             </template>
-          </span>
-          <button
-            type="button"
-            class="btn btn--ghost btn--sm"
-            :disabled="indexBusy"
-            @click="cancelIndex"
-          >
-            取消
-          </button>
-        </template>
-        <template v-else-if="indexJob.status === 'completed'">
-          <span class="knowledge-bar__text">
-            知识库已就绪：{{ indexJob.total_chunks }} 个切片
-            <template v-if="indexJob.total_pages > 0">
-              · 文本页 {{ indexJob.native_pages }} / OCR 页 {{ indexJob.ocr_pages }}
-              <template v-if="indexJob.failed_pages"> · {{ indexJob.failed_pages }} 页失败</template>
+            <template v-else-if="indexJob.status === 'completed'">
+              <button
+                type="button"
+                class="btn btn--ghost btn--sm"
+                :disabled="indexBusy"
+                @click="startIndex"
+              >
+                重建索引
+              </button>
             </template>
-          </span>
-          <button
-            type="button"
-            class="btn btn--ghost btn--sm"
-            :disabled="indexBusy"
-            @click="startIndex"
-          >
-            重新索引
-          </button>
-        </template>
-        <template v-else>
-          <span class="knowledge-bar__text knowledge-bar__text--error">
-            索引{{ indexJob.status === 'cancelled' ? '已取消' : '失败' }}
-            <template v-if="indexJob.error">：{{ indexJob.error }}</template>
-          </span>
-          <button
-            v-if="indexJob.retryable"
-            type="button"
-            class="btn btn--ghost btn--sm"
-            :disabled="indexBusy"
-            @click="retryIndex"
-          >
-            重试
-          </button>
-          <button
-            type="button"
-            class="btn btn--ghost btn--sm"
-            :disabled="indexBusy"
-            @click="startIndex"
-          >
-            重新索引
-          </button>
-        </template>
-        <span v-if="indexError" class="knowledge-bar__text knowledge-bar__text--error">
-          {{ indexError }}
-        </span>
-        <span v-if="indexJob?.retry_hint && indexJob.status === 'failed'" class="knowledge-bar__hint">
-          {{ indexJob.retry_hint }}
-        </span>
-      </div>
+            <template v-else>
+              <button
+                v-if="indexJob.retryable"
+                type="button"
+                class="btn btn--primary btn--sm"
+                :disabled="indexBusy"
+                @click="retryIndex"
+              >
+                重试
+              </button>
+              <button
+                type="button"
+                class="btn btn--ghost btn--sm"
+                :disabled="indexBusy"
+                @click="startIndex"
+              >
+                重建索引
+              </button>
+            </template>
+          </div>
+        </header>
 
-      <div v-if="profile || indexJob?.status === 'completed'" class="tag-row">
-        <span class="chip">{{ docTypeLabel(profile?.doc_type) }}</span>
-        <span
-          v-for="keyword in profile?.keywords ?? []"
-          :key="keyword"
-          class="chip chip--muted"
-        >
-          {{ keyword }}
-        </span>
-        <span v-if="profile?.user_edited" class="chip chip--muted">人工修正</span>
-        <span v-else-if="profile?.meta_status === 'skipped'" class="chip chip--muted">
-          未自动识别
-        </span>
-        <button type="button" class="btn btn--ghost btn--sm" @click="startTagEdit">
-          编辑标签
-        </button>
-      </div>
+        <p v-if="!indexJob" class="kb-empty">尚未建立知识库索引。</p>
 
-      <div v-if="tagEditing" class="tag-editor">
-        <select v-model="tagDocType" class="tag-editor__select">
-          <option value="">未识别</option>
-          <option
-            v-for="option in DOC_TYPE_OPTIONS"
-            :key="option.value"
-            :value="option.value"
-          >
-            {{ option.label }}
-          </option>
-        </select>
-        <input
-          v-model="tagKeywords"
-          class="tag-editor__input"
-          placeholder="关键词，用逗号分隔"
-        />
-        <input
-          v-model="tagSummary"
-          class="tag-editor__input"
-          placeholder="摘要（可选）"
-        />
-        <div class="tag-editor__actions">
-          <button type="button" class="btn btn--primary btn--sm" @click="saveTags">
-            保存
-          </button>
-          <button type="button" class="btn btn--ghost btn--sm" @click="refreshTags">
-            重新识别
-          </button>
-          <button type="button" class="btn btn--ghost btn--sm" @click="tagEditing = false">
-            取消
-          </button>
+        <div v-else-if="isIndexActive(indexJob)" class="kb-running">
+          <div class="kb-running__row">
+            <span class="kb-stage">{{ stageText(indexJob) }}</span>
+            <span v-if="indexJob.total_pages > 0" class="kb-metric">
+              第 {{ indexJob.current_page ?? Math.min(indexJob.processed_pages + 1, indexJob.total_pages) }}/{{ indexJob.total_pages }} 页
+            </span>
+            <span v-if="indexJob.total_chunks > 0" class="kb-metric">
+              切片 {{ indexJob.processed_chunks }}/{{ indexJob.total_chunks }}
+            </span>
+          </div>
+          <div v-if="indexJob.total_pages > 0" class="kb-running__row kb-running__row--muted">
+            <span>文本页 {{ indexJob.native_pages }}</span>
+            <span>OCR 页 {{ indexJob.ocr_pages }}</span>
+            <span v-if="indexJob.failed_pages">失败 {{ indexJob.failed_pages }}</span>
+            <span v-if="indexJob.current_route">
+              当前：{{ indexJob.current_route === 'ocr' ? 'OCR' : '文本层' }}
+            </span>
+          </div>
         </div>
-        <span v-if="profileError" class="knowledge-bar__text knowledge-bar__text--error">
-          {{ profileError }}
-        </span>
-      </div>
 
-      <div class="view-tabs">
+        <div v-else-if="indexJob.status === 'completed'" class="overview-stats">
+          <div v-if="hasPageStats" class="overview-pages">
+            <div class="overview-stat overview-stat--total">
+              <strong>{{ indexJob.total_pages }}</strong>
+              <span>总页数</span>
+            </div>
+            <span class="overview-op">=</span>
+            <div class="overview-stat">
+              <strong>{{ indexJob.native_pages }}</strong>
+              <span>文本页</span>
+            </div>
+            <span class="overview-op">+</span>
+            <div class="overview-stat">
+              <strong>{{ indexJob.ocr_pages }}</strong>
+              <span>OCR 页</span>
+            </div>
+          </div>
+          <span v-if="hasPageStats" class="overview-divider" aria-hidden="true" />
+          <div class="overview-stat overview-stat--chunks">
+            <strong>{{ indexJob.total_chunks }}</strong>
+            <span>切片</span>
+          </div>
+          <div v-if="indexJob.failed_pages" class="overview-stat overview-stat--warn">
+            <strong>{{ indexJob.failed_pages }}</strong>
+            <span>失败页</span>
+          </div>
+        </div>
+
+        <div v-else class="kb-error">
+          <p>
+            索引{{ indexJob.status === 'cancelled' ? '已取消' : '失败' }}：{{ indexJob.error || '未知错误' }}
+          </p>
+          <p v-if="indexJob.retry_hint" class="kb-error__hint">{{ indexJob.retry_hint }}</p>
+        </div>
+        <p v-if="indexError" class="kb-error__hint">{{ indexError }}</p>
+      </section>
+
+      <nav class="view-switcher">
         <button
           type="button"
-          class="btn btn--ghost btn--sm"
-          :class="{ 'btn--active': viewTab === 'content' }"
+          class="view-switcher__item"
+          :class="{ 'view-switcher__item--active': viewTab === 'content' }"
           @click="viewTab = 'content'"
         >
-          内容
+          文件内容
         </button>
         <button
           type="button"
-          class="btn btn--ghost btn--sm"
-          :class="{ 'btn--active': viewTab === 'chunks' }"
+          class="view-switcher__item"
+          :class="{ 'view-switcher__item--active': viewTab === 'chunks' }"
           @click="viewTab = 'chunks'"
         >
-          切片 ({{ chunkTotal }})
+          切片治理
+          <span class="view-switcher__count">{{ displayChunkTotal }}</span>
         </button>
-      </div>
+      </nav>
 
       <template v-if="viewTab === 'content'">
-      <div v-if="isPdf" class="ocr-bar">
+      <div v-if="showOcrBar" class="ocr-bar">
         <template v-if="!ocrJob">
           <span class="ocr-bar__text">
             扫描版 PDF 可先做页面识别；文本型 PDF 会直接读取文字层。
@@ -686,10 +600,6 @@ onBeforeUnmount(() => {
           </span>
         </template>
         <template v-else-if="ocrJob.status === 'completed'">
-          <span class="ocr-bar__text">
-            已解析 {{ ocrJob.processed_pages }} 页：文本页 {{ ocrJob.native_pages }} ·
-            OCR 页 {{ ocrJob.ocr_pages }} · 平均图片覆盖率 {{ ocrJob.image_coverage }}%
-          </span>
           <span
             v-if="ocrJob.failed_pages"
             class="ocr-bar__text ocr-bar__text--warning"
@@ -697,54 +607,6 @@ onBeforeUnmount(() => {
           >
             {{ ocrJob.failed_pages }} 页识别失败，其余页已保留
           </span>
-          <div class="ocr-bar__tabs">
-            <button
-              type="button"
-              class="btn btn--ghost btn--sm"
-              :class="{ 'btn--active': pdfTab === 'preview' }"
-              @click="pdfTab = 'preview'"
-            >
-              原始页面
-            </button>
-            <button
-              type="button"
-              class="btn btn--ghost btn--sm"
-              :class="{ 'btn--active': pdfTab === 'text' }"
-              @click="pdfTab = 'text'"
-            >
-              文字
-            </button>
-          </div>
-          <div class="ocr-index">
-            <span
-              v-if="indexJob?.status === 'pending' || indexJob?.status === 'running'"
-              class="ocr-bar__text"
-            >
-              正在建立 RAG 索引 {{ indexJob.processed_chunks }} / {{ indexJob.total_chunks }} 块
-            </span>
-            <span v-else-if="indexJob?.status === 'completed'" class="ocr-bar__text">
-              已建立 RAG 索引：{{ indexJob.total_chunks }} 块
-            </span>
-            <span
-              v-else-if="indexJob?.status === 'failed'"
-              class="ocr-bar__text ocr-bar__text--error"
-              :title="indexJob.error || undefined"
-            >
-              索引失败
-            </span>
-            <button
-              v-if="!indexJob || indexJob.status === 'failed'"
-              type="button"
-              class="btn btn--ghost btn--sm"
-              :disabled="indexBusy"
-              @click="startIndex"
-            >
-              {{ indexBusy ? '启动中…' : '建立 RAG 索引' }}
-            </button>
-            <span v-if="indexError" class="ocr-bar__text ocr-bar__text--error">
-              {{ indexError }}
-            </span>
-          </div>
         </template>
         <template v-else-if="ocrJob.status === 'failed'">
           <span class="ocr-bar__text ocr-bar__text--error">
@@ -764,6 +626,30 @@ onBeforeUnmount(() => {
         </span>
       </div>
 
+      <div v-if="content?.truncated || showPdfToggle" class="preview-topbar">
+        <p v-if="content?.truncated" class="preview-note">
+          内容预览仅显示前 2 万字，知识库索引使用全文。
+        </p>
+        <span v-else />
+        <div v-if="showPdfToggle" class="preview-toggle" role="group" aria-label="PDF 查看方式">
+          <button
+            type="button"
+            class="preview-toggle__item"
+            :class="{ 'preview-toggle__item--active': pdfTab === 'preview' }"
+            @click="pdfTab = 'preview'"
+          >
+            原始页面
+          </button>
+          <button
+            type="button"
+            class="preview-toggle__item"
+            :class="{ 'preview-toggle__item--active': pdfTab === 'text' }"
+            @click="pdfTab = 'text'"
+          >
+            文字
+          </button>
+        </div>
+      </div>
       <div class="preview-body">
         <iframe
           v-if="isPdf && pdfTab === 'preview'"
@@ -777,25 +663,42 @@ onBeforeUnmount(() => {
       </div>
       </template>
 
-      <div v-else class="chunk-panel">
-        <div class="chunk-qa">
-          <p class="chunk-qa__title">新增 QA 补丁（人工兜底，重索引不会丢失）</p>
-          <input v-model="qaQuestion" class="chunk-qa__input" placeholder="问题" />
-          <textarea
-            v-model="qaAnswer"
-            class="chunk-qa__textarea"
-            rows="2"
-            placeholder="答案"
-          />
-          <button
-            type="button"
-            class="btn btn--primary btn--sm"
-            :disabled="qaBusy || !qaQuestion.trim() || !qaAnswer.trim()"
-            @click="addQa"
-          >
-            {{ qaBusy ? '写入中…' : '添加补丁' }}
-          </button>
-        </div>
+      <section v-else class="chunk-panel">
+        <header class="card-head">
+          <div class="card-head__text">
+            <h3 class="card-title">切片治理</h3>
+          </div>
+          <div class="card-actions">
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              @click="loadChunks(chunkOffset)"
+            >
+              刷新
+            </button>
+          </div>
+        </header>
+
+        <details class="qa-box">
+          <summary class="qa-box__summary">新增 QA 补丁</summary>
+          <div class="qa-box__body">
+            <input v-model="qaQuestion" class="field__control" placeholder="问题" />
+            <textarea
+              v-model="qaAnswer"
+              class="field__control"
+              rows="2"
+              placeholder="答案"
+            />
+            <button
+              type="button"
+              class="btn btn--primary btn--sm"
+              :disabled="qaBusy || !qaQuestion.trim() || !qaAnswer.trim()"
+              @click="addQa"
+            >
+              {{ qaBusy ? '写入中…' : '添加补丁' }}
+            </button>
+          </div>
+        </details>
 
         <div v-if="chunksLoading" class="chunk-empty">正在加载切片…</div>
         <div v-else-if="chunks.length === 0" class="chunk-empty">
@@ -879,10 +782,8 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <span v-if="chunkError" class="knowledge-bar__text knowledge-bar__text--error">
-          {{ chunkError }}
-        </span>
-      </div>
+        <span v-if="chunkError" class="kb-error__hint">{{ chunkError }}</span>
+      </section>
     </template>
   </Modal>
 </template>
@@ -958,7 +859,7 @@ onBeforeUnmount(() => {
   border-left: 2px solid rgba(122, 162, 255, 0.5);
   border-radius: 10px;
   background: rgba(122, 162, 255, 0.05);
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.6;
   color: var(--text-muted);
 }
@@ -988,28 +889,40 @@ onBeforeUnmount(() => {
   box-shadow: 0 0 18px -9px rgba(34, 211, 238, 0.9);
 }
 
-.ocr-bar__tabs {
+.preview-topbar {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
 }
 
-.ocr-bar__tabs .btn {
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 7px;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.preview-topbar .preview-note {
+  margin: 0;
 }
 
-.ocr-bar__tabs .btn--active {
-  border-color: var(--accent-border);
-  background: rgba(122, 162, 255, 0.16);
+.preview-toggle {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.preview-toggle__item {
+  padding: 4px 10px 5px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease-soft), border-color var(--dur-1) var(--ease-soft);
+}
+
+.preview-toggle__item--active {
+  border-bottom-color: var(--accent);
   color: var(--text);
-  box-shadow:
-    0 0 0 1px rgba(122, 162, 255, 0.12),
-    0 0 20px -10px rgba(122, 162, 255, 0.9);
+  font-weight: 600;
 }
 
 .ocr-index {
@@ -1283,6 +1196,395 @@ onBeforeUnmount(() => {
 .chunk-pager__info {
   font-size: 11.5px;
   color: var(--text-muted);
+}
+
+
+/* ---------------------- knowledge cards / sections ---------------------- */
+.kb-card,
+.tag-card {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card-head__text {
+  min-width: 0;
+}
+
+.card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text);
+}
+
+.card-desc {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.card-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.kb-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.kb-stat {
+  min-width: 74px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-raised);
+}
+
+.kb-stat strong {
+  display: block;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.kb-stat span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.kb-stat--warn strong {
+  color: #ffb86b;
+}
+
+.kb-empty {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.kb-running {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.kb-running__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.kb-running__row--muted {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.kb-stage {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.kb-metric {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.kb-error {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #ff9b9b;
+}
+
+.kb-error p {
+  margin: 0 0 4px;
+}
+
+.kb-error__hint {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.tag-empty {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.tag-editor {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.7fr) minmax(0, 1.6fr);
+  gap: 10px;
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field--grow {
+  min-width: 0;
+}
+
+.field--full {
+  grid-column: 1 / -1;
+}
+
+.field__label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.field__control {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.field__control:focus {
+  outline: none;
+  border-color: var(--accent-border);
+}
+
+.tag-editor__actions {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag-editor__retag {
+  margin-left: auto;
+}
+
+.retag-confirm {
+  grid-column: 1 / -1;
+  padding: 10px;
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+}
+
+.retag-confirm p {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.view-switcher {
+  display: flex;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+
+.view-switcher__item {
+  flex: 1;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-soft);
+}
+
+.view-switcher__item--active {
+  background: var(--bg-raised);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.view-switcher__count {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.preview-note {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.qa-box {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+
+.qa-box__summary {
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  list-style: none;
+}
+
+.qa-box__summary::-webkit-details-marker {
+  display: none;
+}
+
+.qa-box__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.chunk-panel {
+  margin-top: 12px;
+}
+
+.chunk-item__head {
+  font-size: 12px;
+}
+
+.chunk-item__text {
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.chunk-item__page,
+.chunk-item__chars {
+  font-size: 12px;
+}
+
+.chunk-empty {
+  font-size: 13px;
+}
+
+
+.preview-meta {
+  font-size: 12.5px;
+}
+
+.kb-card .chip,
+.tag-card .chip,
+.chunk-item .chip {
+  font-size: 12px;
+}
+
+.chunk-item__head {
+  font-size: 12.5px;
+}
+
+.ocr-bar {
+  font-size: 12.5px;
+}
+
+
+/* ---------------------- file overview stats ---------------------- */
+.overview-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.overview-pages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-raised);
+}
+
+.overview-stat {
+  min-width: 66px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  text-align: center;
+}
+
+.overview-stat strong {
+  display: block;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.overview-stat span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.overview-stat--total {
+  background: var(--bg-subtle);
+}
+
+.overview-stat--total strong {
+  font-size: 24px;
+}
+
+.overview-stat--chunks {
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+}
+
+.overview-stat--warn strong {
+  color: #ffb86b;
+}
+
+.overview-op {
+  font-size: 14px;
+  color: var(--text-faint);
+}
+
+.overview-divider {
+  width: 1px;
+  height: 44px;
+  background: var(--border);
 }
 
 </style>

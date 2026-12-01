@@ -104,22 +104,6 @@ export function fileTypeLabel(type: string): string {
   return fileTypeLabels[type] ?? type.toUpperCase()
 }
 
-const docTypeLabels: Record<string, string> = {
-  teaching_material: '教学资料',
-  policy: '规章制度',
-  finance: '财务报表',
-  contract: '合同',
-  report: '报告',
-  notes: '笔记',
-  paper: '论文',
-  other: '其他',
-}
-
-export function docTypeLabel(type: string | null | undefined): string {
-  if (!type) return '未识别'
-  return docTypeLabels[type] ?? type
-}
-
 export function pluralize(count: number): string {
   return String(count)
 }

@@ -64,9 +64,6 @@ export interface FileItem {
   status: FileStatus
   is_temporary?: boolean
   owner_project_id?: string | null
-  // 文档画像摘要：列表接口批量返回，用于展示类型/关键词 chips。
-  doc_type?: string | null
-  keywords?: string[] | null
   created_at: string
   updated_at: string
 }
@@ -79,29 +76,9 @@ export interface FileReference {
 
 export interface FileDetail extends FileItem {
   references: FileReference[]
-  profile?: FileProfile | null
 }
 
 export type ChunkKind = 'auto' | 'manual' | 'qa'
-
-export interface FileProfile {
-  file_id: string
-  doc_type: string | null
-  keywords: string[] | null
-  summary: string | null
-  language: string | null
-  page_count: number
-  section_count: number
-  table_count: number
-  word_count: number
-  sheet_count: number
-  meta_status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped'
-  meta_model: string | null
-  meta_error: string | null
-  meta_updated_at: string | null
-  user_edited: boolean
-  updated_at: string | null
-}
 
 export interface FileChunk {
   id: string
@@ -297,7 +274,6 @@ export type IndexStage =
   | 'normalize'
   | 'chunk'
   | 'embed'
-  | 'tag'
   | 'done'
   | 'unknown'
 
