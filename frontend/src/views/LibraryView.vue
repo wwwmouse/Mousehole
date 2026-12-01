@@ -5,6 +5,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FilePreviewModal from '@/components/FilePreviewModal.vue'
+import KnowledgeProgressDock from '@/components/KnowledgeProgressDock.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import MarkdownText from '@/components/MarkdownText.vue'
 import Modal from '@/components/Modal.vue'
@@ -12,6 +13,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import { deleteFile, getFile, getFileContent, listFiles, uploadFile } from '@/api/endpoints'
 import type { FileContent, FileDetail, FileItem } from '@/api/types'
 import { useAppStore } from '@/stores/app'
+import { useKnowledgeStore } from '@/stores/knowledge'
 import {
   errorMessage,
   extractReferences,
@@ -24,9 +26,15 @@ import {
   fileExtension,
   isSupportedFile,
 } from '@/utils/fileTypes'
-import { fileTypeLabel, formatBytes, formatDateTime } from '@/utils/format'
+import {
+  docTypeLabel,
+  fileTypeLabel,
+  formatBytes,
+  formatDateTime,
+} from '@/utils/format'
 
 const app = useAppStore()
+const knowledge = useKnowledgeStore()
 
 const files = ref<FileItem[]>([])
 const loading = ref(true)
@@ -207,13 +215,22 @@ watch(search, () => {
 watch(typeFilter, () => {
   void load()
 })
+// 索引任务全部结束时刷新列表，让新生成的标签/关键词立即出现。
+watch(
+  () => knowledge.hasActive,
+  (active, previous) => {
+    if (previous && !active) void load()
+  },
+)
 
 onMounted(() => {
   void load()
+  knowledge.startPolling()
 })
 
 onBeforeUnmount(() => {
   if (searchTimer !== undefined) window.clearTimeout(searchTimer)
+  knowledge.stop()
 })
 </script>
 
@@ -330,6 +347,21 @@ onBeforeUnmount(() => {
                 <span class="cell-file__icon"><AppIcon name="file" :size="14" /></span>
                 <span class="cell-file__name" :title="file.filename">{{ file.filename }}</span>
               </button>
+              <div
+                v-if="file.doc_type || (file.keywords && file.keywords.length > 0)"
+                class="cell-tags"
+              >
+                <span v-if="file.doc_type" class="chip chip--muted">
+                  {{ docTypeLabel(file.doc_type) }}
+                </span>
+                <span
+                  v-for="keyword in file.keywords ?? []"
+                  :key="keyword"
+                  class="chip chip--muted"
+                >
+                  {{ keyword }}
+                </span>
+              </div>
             </td>
             <td><span class="chip">{{ fileTypeLabel(file.file_type) }}</span></td>
             <td class="cell-muted">{{ formatBytes(file.size) }}</td>
@@ -443,6 +475,8 @@ onBeforeUnmount(() => {
         <button type="button" class="btn btn--ghost" @click="conflictOpen = false">知道了</button>
       </template>
     </Modal>
+
+    <KnowledgeProgressDock :files="files" />
   </div>
 </template>
 <style scoped>
@@ -894,5 +928,16 @@ onBeforeUnmount(() => {
   .toolbar__count {
     margin-left: 0;
   }
+}
+
+.cell-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.cell-tags .chip {
+  font-size: 10.5px;
 }
 </style>

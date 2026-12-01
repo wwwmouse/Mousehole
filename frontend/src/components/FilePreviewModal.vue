@@ -5,20 +5,42 @@ import AppIcon from '@/components/AppIcon.vue'
 import MarkdownText from '@/components/MarkdownText.vue'
 import Modal from '@/components/Modal.vue'
 import {
+  cancelFileIndex,
+  createQaChunk,
+  deleteFileChunk,
   fileRawUrl,
   getFile,
   getFileContent,
   getFileIndex,
   getFileOcr,
+  getFileProfile,
+  listFileChunks,
+  refreshFileProfile,
+  retryFileIndex,
   startFileIndex,
   startFileOcr,
+  updateFileChunk,
+  updateFileProfile,
 } from '@/api/endpoints'
-import type { FileContent, FileDetail, IndexJob, OcrJob } from '@/api/types'
+import type {
+  FileChunk,
+  FileContent,
+  FileDetail,
+  FileProfile,
+  IndexJob,
+  OcrJob,
+} from '@/api/types'
+import { useKnowledgeStore } from '@/stores/knowledge'
 import { errorMessage } from '@/utils/errors'
 import { fileTypeLabel, formatBytes, formatDateTime } from '@/utils/format'
 
-const props = defineProps<{ fileId: string | null; page?: number }>()
+const props = defineProps<{
+  fileId: string | null
+  page?: number
+  initialTab?: 'content' | 'chunks'
+}>()
 const emit = defineEmits<{ close: [] }>()
+const knowledge = useKnowledgeStore()
 
 const detail = ref<FileDetail | null>(null)
 const content = ref<FileContent | null>(null)
@@ -31,8 +53,70 @@ const indexJob = ref<IndexJob | null>(null)
 const indexBusy = ref(false)
 const indexError = ref<string | null>(null)
 const pdfTab = ref<'preview' | 'text'>('preview')
+const viewTab = ref<'content' | 'chunks'>('content')
+const profile = ref<FileProfile | null>(null)
+const profileError = ref<string | null>(null)
+const tagEditing = ref(false)
+const tagDocType = ref('')
+const tagKeywords = ref('')
+const tagSummary = ref('')
+const chunks = ref<FileChunk[]>([])
+const chunkTotal = ref(0)
+const chunkOffset = ref(0)
+const chunkLimit = 50
+const chunksLoading = ref(false)
+const chunkError = ref<string | null>(null)
+const chunkBusy = ref(false)
+const editingChunkId = ref<string | null>(null)
+const editingText = ref('')
+const qaQuestion = ref('')
+const qaAnswer = ref('')
+const qaBusy = ref(false)
 let pollTimer: number | null = null
 let indexPollTimer: number | null = null
+
+const DOC_TYPE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: 'teaching_material', label: '教学资料' },
+  { value: 'policy', label: '规章制度' },
+  { value: 'finance', label: '财务报表' },
+  { value: 'contract', label: '合同' },
+  { value: 'report', label: '报告' },
+  { value: 'notes', label: '笔记' },
+  { value: 'paper', label: '论文' },
+  { value: 'other', label: '其他' },
+]
+
+function docTypeLabel(value: string | null | undefined): string {
+  if (!value) return '未识别'
+  return DOC_TYPE_OPTIONS.find((item) => item.value === value)?.label ?? value
+}
+
+function chunkKindLabel(kind: string): string {
+  if (kind === 'qa') return 'QA 补丁'
+  if (kind === 'manual') return '人工新增'
+  return '自动切片'
+}
+
+function stageText(job: IndexJob): string {
+  switch (job.stage) {
+    case 'queued':
+      return '排队中'
+    case 'prepare_pages':
+      return '准备页面'
+    case 'normalize':
+      return '读取文本'
+    case 'chunk':
+      return '结构化分块'
+    case 'embed':
+      return '生成向量'
+    case 'tag':
+      return '识别标签'
+    case 'done':
+      return '已完成'
+    default:
+      return '处理中'
+  }
+}
 
 const isOpen = computed(() => Boolean(props.fileId))
 const isPdf = computed(() => detail.value?.file_type === 'pdf')
@@ -73,19 +157,182 @@ async function loadIndex(fileId: string): Promise<void> {
   }
 }
 
+function isIndexActive(job: IndexJob | null): boolean {
+  return job?.status === 'pending' || job?.status === 'running'
+}
+
+function isIndexTerminal(job: IndexJob | null): boolean {
+  return Boolean(
+    job && ['completed', 'failed', 'cancelled'].includes(job.status),
+  )
+}
+
+async function refreshKnowledgeSideEffects(fileId: string): Promise<void> {
+  await loadProfile(fileId)
+  if (viewTab.value === 'chunks') {
+    await loadChunks(chunkOffset.value)
+  }
+}
+
 function startIndexPolling(fileId: string): void {
   stopIndexPolling()
   indexPollTimer = window.setInterval(async () => {
     try {
       const job = await getFileIndex(fileId)
       indexJob.value = job
-      if (!job || job.status === 'completed' || job.status === 'failed') {
+      if (!isIndexActive(job)) {
         stopIndexPolling()
+        if (job) await refreshKnowledgeSideEffects(fileId)
       }
     } catch {
       stopIndexPolling()
     }
   }, 1000)
+}
+
+async function loadProfile(fileId: string): Promise<void> {
+  try {
+    profile.value = await getFileProfile(fileId)
+    profileError.value = null
+  } catch {
+    // 画像尚未生成时保持空态，不影响预览。
+    profile.value = null
+  }
+}
+
+async function loadChunks(offset = 0): Promise<void> {
+  if (!props.fileId) return
+  chunksLoading.value = true
+  chunkError.value = null
+  try {
+    const result = await listFileChunks(props.fileId, offset, chunkLimit)
+    chunks.value = result.items
+    chunkTotal.value = result.total
+    chunkOffset.value = result.offset
+  } catch (err) {
+    chunkError.value = errorMessage(err)
+  } finally {
+    chunksLoading.value = false
+  }
+}
+
+function startTagEdit(): void {
+  tagDocType.value = profile.value?.doc_type ?? ''
+  tagKeywords.value = (profile.value?.keywords ?? []).join('，')
+  tagSummary.value = profile.value?.summary ?? ''
+  tagEditing.value = true
+}
+
+async function saveTags(): Promise<void> {
+  if (!props.fileId) return
+  tagEditing.value = false
+  try {
+    profile.value = await updateFileProfile(props.fileId, {
+      doc_type: tagDocType.value || null,
+      keywords: tagKeywords.value
+        .split(/[，,、\s]+/)
+        .map((item) => item.trim())
+        .filter(Boolean),
+      summary: tagSummary.value.trim() || null,
+    })
+    profileError.value = null
+  } catch (err) {
+    profileError.value = errorMessage(err)
+  }
+}
+
+async function refreshTags(): Promise<void> {
+  if (!props.fileId) return
+  tagEditing.value = false
+  try {
+    profile.value = await refreshFileProfile(props.fileId)
+    profileError.value = null
+  } catch (err) {
+    profileError.value = errorMessage(err)
+  }
+}
+
+function startEditChunk(chunk: FileChunk): void {
+  editingChunkId.value = chunk.id
+  editingText.value = chunk.text
+}
+
+async function saveChunk(chunk: FileChunk): Promise<void> {
+  if (!props.fileId || chunkBusy.value) return
+  chunkBusy.value = true
+  chunkError.value = null
+  try {
+    const updated = await updateFileChunk(
+      props.fileId,
+      chunk.id,
+      editingText.value,
+    )
+    const index = chunks.value.findIndex((item) => item.id === chunk.id)
+    if (index >= 0) chunks.value[index] = updated
+    editingChunkId.value = null
+  } catch (err) {
+    chunkError.value = errorMessage(err)
+  } finally {
+    chunkBusy.value = false
+  }
+}
+
+async function removeChunk(chunk: FileChunk): Promise<void> {
+  if (!props.fileId || chunkBusy.value) return
+  chunkBusy.value = true
+  chunkError.value = null
+  try {
+    await deleteFileChunk(props.fileId, chunk.id)
+    await loadChunks(chunkOffset.value)
+  } catch (err) {
+    chunkError.value = errorMessage(err)
+  } finally {
+    chunkBusy.value = false
+  }
+}
+
+async function addQa(): Promise<void> {
+  if (!props.fileId || qaBusy.value) return
+  qaBusy.value = true
+  chunkError.value = null
+  try {
+    await createQaChunk(props.fileId, qaQuestion.value, qaAnswer.value)
+    qaQuestion.value = ''
+    qaAnswer.value = ''
+    await loadChunks(0)
+  } catch (err) {
+    chunkError.value = errorMessage(err)
+  } finally {
+    qaBusy.value = false
+  }
+}
+
+async function retryIndex(): Promise<void> {
+  if (!props.fileId || indexBusy.value) return
+  indexBusy.value = true
+  indexError.value = null
+  try {
+    indexJob.value = await retryFileIndex(props.fileId)
+    knowledge.startPolling()
+    startIndexPolling(props.fileId)
+  } catch (err) {
+    indexError.value = errorMessage(err)
+  } finally {
+    indexBusy.value = false
+  }
+}
+
+async function cancelIndex(): Promise<void> {
+  if (!props.fileId || indexBusy.value) return
+  indexBusy.value = true
+  indexError.value = null
+  try {
+    indexJob.value = await cancelFileIndex(props.fileId)
+  } catch (err) {
+    indexError.value = errorMessage(err)
+  } finally {
+    indexBusy.value = false
+  }
 }
 
 async function startIndex(): Promise<void> {
@@ -94,6 +341,7 @@ async function startIndex(): Promise<void> {
   indexError.value = null
   try {
     indexJob.value = await startFileIndex(props.fileId)
+    knowledge.startPolling()
     startIndexPolling(props.fileId)
   } catch (err) {
     indexError.value = errorMessage(err)
@@ -159,15 +407,26 @@ async function load(fileId: string): Promise<void> {
   ocrError.value = null
   indexJob.value = null
   indexError.value = null
+  profile.value = null
+  profileError.value = null
+  tagEditing.value = false
+  chunks.value = []
+  chunkTotal.value = 0
+  chunkOffset.value = 0
+  chunkError.value = null
+  editingChunkId.value = null
+  viewTab.value = props.initialTab ?? 'content'
   pdfTab.value = 'preview'
   try {
     const fileDetail = await getFile(fileId)
     detail.value = fileDetail
+    await loadProfile(fileId)
+    await loadIndex(fileId)
+    if (viewTab.value === 'chunks') await loadChunks(0)
     if (fileDetail.file_type === 'pdf') {
       ocrJob.value = await getFileOcr(fileId)
       if (ocrJob.value?.status === 'completed') {
         await loadText(fileId)
-        await loadIndex(fileId)
       } else if (
         ocrJob.value?.status === 'pending' ||
         ocrJob.value?.status === 'running'
@@ -196,6 +455,20 @@ watch(
   },
   { immediate: true },
 )
+
+watch(
+  () => props.initialTab,
+  (value) => {
+    if (value) viewTab.value = value
+    if (value === 'chunks' && props.fileId) void loadChunks(0)
+  },
+)
+
+watch(viewTab, (value) => {
+  if (value === 'chunks' && props.fileId && chunks.value.length === 0) {
+    void loadChunks(0)
+  }
+})
 
 onBeforeUnmount(() => {
   stopPolling()
@@ -232,6 +505,164 @@ onBeforeUnmount(() => {
         <span v-if="content?.truncated" class="preview-meta__warn">内容已截断</span>
       </div>
 
+      <div class="knowledge-bar">
+        <template v-if="!indexJob">
+          <span class="knowledge-bar__text">
+            尚未建立知识库索引：支持 PDF / Word / Excel / Markdown 等格式。
+          </span>
+          <button
+            type="button"
+            class="btn btn--primary btn--sm"
+            :disabled="indexBusy"
+            @click="startIndex"
+          >
+            {{ indexBusy ? '启动中…' : '建立索引' }}
+          </button>
+        </template>
+        <template v-else-if="isIndexActive(indexJob)">
+          <span class="knowledge-bar__text">
+            {{ stageText(indexJob) }}
+            <template v-if="indexJob.total_pages > 0">
+              · 第
+              {{ indexJob.current_page ?? Math.min(indexJob.processed_pages + 1, indexJob.total_pages) }}/{{ indexJob.total_pages }}
+              页（文本 {{ indexJob.native_pages }} · OCR {{ indexJob.ocr_pages }}<template v-if="indexJob.failed_pages"> · 失败 {{ indexJob.failed_pages }}</template>）
+            </template>
+            <template v-if="indexJob.total_chunks > 0">
+              · 切片 {{ indexJob.processed_chunks }}/{{ indexJob.total_chunks }}
+            </template>
+          </span>
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            :disabled="indexBusy"
+            @click="cancelIndex"
+          >
+            取消
+          </button>
+        </template>
+        <template v-else-if="indexJob.status === 'completed'">
+          <span class="knowledge-bar__text">
+            知识库已就绪：{{ indexJob.total_chunks }} 个切片
+            <template v-if="indexJob.total_pages > 0">
+              · 文本页 {{ indexJob.native_pages }} / OCR 页 {{ indexJob.ocr_pages }}
+              <template v-if="indexJob.failed_pages"> · {{ indexJob.failed_pages }} 页失败</template>
+            </template>
+          </span>
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            :disabled="indexBusy"
+            @click="startIndex"
+          >
+            重新索引
+          </button>
+        </template>
+        <template v-else>
+          <span class="knowledge-bar__text knowledge-bar__text--error">
+            索引{{ indexJob.status === 'cancelled' ? '已取消' : '失败' }}
+            <template v-if="indexJob.error">：{{ indexJob.error }}</template>
+          </span>
+          <button
+            v-if="indexJob.retryable"
+            type="button"
+            class="btn btn--ghost btn--sm"
+            :disabled="indexBusy"
+            @click="retryIndex"
+          >
+            重试
+          </button>
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            :disabled="indexBusy"
+            @click="startIndex"
+          >
+            重新索引
+          </button>
+        </template>
+        <span v-if="indexError" class="knowledge-bar__text knowledge-bar__text--error">
+          {{ indexError }}
+        </span>
+        <span v-if="indexJob?.retry_hint && indexJob.status === 'failed'" class="knowledge-bar__hint">
+          {{ indexJob.retry_hint }}
+        </span>
+      </div>
+
+      <div v-if="profile || indexJob?.status === 'completed'" class="tag-row">
+        <span class="chip">{{ docTypeLabel(profile?.doc_type) }}</span>
+        <span
+          v-for="keyword in profile?.keywords ?? []"
+          :key="keyword"
+          class="chip chip--muted"
+        >
+          {{ keyword }}
+        </span>
+        <span v-if="profile?.user_edited" class="chip chip--muted">人工修正</span>
+        <span v-else-if="profile?.meta_status === 'skipped'" class="chip chip--muted">
+          未自动识别
+        </span>
+        <button type="button" class="btn btn--ghost btn--sm" @click="startTagEdit">
+          编辑标签
+        </button>
+      </div>
+
+      <div v-if="tagEditing" class="tag-editor">
+        <select v-model="tagDocType" class="tag-editor__select">
+          <option value="">未识别</option>
+          <option
+            v-for="option in DOC_TYPE_OPTIONS"
+            :key="option.value"
+            :value="option.value"
+          >
+            {{ option.label }}
+          </option>
+        </select>
+        <input
+          v-model="tagKeywords"
+          class="tag-editor__input"
+          placeholder="关键词，用逗号分隔"
+        />
+        <input
+          v-model="tagSummary"
+          class="tag-editor__input"
+          placeholder="摘要（可选）"
+        />
+        <div class="tag-editor__actions">
+          <button type="button" class="btn btn--primary btn--sm" @click="saveTags">
+            保存
+          </button>
+          <button type="button" class="btn btn--ghost btn--sm" @click="refreshTags">
+            重新识别
+          </button>
+          <button type="button" class="btn btn--ghost btn--sm" @click="tagEditing = false">
+            取消
+          </button>
+        </div>
+        <span v-if="profileError" class="knowledge-bar__text knowledge-bar__text--error">
+          {{ profileError }}
+        </span>
+      </div>
+
+      <div class="view-tabs">
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          :class="{ 'btn--active': viewTab === 'content' }"
+          @click="viewTab = 'content'"
+        >
+          内容
+        </button>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          :class="{ 'btn--active': viewTab === 'chunks' }"
+          @click="viewTab = 'chunks'"
+        >
+          切片 ({{ chunkTotal }})
+        </button>
+      </div>
+
+      <template v-if="viewTab === 'content'">
       <div v-if="isPdf" class="ocr-bar">
         <template v-if="!ocrJob">
           <span class="ocr-bar__text">
@@ -343,6 +774,114 @@ onBeforeUnmount(() => {
         <MarkdownText v-else-if="isMarkdown && content" :text="content.text" />
         <pre v-else-if="content" class="preview-text">{{ content.text }}</pre>
         <p v-else class="preview-empty">没有可显示的内容。</p>
+      </div>
+      </template>
+
+      <div v-else class="chunk-panel">
+        <div class="chunk-qa">
+          <p class="chunk-qa__title">新增 QA 补丁（人工兜底，重索引不会丢失）</p>
+          <input v-model="qaQuestion" class="chunk-qa__input" placeholder="问题" />
+          <textarea
+            v-model="qaAnswer"
+            class="chunk-qa__textarea"
+            rows="2"
+            placeholder="答案"
+          />
+          <button
+            type="button"
+            class="btn btn--primary btn--sm"
+            :disabled="qaBusy || !qaQuestion.trim() || !qaAnswer.trim()"
+            @click="addQa"
+          >
+            {{ qaBusy ? '写入中…' : '添加补丁' }}
+          </button>
+        </div>
+
+        <div v-if="chunksLoading" class="chunk-empty">正在加载切片…</div>
+        <div v-else-if="chunks.length === 0" class="chunk-empty">
+          还没有切片。完成索引后，这里会显示每个切片的结构、页码与来源。
+        </div>
+        <ul v-else class="chunk-list">
+          <li v-for="chunk in chunks" :key="chunk.id" class="chunk-item">
+            <div class="chunk-item__head">
+              <span class="chip">#{{ chunk.chunk_index }}</span>
+              <span v-if="chunk.heading_path" class="chunk-item__heading">
+                {{ chunk.heading_path }}
+              </span>
+              <span class="chunk-item__page">
+                p.{{ chunk.page_start }}<template v-if="chunk.page_end !== chunk.page_start">-{{ chunk.page_end }}</template>
+              </span>
+              <span class="chip chip--muted">{{ chunkKindLabel(chunk.chunk_kind) }}</span>
+              <span v-if="chunk.is_manual" class="chip chip--muted">人工</span>
+              <span class="chunk-item__chars">{{ chunk.char_count }} 字</span>
+            </div>
+            <template v-if="editingChunkId === chunk.id">
+              <textarea v-model="editingText" class="chunk-item__editor" rows="5" />
+              <div class="chunk-item__actions">
+                <button
+                  type="button"
+                  class="btn btn--primary btn--sm"
+                  :disabled="chunkBusy"
+                  @click="saveChunk(chunk)"
+                >
+                  保存并重嵌入
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  @click="editingChunkId = null"
+                >
+                  取消
+                </button>
+              </div>
+            </template>
+            <template v-else>
+              <pre class="chunk-item__text">{{ chunk.text }}</pre>
+              <div class="chunk-item__actions">
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  @click="startEditChunk(chunk)"
+                >
+                  编辑
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  @click="removeChunk(chunk)"
+                >
+                  删除
+                </button>
+              </div>
+            </template>
+          </li>
+        </ul>
+
+        <div v-if="chunkTotal > 0" class="chunk-pager">
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            :disabled="chunkOffset === 0"
+            @click="loadChunks(chunkOffset - chunkLimit)"
+          >
+            上一页
+          </button>
+          <span class="chunk-pager__info">
+            {{ chunkOffset + 1 }}–{{ Math.min(chunkOffset + chunkLimit, chunkTotal) }} / {{ chunkTotal }}
+          </span>
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            :disabled="chunkOffset + chunkLimit >= chunkTotal"
+            @click="loadChunks(chunkOffset + chunkLimit)"
+          >
+            下一页
+          </button>
+        </div>
+
+        <span v-if="chunkError" class="knowledge-bar__text knowledge-bar__text--error">
+          {{ chunkError }}
+        </span>
       </div>
     </template>
   </Modal>
@@ -555,4 +1094,195 @@ onBeforeUnmount(() => {
   text-transform: uppercase;
   color: var(--text-faint);
 }
+
+/* --------------------------- knowledge / chunks --------------------------- */
+.knowledge-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+
+.knowledge-bar__text {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.knowledge-bar__text--error {
+  color: #ff9b9b;
+}
+
+.knowledge-bar__hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tag-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+
+.tag-editor__select,
+.tag-editor__input {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.tag-editor__input {
+  flex: 1;
+  min-width: 160px;
+}
+
+.tag-editor__actions {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+
+.view-tabs {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.chunk-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.chunk-qa {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+
+.chunk-qa__title {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.chunk-qa__input,
+.chunk-qa__textarea {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.chunk-empty {
+  padding: 16px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.chunk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chunk-item {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-raised);
+}
+
+.chunk-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.chunk-item__heading {
+  color: var(--text-secondary);
+}
+
+.chunk-item__chars {
+  margin-left: auto;
+}
+
+.chunk-item__text {
+  margin: 8px 0 0;
+  max-height: 160px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.chunk-item__editor {
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.chunk-item__actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.chunk-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.chunk-pager__info {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
 </style>

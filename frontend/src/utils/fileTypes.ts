@@ -1,5 +1,7 @@
 export const SUPPORTED_FILE_EXTENSIONS = [
   'pdf',
+  'docx',
+  'xlsx',
   'md',
   'markdown',
   'txt',
@@ -21,6 +23,8 @@ export const SUPPORTED_FILE_ACCEPT = [
   'text/csv',
   'text/html',
   'text/css',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ].join(',')
 
 export function fileExtension(filename: string): string {

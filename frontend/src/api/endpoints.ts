@@ -3,13 +3,16 @@ import type {
   Artifact,
   ArtifactSeries,
   ArtifactSeriesDetail,
+  ChunkList,
   ConversationContext,
   CreateProjectPayload,
   CreateTaskPayload,
+  FileChunk,
   FileContent,
   FileDetail,
   FileItem,
   FilePages,
+  FileProfile,
   Execution,
   ExecutionDetail,
   FileListQuery,
@@ -366,6 +369,94 @@ export function startFileIndex(fileId: string): Promise<IndexJob> {
 
 export function getFileIndex(fileId: string): Promise<IndexJob | null> {
   return request<IndexJob | null>(`/files/${encodeURIComponent(fileId)}/index`)
+}
+
+export function retryFileIndex(fileId: string): Promise<IndexJob> {
+  return request<IndexJob>(`/files/${encodeURIComponent(fileId)}/index/retry`, {
+    method: 'POST',
+  })
+}
+
+export function cancelFileIndex(fileId: string): Promise<IndexJob> {
+  return request<IndexJob>(`/files/${encodeURIComponent(fileId)}/index/cancel`, {
+    method: 'POST',
+  })
+}
+
+export function listActiveKnowledgeJobs(): Promise<IndexJob[]> {
+  return request<IndexJob[]>('/knowledge/jobs/active')
+}
+
+/* --------------------------------- knowledge --------------------------------- */
+
+export function listFileChunks(
+  fileId: string,
+  offset = 0,
+  limit = 50,
+  kind?: string,
+): Promise<ChunkList> {
+  return request<ChunkList>(`/files/${encodeURIComponent(fileId)}/chunks`, {
+    query: { offset, limit, ...(kind ? { kind } : {}) },
+  })
+}
+
+export function updateFileChunk(
+  fileId: string,
+  chunkId: string,
+  text: string,
+): Promise<FileChunk> {
+  return request<FileChunk>(
+    `/files/${encodeURIComponent(fileId)}/chunks/${encodeURIComponent(chunkId)}`,
+    { method: 'PATCH', json: { text } },
+  )
+}
+
+export function createQaChunk(
+  fileId: string,
+  question: string,
+  answer: string,
+): Promise<FileChunk> {
+  return request<FileChunk>(`/files/${encodeURIComponent(fileId)}/chunks`, {
+    method: 'POST',
+    json: { question, answer },
+  })
+}
+
+export function deleteFileChunk(
+  fileId: string,
+  chunkId: string,
+): Promise<void> {
+  return request<void>(
+    `/files/${encodeURIComponent(fileId)}/chunks/${encodeURIComponent(chunkId)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export function getFileProfile(fileId: string): Promise<FileProfile | null> {
+  return request<FileProfile | null>(
+    `/files/${encodeURIComponent(fileId)}/profile`,
+  )
+}
+
+export function updateFileProfile(
+  fileId: string,
+  payload: {
+    doc_type?: string | null
+    keywords?: string[] | null
+    summary?: string | null
+  },
+): Promise<FileProfile> {
+  return request<FileProfile>(`/files/${encodeURIComponent(fileId)}/profile`, {
+    method: 'PATCH',
+    json: payload,
+  })
+}
+
+export function refreshFileProfile(fileId: string): Promise<FileProfile> {
+  return request<FileProfile>(
+    `/files/${encodeURIComponent(fileId)}/profile/refresh`,
+    { method: 'POST' },
+  )
 }
 
 /* ---------------------------------- stats ------------------------------------ */

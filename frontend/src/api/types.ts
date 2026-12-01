@@ -64,6 +64,9 @@ export interface FileItem {
   status: FileStatus
   is_temporary?: boolean
   owner_project_id?: string | null
+  // 文档画像摘要：列表接口批量返回，用于展示类型/关键词 chips。
+  doc_type?: string | null
+  keywords?: string[] | null
   created_at: string
   updated_at: string
 }
@@ -76,6 +79,52 @@ export interface FileReference {
 
 export interface FileDetail extends FileItem {
   references: FileReference[]
+  profile?: FileProfile | null
+}
+
+export type ChunkKind = 'auto' | 'manual' | 'qa'
+
+export interface FileProfile {
+  file_id: string
+  doc_type: string | null
+  keywords: string[] | null
+  summary: string | null
+  language: string | null
+  page_count: number
+  section_count: number
+  table_count: number
+  word_count: number
+  sheet_count: number
+  meta_status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped'
+  meta_model: string | null
+  meta_error: string | null
+  meta_updated_at: string | null
+  user_edited: boolean
+  updated_at: string | null
+}
+
+export interface FileChunk {
+  id: string
+  file_id: string
+  chunk_index: number
+  page_start: number
+  page_end: number
+  heading_path: string | null
+  block_type: string
+  chunk_kind: ChunkKind
+  is_manual: boolean
+  text: string
+  char_count: number
+  content_hash: string
+  created_at: string
+  updated_at: string | null
+}
+
+export interface ChunkList {
+  total: number
+  offset: number
+  limit: number
+  items: FileChunk[]
 }
 
 export interface FileContent {
@@ -210,6 +259,9 @@ export interface Citation {
   page_no: number
   source_id?: string
   chunk_id?: string
+  // 非分页文档用章节路径定位；QA 补丁带 chunk_kind。
+  heading_path?: string | null
+  chunk_kind?: ChunkKind
 }
 
 export interface OcrJob {
@@ -237,14 +289,40 @@ export interface FilePage {
   confidence: number | null
 }
 
+export type IndexJobStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
+
+export type IndexStage =
+  | 'queued'
+  | 'prepare_pages'
+  | 'normalize'
+  | 'chunk'
+  | 'embed'
+  | 'tag'
+  | 'done'
+  | 'unknown'
+
 export interface IndexJob {
   id: string
   file_id: string
-  status: 'pending' | 'running' | 'completed' | 'failed'
+  status: IndexJobStatus
+  stage: IndexStage
   embedding_model: string
   total_chunks: number
   processed_chunks: number
+  total_pages: number
+  processed_pages: number
+  native_pages: number
+  ocr_pages: number
+  failed_pages: number
+  current_page: number | null
+  current_route: 'text' | 'ocr' | null
+  attempts: number
+  max_attempts: number
+  cancel_requested: boolean
   error: string | null
+  error_code: string | null
+  retryable: boolean
+  retry_hint: string | null
   created_at: string
   started_at: string | null
   completed_at: string | null

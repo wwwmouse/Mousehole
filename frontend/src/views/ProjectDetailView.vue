@@ -57,6 +57,12 @@ const archiveBusy = ref(false)
 const removeTarget = ref<ProjectFile | null>(null)
 const removeBusy = ref(false)
 const previewFile = ref<FileItem | null>(null)
+const previewTab = ref<'content' | 'chunks'>('content')
+
+function openChunks(file: FileItem): void {
+  previewTab.value = 'chunks'
+  previewFile.value = file
+}
 
 const recentTasks = computed(() =>
   [...tasks.value]
@@ -562,7 +568,7 @@ onMounted(() => {
             ref="uploadInput"
             type="file"
             multiple
-            accept=".pdf,.md,.markdown,.txt,.json,.yaml,.yml,.csv,.html,.css"
+            accept=".pdf,.docx,.xlsx,.md,.markdown,.txt,.json,.yaml,.yml,.csv,.html,.css"
             hidden
             @change="uploadLocalFiles"
           />
@@ -600,7 +606,7 @@ onMounted(() => {
                   <button
                     type="button"
                     class="cell-file cell-file--button"
-                    @click="previewFile = item.file"
+                    @click="previewTab = 'content'; previewFile = item.file"
                   >
                     <span class="cell-file__icon"><AppIcon name="file" :size="14" /></span>
                     <span class="cell-file__name" :title="item.file.filename">{{ item.file.filename }}</span>
@@ -611,6 +617,13 @@ onMounted(() => {
                 <td class="cell-muted">{{ formatBytes(item.file.size) }}</td>
                 <td class="cell-muted">{{ formatDateTime(item.added_at) }}</td>
                 <td class="table__actions">
+                  <button
+                    type="button"
+                    class="btn btn--ghost btn--sm"
+                    @click="openChunks(item.file)"
+                  >
+                    切片
+                  </button>
                   <button
                     type="button"
                     class="btn btn--ghost btn--sm"
@@ -661,6 +674,7 @@ onMounted(() => {
 
       <FilePreviewModal
         :file-id="previewFile?.id ?? null"
+        :initial-tab="previewTab"
         @close="previewFile = null"
       />
 
