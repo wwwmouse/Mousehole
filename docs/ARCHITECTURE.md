@@ -49,8 +49,7 @@ FastAPI（backend/app/api/v1）
    │
    └── 知识库 worker（进程内，v0.5.0）
           ├── PostgreSQL 队列（FOR UPDATE SKIP LOCKED）
-          ├── Ollama bge-m3：embedding
-          └── Ollama JSON 模式：文档标签
+          └── Ollama bge-m3：embedding
 ```
 
 ### 2.2 部署形态
@@ -122,7 +121,7 @@ backend/app/api/v1/
 ├── task_files.py    Task 可用文件
 ├── projects.py      Project / 项目文件
 ├── artifacts.py     成果系列/版本/导出
-├── rag.py           知识库任务 / 切片治理 / 画像
+├── rag.py           知识库任务 / 切片治理
 └── supporting       skills / providers / models / stats / health
 ```
 
@@ -134,9 +133,9 @@ backend/app/modules/
 ├── context/         Task 可用文件与预算（service/builder）
 ├── document/        PDF/Word/Excel 解析（service/parsers/parsers_office/pdf_router/ocr_service/vlm_ocr）
 ├── ocr/             页文本与页面准备任务（service）
-├── file/            文件与存储、文档画像（service/storage/profile_service/profile_models）
-├── model/           Provider 与模型（service/adapters，JSON 模式）
-├── rag/             知识库流水线（markdown_blocks/structure_chunker/queue/worker/tagging/
+├── file/            文件与存储（service/storage）
+├── model/           Provider 与模型（service/adapters）
+├── rag/             知识库流水线（markdown_blocks/structure_chunker/queue/worker/
 │                    service/chunk_service/embeddings/retriever/reranker/context）
 ├── execution/       状态机与流水线（service/pipeline/scheduler）
 ├── artifact/        成果系列/版本（service）
@@ -258,8 +257,7 @@ PostgreSQL
   ├─ Conversation / Message
   ├─ Execution / Artifact / Skill
   ├─ file_pages / ocr_jobs
-  ├─ file_chunks / chunk_embeddings / index_jobs（队列 + 阶段 + 页级进度）
-  └─ file_profiles（物理属性 + LLM 标签 + 人工修正）
+  └─ file_chunks / chunk_embeddings / index_jobs（队列 + 阶段 + 页级进度）
 
 File service ──→ storage/objects：原始文件字节
 Config ────────→ .env / data/provider_config.json
@@ -483,8 +481,6 @@ SkillsView / Chat +
 → file_chunks（page_start/page_end/heading_path/block_type/chunk_kind/is_manual）
 → rag/embeddings.py（Ollama bge-m3）
 → chunk_embeddings（PostgreSQL JSON 向量）
-→ rag/tagging.py（JSON 模式 + Pydantic）：doc_type/keywords/summary/language
-→ file_profiles（物理属性 + 标签 + user_edited）
 → index_jobs：completed / done
 ```
 
@@ -502,19 +498,16 @@ GET  /api/v1/files/{file_id}/chunks         # 切片列表
 PATCH /api/v1/files/{file_id}/chunks/{id}   # 编辑并同步重嵌入
 POST /api/v1/files/{file_id}/chunks         # QA 补丁
 DELETE /api/v1/files/{file_id}/chunks/{id}  # 删除切片
-GET/PATCH /api/v1/files/{file_id}/profile   # 文档画像 / 人工修正
-POST /api/v1/files/{file_id}/profile/refresh
 ```
 
 规则：
 
 - 任务只能通过 `rag/queue.py` 流转；PostgreSQL 用 `FOR UPDATE SKIP LOCKED` 领取；
-- 任务状态 `pending → running → completed / failed / cancelled`；阶段 `queued → prepare_pages → normalize → chunk → embed → tag → done`；
+- 任务状态 `pending → running → completed / failed / cancelled`；阶段 `queued → prepare_pages → normalize → chunk → embed → done`；
 - 页级进度逐页镜像到任务（`native_pages / ocr_pages / failed_pages`），失败带 `error_code + retry_hint`；
 - 重索引只重建 `auto && !is_manual`，人工/QA 切片永久保留；编辑必须先嵌入成功再落库；
 - 真实 Markdown 表格/代码/公式不内部截断；PDF 表格页按行切分但不丢行；
 - 切片不跨页，`page_start` 即引用页；人工/QA 切片编号从 1,000,000 起；
-- 打标失败只影响 `file_profiles.meta_status`，不影响索引；`user_edited=true` 时不覆盖人工字段；
 - 召回默认 `top20`、重排 `top12`、页窗口扩展；只有索引块达到 `rag_min_chunks` 才优先走 RAG；
 - OCR 页图按 `OCR_VLM_MAX_PIXELS` 上限降采样后送 VLM，避免图片 token 挤满上下文返回空文本；
 - embedding 使用本地 Ollama `bge-m3`，不引入 pgvector/外部向量库；
@@ -538,7 +531,7 @@ POST /api/v1/files/{file_id}/profile/refresh
 | 轮询 | OCR 前端 | `GET /files/{id}/ocr` 获取进度/当前页 |
 | 轮询 | 知识库任务 | `GET /files/{id}/index`、`GET /knowledge/jobs/active`（阶段/页数/分流） |
 | 队列 | 知识库 worker | PostgreSQL `FOR UPDATE SKIP LOCKED` 领取；SQLite 仅测试 |
-| HTTP | RAG → Ollama | `POST /api/embed` 生成 embedding；`/api/chat` JSON 模式打标 |
+| HTTP | RAG → Ollama | `POST /api/embed` 生成 embedding |
 
 ### 6.2 依赖方向
 
@@ -547,7 +540,7 @@ api/v1
   ├── conversation ──→ context / file / skill / artifact / execution / model
   ├── execution ─────→ context / document / file / model / artifact / skill / task
   ├── ocr ───────────→ document / file / storage
-  ├── rag ───────────→ ocr（file_pages）/ document / file（profile）/ embeddings / model
+  ├── rag ───────────→ ocr（file_pages）/ document / file / embeddings
   ├── conversation ──→ rag（召回上下文）
   ├── project ───────→ file / task / workspace
   ├── artifact ──────→ file（导出到 Library）
@@ -570,8 +563,7 @@ api/v1
 
 - Execution：`pending → running → completed / failed / cancelled`；取消 ≠ 失败。
 - OCR Job：`pending → running → completed / failed`；重启后残留任务标记 failed。
-- 知识库任务：`pending → running → completed / failed / cancelled`，阶段 `queued → prepare_pages → normalize → chunk → embed → tag → done`；心跳失联由 reaper 重排或标记 worker_lost。
-- 文档画像：`meta_status = pending / running / completed / failed / skipped`；skipped 表示未配置模型。
+- 知识库任务：`pending → running → completed / failed / cancelled`，阶段 `queued → prepare_pages → normalize → chunk → embed → done`；心跳失联由 reaper 重排或标记 worker_lost。
 - Artifact：版本只追加；current 指针移动，不覆盖历史。
 
 ### 7.2 失败
@@ -580,7 +572,6 @@ api/v1
 - 模型失败：`ProviderError`；前端显示错误。
 - 保存失败：不把 Execution 标记 completed。
 - 知识库索引失败：任务落 `error_code + error + retryable + retry_hint`，删除本次 auto 切片，人工/QA 保留。
-- 打标失败：只影响 `file_profiles.meta_status`，索引仍成功。
 - 切片编辑嵌入失败：整体回滚并返回 502，文本与向量不得半更新。
 - 前端 SSE 断开：重新拉取状态，不直接判定失败。
 
@@ -609,7 +600,7 @@ api/v1
 - 显式失败优先。只有具备明确兜底语义的降级才允许继续，且必须写进可观测位置：
   - Chat：`done` 事件与 assistant `metadata.degraded`（`kind` = `tools` / `context`）；`metadata.context.kind` 标明 `rag` / `full_text`；
   - Execution：降级原因写入对应 `ExecutionStep.output_summary`；
-  - 知识库：`index_jobs.error_code / retryable / retry_hint` + 页级失败计数；`file_profiles.meta_status` 记录 failed/skipped；
+  - 知识库：`index_jobs.error_code / retryable / retry_hint` + 页级失败计数；
   - 后台任务：失败写任务的 error 字段，不能只留日志。
 - 入队失败：`scheduler.enqueue_safely` 返回 False 并记录；Execution 保持 pending。
 - 日志只用于诊断，不能当作「失败已告知用户」的手段。
@@ -626,7 +617,7 @@ api/v1
 
 - 所有运行参数只在 `core/config.py` 的 `Settings` 声明，环境变量同名覆盖；业务模块禁止 `os.getenv`。
 - 新增参数必须同步 `.env.example`；容器内需要覆盖时同步 `docker-compose*.yml`。
-- 知识库参数：`RAG_CHUNK_TARGET_CHARS`、`RAG_CHUNK_MIN_CHARS`、`RAG_ATOMIC_HARD_CAP_CHARS`、`RAG_TABLE_PAGE_CHUNK_CHARS`、`RAG_WORKER_COUNT`、`RAG_JOB_*`、`META_TAGGING_*`、`OFFICE_*`；OCR 参数含 `OCR_DPI`、`OCR_VLM_MAX_PIXELS`（单页图像像素上限）。
+- 知识库参数：`RAG_CHUNK_TARGET_CHARS`、`RAG_CHUNK_MIN_CHARS`、`RAG_ATOMIC_HARD_CAP_CHARS`、`RAG_TABLE_PAGE_CHUNK_CHARS`、`RAG_WORKER_COUNT`、`RAG_JOB_*`、`OFFICE_*`；OCR 参数含 `OCR_DPI`、`OCR_VLM_MAX_PIXELS`（单页图像像素上限）。
 
 ### 8.5 后台任务
 
@@ -636,8 +627,8 @@ api/v1
 
 ### 8.6 基线测试
 
-- SQLite：**237 passed**（`pytest -m "not postgres"`）。
-- Postgres：**63 passed**（需要一次性测试库；`scripts/test.ps1 -Postgres`）。
+- SQLite：**228 passed**（`pytest -m "not postgres"`）。
+- Postgres：**62 passed**（需要一次性测试库；`scripts/test.ps1 -Postgres`）。
 - 前端：单元测试 **88 passed**、E2E **3 passed（1 skipped real-model）**。
 - 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py` 是示例。
 

@@ -2,7 +2,7 @@
 
 > 面向个人用户的 **Local-first AI Workspace**：把资料、任务、执行过程和成果沉淀在同一个持续存在的工作空间里。
 
-**状态：v0.5.0 已交付（Phase 7「知识库与数据治理」）：Word/Excel 接入、Markdown 统一表示与结构分块、混合元数据、可恢复队列与页级进度、切片 HITL。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)。
+**状态：v0.5.0 已交付（Phase 7「知识库与数据治理」）：Word/Excel 接入、Markdown 统一表示与结构分块、可恢复队列与页级进度、切片 HITL。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)。
 
 ## 核心闭环
 
@@ -106,9 +106,9 @@ docker compose up -d
 ```powershell
 # 后端（SQLite 快测 + 可选 Postgres 集成）
 cd backend
-.\.venv\Scripts\python.exe -m pytest tests -q -m "not postgres"   # 当前 237 passed
+.\.venv\Scripts\python.exe -m pytest tests -q -m "not postgres"   # 当前 228 passed
 $env:TEST_DATABASE_URL="postgresql+pg8000://mousehole:mousehole@localhost:5433/mousehole_test"
-.\.venv\Scripts\python.exe -m pytest tests -q -m postgres          # 当前 63 passed
+.\.venv\Scripts\python.exe -m pytest tests -q -m postgres          # 当前 62 passed
 
 # 前端构建与单测
 cd ..\frontend
@@ -124,7 +124,7 @@ E2E 默认使用系统 Edge（`channel: 'msedge'`）；无 Edge 时执行 `npx p
 ## 主要能力
 
 - Project / Task / File 管理，支持 PDF / Word / Excel / Markdown / TXT / JSON / YAML / CSV / HTML / CSS；
-- 知识库：文档统一转 Markdown，结构优先分块（标题/表格/代码/公式原子保护），LLM 打标（类型/关键词）并可人工修改；
+- 知识库：文档统一转 Markdown，结构优先分块（标题/表格/代码/公式原子保护），PDF 文本/OCR 分流；
 - 知识库任务：PostgreSQL SKIP LOCKED 队列、worker 心跳与失联回收、页级进度与 text/OCR 分流、失败原因 + 重试建议；
 - 切片治理：切片列表/编辑重嵌入、QA 补丁、重索引保留人工结果；QA 召回加权；
 - All Tasks 全局索引：按 Global Workspace / Project 分组，支持置顶、筛选、三点菜单；

@@ -217,9 +217,8 @@ RAG 已是核心入口，但仍停留在「能检索」：
 
 1. **格式窄**：只能吃 PDF / Markdown，Word / Excel 资料进不来。
 2. **切得碎**：按页 + 字符切，标题、段落、表格、代码、公式没有结构概念，关键信息被切开。
-3. **不可解释**：没有文档画像（类型、关键词），用户也无法修正模型判断。
-4. **不可观测 / 不可恢复**：索引是单线程后台任务；大 PDF 看不到页数与 OCR/文本分流，失败没有原因与重试建议，进程重启后任务卡死。
-5. **不可干预**：切片是黑盒，切错只能整篇重建，缺少 HITL 兜底。
+3. **不可观测 / 不可恢复**：索引是单线程后台任务；大 PDF 看不到页数与 OCR/文本分流，失败没有原因与重试建议，进程重启后任务卡死。
+4. **不可干预**：切片是黑盒，切错只能整篇重建，缺少 HITL 兜底。
 
 ### 5.2 采用的手段
 
@@ -236,21 +235,15 @@ RAG 已是核心入口，但仍停留在「能检索」：
 - 真实 Markdown 表格 / 代码 / 公式为原子块，内部不截断；PDF 表格页（启发式文本行）按行切到 900 字，避免整页向量稀释。
 - 切片不跨页：页码是引用的一部分，跨页合并会让 citation 指错页。
 
-**混合元数据（M3）**
+**状态机与队列（M3）**
 
-- 物理属性自动提取：页数、章节数、表格数、字符数、工作表数。
-- 文档类型 / 关键词 / 摘要 / 语言通过 JSON 模式 + Pydantic 校验生成；失败重试一次，仍失败只影响画像（`meta_status=failed`），不影响索引。
-- `user_edited=true` 后自动打标不覆盖人工结果；未配置 Provider → `skipped`，索引照常成功。
-
-**状态机与队列（M4）**
-
-- `index_jobs` 扩展为知识流水线任务：`pending → running → completed / failed / cancelled`，阶段 `queued → prepare_pages → normalize → chunk → embed → tag → done`。
+- `index_jobs` 扩展为知识流水线任务：`pending → running → completed / failed / cancelled`，阶段 `queued → prepare_pages → normalize → chunk → embed → done`。
 - 页级进度与分流：`total/processed/current_page/current_route/native_pages/ocr_pages/failed_pages`，处理中逐页更新，完成后统一显示两侧页数。
 - PostgreSQL `FOR UPDATE SKIP LOCKED` 领取任务；worker 线程池 + 心跳 + 失联回收；SQLite 仅测试路径。
 - 失败码 + 中文重试建议；取消 ≠ 失败；重试有退避窗口。
 - 前端 Library 浮窗（常态隐藏）显示阶段、页数、分流、切片进度、失败原因与建议，并支持取消/重试。
 
-**HITL 切片治理（M5）**
+**HITL 切片治理（M4）**
 
 - Project 文件「切片」入口 → 切片列表（页码、章节、类型、字数、auto/manual/qa）。
 - 编辑切片：先重嵌入成功再落库，失败整体回滚；编辑后的自动切片移入人工编号区间。
@@ -263,10 +256,9 @@ RAG 已是核心入口，但仍停留在「能检索」：
 |---|---|---|
 | **M1 多格式** | Word/Excel → Markdown；旧格式显式拒绝 | 上传/预览/索引可用；`.doc/.xls` 415 且提示另存为 |
 | **M2 统一表示与分块** | Markdown 结构块 + 结构优先/递归兜底 | 800 字目标、原子保护、页码与章节正确；PDF 表格页按行切到 900 字 |
-| **M3 混合元数据** | 物理属性 + LLM 标签 + 人工修正 | 索引完成即可见；人工修改重索引不覆盖；无模型时 skipped |
-| **M4 队列与状态机** | SKIP LOCKED 队列、worker、页级进度、失败兜底 | 多文件并行；大 PDF 进度可见；失联可回收；失败有原因 + 建议 + 重试 |
-| **M5 HITL** | 切片列表/编辑/QA 补丁/删除 | 编辑重嵌入；重索引保留人工切片；QA 可召回 |
-| **M6 验证** | SQLite + Postgres + 真实评测 + E2E | 237 SQLite / 63 Postgres / 88 前端单测 / 3 E2E；Recall@20 86.7%、context 93.3% |
+| **M3 队列与状态机** | SKIP LOCKED 队列、worker、页级进度、失败兜底 | 多文件并行；大 PDF 进度可见；失联可回收；失败有原因 + 建议 + 重试 |
+| **M4 HITL** | 切片列表/编辑/QA 补丁/删除 | 编辑重嵌入；重索引保留人工切片；QA 可召回 |
+| **M5 验证** | SQLite + Postgres + 真实评测 + E2E | 228 SQLite / 62 Postgres / 88 前端单测 / 3 E2E；Recall@20 86.7%、context 93.3% |
 
 评测说明：开发库同一份 94 页培养方案、同一 bge-m3、15 条固定问题；新流水线与旧切片达到相同召回（13/15、14/15），context MRR 0.3862 → 0.3933。首次尝试整页表格 chunk 时掉到 12/15，改为表格页按行切后恢复，说明「表格不可截断」针对真实 Markdown 结构，PDF 表格页需要更细粒度。
 
@@ -277,7 +269,6 @@ RAG 已是核心入口，但仍停留在「能检索」：
 - 切片不跨页；`page_start` 必须是引用页。
 - 人工切片与 QA 补丁不被重索引删除；编辑必须先嵌入成功再落库。
 - 索引任务只能通过队列状态机流转；失败必须留 `error_code + retry_hint`。
-- 打标失败不拖垮索引；人工修改优先于自动打标。
 - OCR 页图按像素上限降采样（`OCR_VLM_MAX_PIXELS`），避免图像 token 挤满 VLM 上下文导致返回空文本。
 - 新增运行参数只进 `Settings`，业务模块禁止 `os.getenv`。
 
@@ -286,6 +277,7 @@ RAG 已是核心入口，但仍停留在「能检索」：
 - pgvector / 外部向量库；query rewrite 与独立重排模型训练；扫描件版面/表格结构还原。
 - Office 导出、`.doc/.xls` 旧格式、图片 OCR（Word/Excel 内嵌图片）。
 - 多副本调度；跨文件全局检索；Modern UI 全站重写。
+- 文档标签 / 文档画像：按产品要求移除，不保留 `file_profiles`、`doc_type`、`keywords` 接口。
 
 ---
 

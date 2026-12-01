@@ -14,6 +14,11 @@ __pycache__/
 *.egg-info/
 .eggs/
 .venv/
+# pip 中断留下的临时工作目录（build-tracker / download / wheel-cache / install）
+pip-build-tracker-*/
+pip-download-*/
+pip-ephem-wheel-cache-*/
+pip-install-*/
 venv/
 env/
 .pytest_cache/

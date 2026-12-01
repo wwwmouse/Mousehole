@@ -36,7 +36,6 @@
 | 资源层 | File | 用户资料；全局 Library、Task 临时文件或 Project 私有文件 |
 | 资源层 | ProjectFile | Project ↔ File 引用 |
 | 资源层 | TaskFileOverride | Task 对继承文件的额外引用/排除 |
-| 资源层 | FileProfile | 文档画像：物理属性 + LLM 标签 + 人工修正（1:1 File） |
 | 派生层 | FilePage / OcrJob | PDF 页文本与页面准备任务（可重建） |
 | 派生层 | FileChunk / ChunkEmbedding / IndexJob | 切片、向量与知识库任务（可重建） |
 | 成果层 | ArtifactSeries | 同一类成果的版本系列 |
@@ -79,7 +78,7 @@ erDiagram
 ```
 
 > 图只表达核心关系；Phase 5 未新增表，只在 Conversation 上新增一列（见 §5）。
-> Phase 6/7 的派生表（file_pages / ocr_jobs / file_chunks / chunk_embeddings / index_jobs）与 file_profiles 都挂在 File 下，图中未展开。
+> Phase 6/7 的派生表（file_pages / ocr_jobs / file_chunks / chunk_embeddings / index_jobs）都挂在 File 下，图中未展开。
 > `Artifact.source_execution_id`、`source_message_id` 均可空，成果独立存在。
 
 ---
@@ -284,7 +283,7 @@ erDiagram
 
 ## 7. 事实源与工程约定
 
-- **字段/约束事实源**：`backend/app/modules/*/models.py`；**变更事实源**：`backend/alembic/versions/`（当前 head `t0u1v2w3x4y5`）。
+- **字段/约束事实源**：`backend/app/modules/*/models.py`；**变更事实源**：`backend/alembic/versions/`（当前 head `u1v2w3x4y5z6`）。
 - 本文只维护：实体关系、业务不变量、删除规则、迁移策略、当前阶段实装变更。
 
 ---
@@ -315,7 +314,7 @@ erDiagram
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| stage | VARCHAR(20) / NOT NULL | `queued / prepare_pages / normalize / chunk / embed / tag / done / unknown`（CHECK） |
+| stage | VARCHAR(20) / NOT NULL | `queued / prepare_pages / normalize / chunk / embed / done / unknown`（CHECK） |
 | attempts / max_attempts | INTEGER | 已尝试次数 / 上限（默认 3） |
 | locked_by / locked_at | VARCHAR(64) / TIMESTAMPTZ | worker 租约 |
 | heartbeat_at | TIMESTAMPTZ | 处理期间持续更新；失联回收依据 |
@@ -329,50 +328,33 @@ erDiagram
 状态与阶段：
 
 - 状态：`pending → running → completed / failed / cancelled`；取消 ≠ 失败；
-- 阶段：`queued → prepare_pages → normalize → chunk → embed → tag → done`；旧数据迁移回填 `done/unknown/queued`；
+- 阶段：`queued → prepare_pages → normalize → chunk → embed → done`；旧数据迁移回填 `done/unknown/queued`；
 - 领取：PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED`；SQLite 条件 UPDATE（仅测试）；
 - 回收：`heartbeat_at` 超过 `RAG_JOB_STALE_SECONDS` → 未到上限重排（退避），否则 `worker_lost`；进程重启时所有 running 同样处理；
 - 失败/取消：删除本次 auto 切片，人工/QA 保留；失败必须写 `error_code + retry_hint`。
 
-### 8.3 `file_profiles`（文档画像，已实现）
-
-1:1 文件，`file_id` 既是 PK 也是 `FK files(id) ON DELETE CASCADE`。
-
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| doc_type | VARCHAR(50) / Nullable | `teaching_material / policy / finance / contract / report / notes / paper / other`（CHECK） |
-| keywords | JSON / JSONB | 3–8 个关键词 |
-| summary | TEXT / Nullable | ≤120 字 |
-| language | VARCHAR(20) / Nullable | zh/en/mixed/other |
-| page_count / section_count / table_count / word_count / sheet_count | INTEGER | 物理属性，系统计算 |
-| meta_status | VARCHAR(20) | `pending / running / completed / failed / skipped`（CHECK） |
-| meta_model / meta_error / meta_updated_at | VARCHAR / TEXT / TIMESTAMPTZ | 打标来源与失败原因 |
-| user_edited | BOOLEAN | true 时自动打标不覆盖 doc_type/keywords/summary |
-
-规则：物理属性永远由系统计算；打标失败只影响画像，不影响索引；未配置 Provider 时 `meta_status=skipped`；`keywords` 在 PostgreSQL 使用 JSONB，SQLite 使用 JSON（与 ORM `UsageJSON` 变体一致）。
-
-### 8.4 Citation 元数据（无新表）
+### 8.3 Citation 元数据（无新表）
 
 - `messages.metadata.citations` 增加可选 `heading_path`、`chunk_kind`；RAG 路径仍用 `[S#]`，全文路径兼容 `[文件名 p.N]`；
 - 引用由服务端按上下文编号生成并校验，不接受模型自报的 file_id；
 - Word/Excel 无真实页码（`page_no = 1`），以 `heading_path` 作为可核对定位。
 
-### 8.5 迁移
+### 8.4 迁移
 
 - `s9t0u1v2w3x4_knowledge_chunks.py`：file_chunks 结构列 + index_jobs 队列/阶段列（down_revision `r8s9t0u1v2w3`）；
-- `t0u1v2w3x4y5_file_profiles.py`：file_profiles 表（down_revision `s9t0u1v2w3x4`，当前 head）；
-- 两者均提供 downgrade；Postgres 迁移链、列/约束/索引/FK、JSONB 已由 63 项集成测试覆盖。
+- `t0u1v2w3x4y5_file_profiles.py`：曾新增 file_profiles（已被下一迁移移除，保留历史）；
+- `u1v2w3x4y5z6_drop_file_profiles.py`：删除 file_profiles，并把 index_jobs 阶段约束收敛为不含 `tag`（当前 head，down_revision `t0u1v2w3x4y5`）；
+- 均提供 downgrade；Postgres 迁移链、列/约束/索引/FK 已由 62 项集成测试覆盖。
 
-### 8.6 生命周期不变量
+### 8.5 生命周期不变量
 
 - 人工/QA 切片不被重索引、OCR 失效或任务失败删除；
 - 切片 `page_start` 必须是引用页；跨页内容保留起止页；
 - 索引任务状态只能通过 `rag/queue.py` 流转；worker 只处理自己租约内的任务；
 - 编辑切片先嵌入成功再落库；失败整体回滚；
-- 打标失败不影响索引；人工修改优先于自动打标；
 - 事务归属与派生数据规则见 `ARCHITECTURE.md` §8。
 
-### 8.7 非目标
+### 8.6 非目标
 
 - `pgvector` 或独立向量库；切片版本历史；跨文件全局检索；
 - Word/Excel 图片 OCR、`.doc/.xls` 旧格式、Office 导出。
