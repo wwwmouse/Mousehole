@@ -13,7 +13,6 @@ from app.modules.execution.models import (
     ExecutionStep,
 )
 from app.modules.file.models import File, ProjectFile, TaskFileOverride
-from app.modules.file.profile_models import FileProfile
 from app.modules.ocr.models import FilePage, OcrJob
 from app.modules.project.models import Project
 from app.modules.rag.models import ChunkEmbedding, FileChunk, IndexJob
@@ -31,7 +30,6 @@ __all__ = [
     "ExecutionStep",
     "File",
     "FileChunk",
-    "FileProfile",
     "FilePage",
     "IndexJob",
     "Message",

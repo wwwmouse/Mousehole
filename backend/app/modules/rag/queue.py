@@ -7,7 +7,7 @@
 # - reap_stale / recover_running：失联任务回收与进程重启恢复。
 # 约定：
 # - 状态：pending → running → completed / failed / cancelled；
-# - 阶段：queued → prepare_pages → normalize → chunk → embed → tag → done；
+# - 阶段：queued → prepare_pages → normalize → chunk → embed → done；
 # - 失败必须带 error_code + retry_hint，取消不算失败。
 from __future__ import annotations
 
@@ -26,7 +26,6 @@ STAGE_PREPARE_PAGES = "prepare_pages"
 STAGE_NORMALIZE = "normalize"
 STAGE_CHUNK = "chunk"
 STAGE_EMBED = "embed"
-STAGE_TAG = "tag"
 STAGE_DONE = "done"
 
 # 失败码 → 中文重试建议（后端返回，前端直接展示，避免文案分散）。

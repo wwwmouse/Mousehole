@@ -592,7 +592,6 @@ CORE_TABLES = {
     "file_chunks",
     "chunk_embeddings",
     "index_jobs",
-    "file_profiles",
 }
 
 REQUIRED_COLUMNS = {
@@ -808,25 +807,6 @@ REQUIRED_COLUMNS = {
         "created_at",
         "updated_at",
     },
-    "file_profiles": {
-        "file_id",
-        "doc_type",
-        "keywords",
-        "summary",
-        "language",
-        "page_count",
-        "section_count",
-        "table_count",
-        "word_count",
-        "sheet_count",
-        "meta_status",
-        "meta_model",
-        "meta_error",
-        "meta_updated_at",
-        "user_edited",
-        "created_at",
-        "updated_at",
-    },
 }
 
 
@@ -934,7 +914,7 @@ EXPECTED_FOREIGN_KEYS: dict[tuple[str, str], tuple[str, str, str]] = {
     ("file_chunks", "file_id"): ("files", "id", "CASCADE"),
     ("chunk_embeddings", "chunk_id"): ("file_chunks", "id", "CASCADE"),
     ("index_jobs", "file_id"): ("files", "id", "CASCADE"),
-    ("file_profiles", "file_id"): ("files", "id", "CASCADE"),
+
 }
 
 _ON_DELETE_LABELS = {
@@ -1104,8 +1084,7 @@ CHECK_CONSTRAINT_NAMES = {
     "ck_file_chunks_file_chunk_kind_valid",
     "ck_index_jobs_index_job_status_valid",
     "ck_index_jobs_index_job_stage_valid",
-    "ck_file_profiles_file_profile_doc_type_valid",
-    "ck_file_profiles_file_profile_meta_status_valid",
+
 }
 
 

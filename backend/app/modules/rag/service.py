@@ -1,4 +1,4 @@
-# 模块职责：知识库索引流水线：页面准备 → Markdown 归一 → 分块 → 嵌入 → 打标。
+# 模块职责：知识库索引流水线：页面准备 → Markdown 归一 → 分块 → 嵌入。
 # 对外函数：
 # - start_job(session, file_id)：创建排队任务（不再要求先有页文本）。
 # - latest_job / active_jobs / retry_job / cancel_job：任务查询与人工干预。
@@ -7,8 +7,7 @@
 # - invalidate_file / recover_interrupted：页文本更新与重启恢复。
 # 约定：
 # - 状态只能通过 rag/queue.py 流转；本模块负责阶段编排与失败分类；
-# - 失败/取消只删除 auto 切片，人工切片与 QA 补丁永久保留；
-# - 打标失败不影响索引成功，但必须落库 meta_status/meta_error。
+# - 失败/取消只删除 auto 切片，人工切片与 QA 补丁永久保留。
 from __future__ import annotations
 
 import logging
@@ -19,7 +18,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 from app.infrastructure.database.session import get_session_factory
-from app.modules.file import profile_service
 from app.modules.file import service as file_service
 from app.modules.ocr import service as ocr_service
 from app.modules.rag import queue, repository
@@ -31,7 +29,6 @@ from app.shared.exceptions import (
     FileParseError,
     NotFoundError,
     ProviderError,
-    ProviderNotConfiguredError,
     UnprocessableError,
     UnsupportedFileTypeError,
 )
@@ -252,9 +249,6 @@ def _run_stages(
     if not text.strip():
         raise UnprocessableError("文档没有可索引的文本")
 
-    profile_service.record_physical(
-        session, file_row.id, text, page_count=len(pages)
-    )
     session.commit()
     if _cancel_requested(session, job):
         raise JobCancelled()
@@ -303,8 +297,6 @@ def _run_stages(
     if _cancel_requested(session, job):
         raise JobCancelled()
 
-    queue.set_stage(session, job, queue.STAGE_TAG, worker_id)
-    _tag_profile(session, file_row, pages)
     queue.complete(session, job)
     session.commit()
 
@@ -319,7 +311,7 @@ def _collect_pages(
     """取得可索引文本；PDF 缺页文本时先跑页面准备（含 OCR 分流进度）。"""
     if file_row.file_type != "pdf":
         queue.set_stage(session, job, queue.STAGE_NORMALIZE, worker_id)
-        return profile_service.load_pages(session, file_row)
+        return _load_pages(session, file_row)
 
     existing = ocr_service.list_all_pages(session, file_row.id)
     if existing:
@@ -431,46 +423,17 @@ def _failure_code(stage: str, exc: Exception) -> str:
     return "internal_error"
 
 
-def _tag_profile(
-    session: Session, file_row, pages: list[tuple[int, str]]
-) -> None:
-    """索引完成后抽取文档标签；未配置模型或调用失败都显式落库。"""
-    from app.modules.rag import tagging
+def _load_pages(session: Session, file_row) -> list[tuple[int, str]]:
+    """取得非 PDF 文件的可索引文本：优先页文本，否则按类型解析原文。"""
+    from app.modules.document import service as document_service
+    from app.modules.file.storage import get_storage
 
-    text = "\n\n".join(page_text for _, page_text in pages)
-    metrics = profile_service.compute_physical(text, page_count=len(pages))
-    profile_service.record_physical(
-        session, file_row.id, text, page_count=len(pages)
-    )
-    try:
-        extraction = tagging.extract_tags(
-            pages,
-            filename=file_row.filename,
-            file_type=file_row.file_type,
-            physical=metrics.as_dict(),
-        )
-    except ProviderNotConfiguredError:
-        profile_service.mark_meta(
-            session,
-            file_row.id,
-            "skipped",
-            error="未配置模型 Provider，暂未自动识别标签",
-        )
-        return
-    except Exception as exc:  # noqa: BLE001 - 标签失败不能拖垮索引
-        message = str(getattr(exc, "message", exc))[:4000]
-        profile_service.mark_meta(
-            session, file_row.id, "failed", error=message
-        )
-        logger.warning(
-            "profile tagging failed for file %s: %s",
-            file_row.id,
-            exc.__class__.__name__,
-        )
-        return
-    profile_service.apply_extracted(
-        session, file_row.id, extraction.tags, extraction.model
-    )
+    pages = ocr_service.list_all_pages(session, file_row.id)
+    if pages:
+        return [(page.page_no, page.text) for page in pages]
+    data = get_storage().read(file_row.storage_key)
+    text = document_service.extract_text(file_row.file_type, data)
+    return [(1, text)]
 
 
 def recover_interrupted(session: Session) -> int:

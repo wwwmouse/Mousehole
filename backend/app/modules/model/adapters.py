@@ -158,7 +158,6 @@ async def complete_openai(
     temperature: float | None = None,
     max_tokens: int | None = None,
     thinking: bool | None = None,
-    json_mode: bool = False,
 ) -> dict[str, Any]:
     api_key = config.get("api_key") or ""
     if not api_key:
@@ -168,10 +167,7 @@ async def complete_openai(
         )
     url = config["base_url"].rstrip("/") + "/chat/completions"
     payload: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
-    if json_mode:
-        # 结构化输出：JSON 模式 + 本地 Pydantic 校验（兼容 DeepSeek/OpenAI）。
-        payload["response_format"] = {"type": "json_object"}
-    if tools and not json_mode:
+    if tools:
         payload["tools"] = tools
     if temperature is not None:
         payload["temperature"] = temperature
@@ -234,7 +230,6 @@ async def complete_ollama(
     tools: list[dict[str, Any]] | None = None,
     temperature: float | None = None,
     max_tokens: int | None = None,
-    json_mode: bool = False,
 ) -> dict[str, Any]:
     url = config["base_url"].rstrip("/") + "/api/chat"
     options: dict[str, Any] = {}
@@ -245,10 +240,7 @@ async def complete_ollama(
     payload: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
     if options:
         payload["options"] = options
-    if json_mode:
-        # Ollama 的 JSON 模式；同样在本地做 schema 校验。
-        payload["format"] = "json"
-    if tools and not json_mode:
+    if tools:
         payload["tools"] = tools
     try:
         async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
@@ -302,7 +294,6 @@ async def complete(
     temperature: float | None = None,
     max_tokens: int | None = None,
     thinking: bool | None = None,
-    json_mode: bool = False,
 ) -> dict[str, Any]:
     kind = config.get("kind")
     if kind == "openai":
@@ -314,7 +305,6 @@ async def complete(
             temperature=temperature,
             max_tokens=max_tokens,
             thinking=thinking,
-            json_mode=json_mode,
         )
     if kind == "ollama":
         return await complete_ollama(
@@ -324,7 +314,6 @@ async def complete(
             tools=tools,
             temperature=temperature,
             max_tokens=max_tokens,
-            json_mode=json_mode,
         )
     raise ProviderError(
         f"不支持的 Provider 类型：{kind}", details={"provider": config.get("name")}

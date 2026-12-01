@@ -40,7 +40,6 @@ from app.modules.file.models import File
 from app.modules.file.schemas import (
     FileContentRead,
     FileDetail,
-    FileProfileRead,
     FileRead,
     FileReference,
 )
@@ -323,21 +322,7 @@ def list_files(
     )
     # created_at has second precision in SQLite; break ties deterministically.
     files.sort(key=lambda item: (item.created_at, str(item.id)), reverse=True)
-    # 批量取画像，列表页展示 doc_type/keywords 时不产生 N+1 查询。
-    profiles = repository.list_profiles(session, [file.id for file in files])
-    result: list[FileRead] = []
-    for file in files:
-        read = FileRead.model_validate(file)
-        profile = profiles.get(file.id)
-        if profile is not None:
-            read = read.model_copy(
-                update={
-                    "doc_type": profile.doc_type,
-                    "keywords": profile.keywords,
-                }
-            )
-        result.append(read)
-    return result
+    return [FileRead.model_validate(file) for file in files]
 
 
 def _references(
@@ -358,16 +343,8 @@ def get_file_detail(session: Session, file_id: uuid.UUID) -> FileDetail:
     file = _get_active_file(session, file_id)
     project_refs, task_refs = _references(session, file.id)
     detail = FileDetail.model_validate(file)
-    profile = repository.get_profile(session, file.id)
     return detail.model_copy(
-        update={
-            "references": [*project_refs, *task_refs],
-            "profile": (
-                FileProfileRead.model_validate(profile)
-                if profile is not None
-                else None
-            ),
-        }
+        update={"references": [*project_refs, *task_refs]}
     )
 
 

@@ -6,7 +6,6 @@
 # - list_models()：列出已配置 provider 的可用模型。
 from __future__ import annotations
 
-import json
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -84,40 +83,6 @@ async def complete_chat(
         max_tokens=max_tokens,
         thinking=thinking,
     )
-
-
-async def complete_json(
-    provider: str,
-    model: str,
-    messages: list[dict],
-    *,
-    temperature: float | None = 0.0,
-    max_tokens: int | None = None,
-) -> dict:
-    """结构化输出入口：要求模型返回 JSON 并解析为 dict。
-
-    这里只保证「是合法 JSON」；字段语义由调用方用 Pydantic 校验。
-    不合法时显式抛 ProviderError，不返回空 dict 伪装成功。
-    """
-    config = provider_config.get_provider(provider)
-    result = await adapters.complete(
-        config,
-        model,
-        messages,
-        temperature=temperature,
-        max_tokens=max_tokens,
-        json_mode=True,
-    )
-    content = (result.get("content") or "").strip()
-    if not content:
-        raise ProviderError("模型未返回 JSON 内容")
-    try:
-        payload = json.loads(content)
-    except json.JSONDecodeError as exc:
-        raise ProviderError("模型未返回合法 JSON") from exc
-    if not isinstance(payload, dict):
-        raise ProviderError("模型返回的 JSON 不是对象")
-    return payload
 
 
 def list_models() -> list[dict[str, str]]:

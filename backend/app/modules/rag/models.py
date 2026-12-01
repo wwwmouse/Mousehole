@@ -127,7 +127,7 @@ class IndexJob(TimestampMixin, Base):
         ),
         CheckConstraint(
             "stage IN ('queued', 'prepare_pages', 'normalize', 'chunk', "
-            "'embed', 'tag', 'done', 'unknown')",
+            "'embed', 'done', 'unknown')",
             name="index_job_stage_valid",
         ),
         Index("ix_index_jobs_status_next_run", "status", "next_run_at"),
@@ -145,7 +145,7 @@ class IndexJob(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="pending"
     )
-    # 流水线阶段：queued → prepare_pages → normalize → chunk → embed → tag → done。
+    # 流水线阶段：queued → prepare_pages → normalize → chunk → embed → done。
     stage: Mapped[str] = mapped_column(
         String(20), nullable=False, default="queued", server_default="queued"
     )

@@ -116,11 +116,6 @@ class Settings(BaseSettings):
     rag_job_max_attempts: int = 3
     rag_job_retry_backoff_seconds: int = 30
 
-    # --- 知识库：文档标签（structured outputs）--------------------------
-    # 送进模型的大纲文本上限（字符），控制打标成本与延迟。
-    meta_tagging_max_outline_chars: int = 6_000
-    meta_tagging_max_tokens: int = 512
-
     # --- Office 接入上限（Word/Excel → Markdown）------------------------
     office_max_rows_per_sheet: int = 2_000
     office_max_cols_per_sheet: int = 50

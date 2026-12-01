@@ -61,19 +61,6 @@ class FileOverrideAction(StrEnum):
     EXCLUDE = "exclude"
 
 
-class FileDocType(StrEnum):
-    """知识库文档类型：由 LLM 打标，允许人工修改。"""
-
-    TEACHING_MATERIAL = "teaching_material"
-    POLICY = "policy"
-    FINANCE = "finance"
-    CONTRACT = "contract"
-    REPORT = "report"
-    NOTES = "notes"
-    PAPER = "paper"
-    OTHER = "other"
-
-
 class ChunkKind(StrEnum):
     """切片来源：自动分块 / 人工新增 / 人工 QA 补丁。"""
 
@@ -112,19 +99,8 @@ class KnowledgeStage(StrEnum):
     NORMALIZE = "normalize"
     CHUNK = "chunk"
     EMBED = "embed"
-    TAG = "tag"
     DONE = "done"
     UNKNOWN = "unknown"
-
-
-class ProfileMetaStatus(StrEnum):
-    """文档标签抽取状态；skipped 表示未配置模型，不影响索引。"""
-
-    PENDING = "pending"
-    RUNNING = "running"
-    COMPLETED = "completed"
-    FAILED = "failed"
-    SKIPPED = "skipped"
 
 
 PROJECT_STATUSES = tuple(status.value for status in ProjectStatus)
@@ -136,9 +112,7 @@ EXECUTION_STATUSES = tuple(status.value for status in ExecutionStatus)
 EXECUTION_STEP_STATUSES = tuple(status.value for status in ExecutionStepStatus)
 SNAPSHOT_SOURCE_TYPES = tuple(item.value for item in SnapshotSourceType)
 SNAPSHOT_USAGE_MODES = tuple(item.value for item in SnapshotUsageMode)
-FILE_DOC_TYPES = tuple(item.value for item in FileDocType)
 CHUNK_KINDS = tuple(item.value for item in ChunkKind)
 CHUNK_BLOCK_TYPES = tuple(item.value for item in ChunkBlockType)
 KNOWLEDGE_JOB_STATUSES = tuple(item.value for item in KnowledgeJobStatus)
 KNOWLEDGE_STAGES = tuple(item.value for item in KnowledgeStage)
-PROFILE_META_STATUSES = tuple(item.value for item in ProfileMetaStatus)

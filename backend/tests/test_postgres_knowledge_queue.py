@@ -24,7 +24,6 @@ from app.core import config as app_config
 from app.infrastructure.database import models  # noqa: F401
 from app.infrastructure.database.base import Base
 from app.modules.file.models import File
-from app.modules.file.profile_models import FileProfile
 from app.modules.rag import queue
 from app.modules.rag.models import IndexJob
 
@@ -129,7 +128,6 @@ def _create_file(session: Session, name: str) -> File:
 
 def _cleanup(session: Session, file_ids: list[uuid.UUID]) -> None:
     session.execute(delete(IndexJob).where(IndexJob.file_id.in_(file_ids)))
-    session.execute(delete(FileProfile).where(FileProfile.file_id.in_(file_ids)))
     session.execute(delete(File).where(File.id.in_(file_ids)))
     session.commit()
 
@@ -245,33 +243,4 @@ def test_reap_stale_requeues_and_respects_backoff(factory) -> None:
             _cleanup(session, [file_id])
 
 
-def test_file_profile_keywords_is_jsonb(factory) -> None:
-    """迁移与 ORM 的 JSON 变体必须一致：PostgreSQL 上是 jsonb。"""
-    with factory() as session:
-        file_row = _create_file(session, "profile.txt")
-        session.add(
-            FileProfile(
-                file_id=file_row.id,
-                doc_type="report",
-                keywords=["知识库", "RAG"],
-            )
-        )
-        session.commit()
-        file_id = file_row.id
 
-    try:
-        with factory() as session:
-            column_type = session.scalar(
-                text(
-                    "SELECT pg_typeof(keywords)::text FROM file_profiles "
-                    "WHERE file_id = :file_id"
-                ),
-                {"file_id": file_id},
-            )
-            assert column_type == "jsonb"
-            profile = session.get(FileProfile, file_id)
-            assert profile is not None
-            assert profile.keywords == ["知识库", "RAG"]
-    finally:
-        with factory() as session:
-            _cleanup(session, [file_id])

@@ -50,7 +50,7 @@ class IndexJobRead(BaseModel):
     id: uuid.UUID
     file_id: uuid.UUID
     status: str
-    # 流水线阶段：queued / prepare_pages / normalize / chunk / embed / tag / done。
+    # 流水线阶段：queued / prepare_pages / normalize / chunk / embed / done。
     stage: str = "queued"
     embedding_model: str
     total_chunks: int
