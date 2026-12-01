@@ -13,7 +13,9 @@
 from __future__ import annotations
 
 import logging
+import math
 import uuid
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 import pymupdf
@@ -51,6 +53,24 @@ def _dpi() -> int:
 def _threshold() -> float:
     """扫描页判定阈值（图片覆盖率百分比，0–100）。"""
     return get_settings().ocr_image_coverage_threshold
+
+
+def _max_pixels() -> int:
+    """单页图像像素上限；超过时按比例降采样，避免 VLM 上下文被图片挤满。"""
+    return get_settings().ocr_vlm_max_pixels
+
+
+def _render_scale(
+    width: float, height: float, dpi: int, max_pixels: int
+) -> float:
+    """计算渲染缩放：优先使用配置 DPI，超出像素上限时等比缩小。"""
+    scale = dpi / 72.0
+    if width <= 0 or height <= 0:
+        return scale
+    pixels = (width * scale) * (height * scale)
+    if pixels > max_pixels:
+        scale = math.sqrt(max_pixels / (width * height))
+    return scale
 
 
 def start_job(session: Session, file_id: uuid.UUID) -> OcrJob:
@@ -148,13 +168,49 @@ def _invalidate_rag_index(session: Session, file_id: uuid.UUID) -> None:
         logger.exception("failed to invalidate RAG index for file %s", file_id)
 
 
+def prepare_file(
+    session: Session,
+    file_row,
+    *,
+    session_factory: sessionmaker[Session] | None = None,
+    progress: Callable[[dict], None] | None = None,
+) -> OcrJob | None:
+    """按需为 PDF 准备页文本；已有页文本或非 PDF 时返回 None。
+
+    供知识库流水线调用：先路由（text/ocr）、再逐页处理，期间把页级进度
+    通过 progress 回调镜像到索引任务上。
+    """
+    if file_row.file_type != "pdf":
+        return None
+    if repository.all_pages(session, file_row.id):
+        return None
+    data = get_storage().read(file_row.storage_key)
+    inspection = inspect_pdf(data, threshold=_threshold())
+    job = repository.create_job(
+        session,
+        file_id=file_row.id,
+        route=inspection.route,
+        total_pages=inspection.page_count,
+        image_coverage=inspection.image_coverage,
+    )
+    session.commit()
+    session.refresh(job)
+    run_job(job.id, session_factory=session_factory, progress=progress)
+    return job
+
+
 def run_job(
     job_id: uuid.UUID,
     *,
     client: VlmOcrClient | None = None,
     session_factory: sessionmaker[Session] | None = None,
+    progress: Callable[[dict], None] | None = None,
 ) -> None:
-    """同步执行任务；API 线程与测试都可调用。"""
+    """同步执行任务；API 线程、知识库 worker 与测试都可调用。
+
+    progress 回调参数：total/processed/current_page/route/native/ocr/failed。
+    回调异常只记日志，不能中断页面准备。
+    """
     factory = session_factory or get_session_factory()
     with factory() as session:
         job = repository.get_job(session, job_id)
@@ -178,8 +234,29 @@ def run_job(
                 1 for route in routes.values() if route == ROUTE_OCR
             )
             native_page_count = 0
+            ocr_processed_count = 0
             failed_pages = 0
             warnings: list[str] = []
+
+            def emit(page_no: int, route: str) -> None:
+                if progress is None:
+                    return
+                try:
+                    progress(
+                        {
+                            "total": job.total_pages,
+                            "processed": page_no,
+                            "current_page": page_no,
+                            "route": route,
+                            "native": native_page_count,
+                            "ocr": ocr_processed_count,
+                            "failed": failed_pages,
+                        }
+                    )
+                except Exception:  # noqa: BLE001 - 进度回调不能中断 OCR
+                    logger.exception(
+                        "ocr progress callback failed for job %s", job_id
+                    )
 
             repository.delete_pages(session, file.id)
             repository.mark_started(session, job)
@@ -200,8 +277,14 @@ def run_job(
                     native_page_count += 1
                 else:
                     assert client is not None
+                    scale = _render_scale(
+                        page.rect.width,
+                        page.rect.height,
+                        _dpi(),
+                        _max_pixels(),
+                    )
                     pixmap = page.get_pixmap(
-                        dpi=_dpi(),
+                        matrix=pymupdf.Matrix(scale, scale),
                         colorspace=pymupdf.csRGB,
                         alpha=False,
                     )
@@ -220,10 +303,12 @@ def run_job(
                             session, job, page_no
                         )
                         session.commit()
+                        emit(page_no, ROUTE_OCR)
                         continue
                     finally:
                         pixmap = None
                     source = "ocr"
+                    ocr_processed_count += 1
 
                 repository.add_page(
                     session,
@@ -234,6 +319,7 @@ def run_job(
                 )
                 repository.mark_progress(session, job, page_no)
                 session.commit()
+                emit(page_no, page_route)
 
             if (
                 failed_pages

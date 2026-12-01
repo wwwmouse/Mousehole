@@ -173,3 +173,40 @@ def test_invalidate_file_removes_chunks_and_old_job(
     assert old_job is not None
     assert old_job.status == "failed"
     assert "重新建立索引" in (old_job.error or "")
+
+
+def test_retrieval_context_exposes_heading_path(
+    db_session: Session,
+    session_factory: sessionmaker[Session],
+) -> None:
+    """章节路径必须进入切片、上下文标题与 citation。"""
+    file_row = _add_file_with_pages(
+        db_session,
+        [(1, "# 培养方案\n\n培养目标：本专业培养计算机人才。")],
+    )
+    job = rag_repository.create_job(
+        db_session,
+        file_id=file_row.id,
+        embedding_model="fake-embed",
+    )
+    db_session.commit()
+    client = FakeEmbeddingClient()
+    run_job(job.id, client=client, session_factory=session_factory)
+
+    chunks = rag_repository.list_chunks(db_session, file_row.id)
+    assert chunks
+    assert chunks[0].heading_path == "培养方案"
+    assert chunks[0].block_type == "paragraph"
+    assert chunks[0].chunk_kind == "auto"
+
+    context = build_chat_context(
+        db_session,
+        [file_row.id],
+        "培养目标是什么",
+        budget_tokens=2000,
+        client=client,
+    )
+    assert context is not None
+    assert "· 培养方案" in context.text
+    assert context.citations[0]["heading_path"] == "培养方案"
+    assert context.citations[0]["chunk_kind"] == "auto"

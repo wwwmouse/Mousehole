@@ -18,9 +18,16 @@ from urllib.parse import quote
 from fastapi import APIRouter, Query, Response, UploadFile, status
 
 from app.api.deps import DbSession
-from app.modules.file import service
-from app.modules.file.schemas import FileContentRead, FileDetail, FileRead
+from app.modules.file import profile_service, service
+from app.modules.file.schemas import (
+    FileContentRead,
+    FileDetail,
+    FileProfileRead,
+    FileProfileUpdate,
+    FileRead,
+)
 from app.modules.ocr import service as ocr_service
+from app.modules.rag import tagging
 
 router = APIRouter()
 
@@ -71,6 +78,59 @@ def get_file_content(
             truncated=truncated,
         )
     return service.get_file_content(db, file_id, max_chars=max_chars)
+
+
+@router.get("/{file_id}/profile", response_model=FileProfileRead | None)
+def get_file_profile(
+    file_id: uuid.UUID, db: DbSession
+) -> FileProfileRead | None:
+    """读取文档画像；尚未索引时返回 null（前端显示「未识别」）。"""
+    service.get_file(db, file_id)
+    profile = profile_service.get_profile(db, file_id)
+    return (
+        FileProfileRead.model_validate(profile) if profile is not None else None
+    )
+
+
+@router.patch("/{file_id}/profile", response_model=FileProfileRead)
+def update_file_profile(
+    file_id: uuid.UUID, payload: FileProfileUpdate, db: DbSession
+) -> FileProfileRead:
+    """人工修改类型/关键词/摘要；置 user_edited，自动打标不再覆盖。"""
+    service.get_file(db, file_id)
+    profile = profile_service.update_manual(db, file_id, payload)
+    return FileProfileRead.model_validate(profile)
+
+
+@router.post("/{file_id}/profile/refresh", response_model=FileProfileRead)
+def refresh_file_profile(file_id: uuid.UUID, db: DbSession) -> FileProfileRead:
+    """重新识别标签；失败显式返回（422/502），不静默保留旧值。"""
+    file = service.get_file(db, file_id)
+    pages = profile_service.load_pages(db, file)
+    text = "\n\n".join(page_text for _, page_text in pages)
+    metrics = profile_service.compute_physical(
+        text, page_count=len(pages)
+    )
+    profile_service.record_physical(
+        db, file.id, text, page_count=len(pages)
+    )
+    try:
+        extraction = tagging.extract_tags(
+            pages,
+            filename=file.filename,
+            file_type=file.file_type,
+            physical=metrics.as_dict(),
+        )
+    except Exception:
+        # 物理属性仍然有效，先落库再抛错，避免「失败但什么都没留下」。
+        db.commit()
+        raise
+    profile = profile_service.apply_extracted(
+        db, file.id, extraction.tags, extraction.model
+    )
+    db.commit()
+    db.refresh(profile)
+    return FileProfileRead.model_validate(profile)
 
 
 @router.get("/{file_id}/raw")

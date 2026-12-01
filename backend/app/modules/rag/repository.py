@@ -89,6 +89,29 @@ def delete_chunks(session: Session, file_id: uuid.UUID) -> None:
     )
 
 
+def delete_auto_chunks(session: Session, file_id: uuid.UUID) -> None:
+    """重建索引时只删自动切片；人工切片与 QA 补丁必须保留（HITL）。"""
+    session.execute(
+        delete(FileChunk).where(
+            FileChunk.file_id == file_id,
+            FileChunk.chunk_kind == "auto",
+            FileChunk.is_manual.is_(False),
+        )
+    )
+
+
+def list_active_jobs(session: Session, *, limit: int = 50) -> list[IndexJob]:
+    """浮窗进度数据源：所有排队/运行中的任务。"""
+    return list(
+        session.scalars(
+            select(IndexJob)
+            .where(IndexJob.status.in_(("pending", "running")))
+            .order_by(IndexJob.created_at, IndexJob.id)
+            .limit(limit)
+        )
+    )
+
+
 def add_chunk(
     session: Session,
     *,
@@ -99,6 +122,10 @@ def add_chunk(
     text: str,
     char_count: int,
     content_hash: str,
+    heading_path: str | None = None,
+    block_type: str = "paragraph",
+    chunk_kind: str = "auto",
+    is_manual: bool = False,
 ) -> FileChunk:
     chunk = FileChunk(
         file_id=file_id,
@@ -108,6 +135,10 @@ def add_chunk(
         text=text,
         char_count=char_count,
         content_hash=content_hash,
+        heading_path=heading_path,
+        block_type=block_type,
+        chunk_kind=chunk_kind,
+        is_manual=is_manual,
     )
     session.add(chunk)
     session.flush()
@@ -130,6 +161,81 @@ def add_embedding(
     session.add(embedding)
     session.flush()
     return embedding
+
+
+MANUAL_INDEX_BASE = 1_000_000
+
+
+def list_chunks_page(
+    session: Session,
+    file_id: uuid.UUID,
+    *,
+    offset: int = 0,
+    limit: int = 50,
+    kind: str | None = None,
+) -> tuple[int, list[FileChunk]]:
+    """切片列表分页；返回 (总数, 当前页)。"""
+    count_stmt = select(func.count()).select_from(FileChunk).where(
+        FileChunk.file_id == file_id
+    )
+    stmt = select(FileChunk).where(FileChunk.file_id == file_id)
+    if kind:
+        count_stmt = count_stmt.where(FileChunk.chunk_kind == kind)
+        stmt = stmt.where(FileChunk.chunk_kind == kind)
+    total = int(session.scalar(count_stmt) or 0)
+    rows = list(
+        session.scalars(
+            stmt.order_by(FileChunk.chunk_index).offset(offset).limit(limit)
+        )
+    )
+    return total, rows
+
+
+def get_chunk(
+    session: Session, file_id: uuid.UUID, chunk_id: uuid.UUID
+) -> FileChunk | None:
+    return session.scalars(
+        select(FileChunk).where(
+            FileChunk.id == chunk_id, FileChunk.file_id == file_id
+        )
+    ).first()
+
+
+def next_manual_index(session: Session, file_id: uuid.UUID) -> int:
+    """人工/QA 切片从 1,000,000 起编号，避免与自动切片索引冲突。"""
+    current = session.scalar(
+        select(func.max(FileChunk.chunk_index)).where(
+            FileChunk.file_id == file_id,
+            FileChunk.chunk_index >= MANUAL_INDEX_BASE,
+        )
+    )
+    if current is None:
+        return MANUAL_INDEX_BASE
+    return int(current) + 1
+
+
+def upsert_embedding(
+    session: Session,
+    *,
+    chunk_id: uuid.UUID,
+    model: str,
+    vector: list[float],
+) -> ChunkEmbedding:
+    """同一 chunk+model 只保留一条向量；编辑切片后重嵌入用。"""
+    existing = session.scalars(
+        select(ChunkEmbedding).where(
+            ChunkEmbedding.chunk_id == chunk_id,
+            ChunkEmbedding.model == model,
+        )
+    ).first()
+    if existing is not None:
+        existing.vector = vector
+        existing.dimensions = len(vector)
+        session.flush()
+        return existing
+    return add_embedding(
+        session, chunk_id=chunk_id, model=model, vector=vector
+    )
 
 
 def list_chunks(session: Session, file_id: uuid.UUID) -> list[FileChunk]:

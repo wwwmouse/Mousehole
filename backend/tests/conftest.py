@@ -42,6 +42,19 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 @pytest.fixture(autouse=True)
+def disable_real_tagging(monkeypatch):
+    """标签抽取默认视为「未配置模型」，测试里需要标签时自行 monkeypatch。"""
+
+    from app.modules.rag import tagging
+    from app.shared.exceptions import ProviderNotConfiguredError
+
+    def _disabled(*args, **kwargs):
+        raise ProviderNotConfiguredError("tagging disabled in tests")
+
+    monkeypatch.setattr(tagging, "extract_tags", _disabled)
+
+
+@pytest.fixture(autouse=True)
 def disable_real_tool_prepass(monkeypatch):
     """Never hit a real provider from tests: tool pre-pass is opt-in per test."""
 

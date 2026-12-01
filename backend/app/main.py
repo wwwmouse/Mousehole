@@ -20,6 +20,7 @@ from app.modules.execution import service as execution_service
 from app.modules.execution.scheduler import scheduler
 from app.modules.ocr import service as ocr_service
 from app.modules.rag import service as rag_service
+from app.modules.rag import worker as rag_worker
 from app.modules.workspace.service import ensure_default_workspace
 from app.shared.exceptions import AppError
 
@@ -51,12 +52,14 @@ async def lifespan(app: FastAPI):
         await scheduler.start()
         for execution_id in pending_ids:
             await scheduler.enqueue(execution_id)
+        # 知识库 worker：DB 队列 + 心跳；启动前已完成 running 任务的回收。
+        rag_worker.start_workers(settings.rag_worker_count)
     except SQLAlchemyError as exc:  # migrations may not have run yet
         logger.warning("database not ready during startup: %s", exc)
     yield
     await scheduler.shutdown()
+    await rag_worker.stop_workers()
     ocr_service.shutdown_worker()
-    rag_service.shutdown_worker()
 
 
 def create_app() -> FastAPI:

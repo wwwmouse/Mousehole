@@ -65,6 +65,20 @@ class _FakeVlm:
         return f"OCR 第 {page_no} 页"
 
 
+def test_render_scale_caps_pixels_below_limit():
+    from app.modules.ocr.service import _render_scale
+
+    # A4 点尺寸；200dpi 会超过 1.5MP，必须等比缩小。
+    scale = _render_scale(595.0, 842.0, 200, 1_500_000)
+    pixels = (595.0 * scale) * (842.0 * scale)
+
+    assert pixels <= 1_500_000
+    assert pixels > 1_400_000
+
+    small = _render_scale(595.0, 842.0, 100, 1_500_000)
+    assert abs(small - 100 / 72.0) < 1e-9
+
+
 def test_inspect_routes_text_pdf_to_text_layer() -> None:
     inspection = inspect_pdf(_text_pdf())
     assert inspection.page_count == 1
