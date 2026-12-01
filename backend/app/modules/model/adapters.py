@@ -1,3 +1,6 @@
+# 模块职责：Provider 适配器：OpenAI 兼容与 Ollama 的流式/非流式调用。
+# 输出契约：流式产出 {type: delta|reasoning|usage}，失败显式抛 ProviderError。
+
 from __future__ import annotations
 
 import json

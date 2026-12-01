@@ -205,12 +205,15 @@ async def run_execution(
         _check_cancel(cancel_check, execution_id)
 
         # 已索引长文档优先走 RAG，避免再次解析全文/超预算摘要。
+        # 失败时回退全文，但必须把原因写进步骤输出——不能只留日志。
         rag_context = None
+        rag_failure: str | None = None
         try:
             from app.modules.rag import service as rag_service
 
             rag_context = rag_service.build_execution_context(session, task)
-        except Exception:  # noqa: BLE001 - RAG 失败回退全文，不阻断 Execution
+        except Exception as exc:  # noqa: BLE001 - RAG 失败回退全文，不阻断 Execution
+            rag_failure = f"RAG 检索失败（{exc.__class__.__name__}），已回退全文"
             logger.exception(
                 "execution %s: RAG context failed, fallback to full text",
                 execution_id,
@@ -310,7 +313,10 @@ async def run_execution(
                     for index, text in enumerate(summaries, start=1)
                 )
                 finish_step(
-                    output_summary=f"分批摘要：{len(plan.batches)} 批 / {len(texts)} 个文件"
+                    output_summary=(
+                        f"分批摘要：{len(plan.batches)} 批 / {len(texts)} 个文件"
+                        + (f"；{rag_failure}" if rag_failure else "")
+                    )
                 )
             else:
                 context_text = plan.context_text
@@ -323,7 +329,12 @@ async def run_execution(
                         usage_mode="direct",
                     )
                 session.commit()
-                finish_step(output_summary=f"直接上下文：{len(texts)} 个文件")
+                finish_step(
+                    output_summary=(
+                        f"直接上下文：{len(texts)} 个文件"
+                        + (f"；{rag_failure}" if rag_failure else "")
+                    )
+                )
         _check_cancel(cancel_check, execution_id)
 
         # 4) model inference

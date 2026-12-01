@@ -1,3 +1,5 @@
+# 模块职责：Execution / ExecutionStep / ExecutionFileSnapshot 的数据库查询与写入。
+
 from __future__ import annotations
 
 import uuid

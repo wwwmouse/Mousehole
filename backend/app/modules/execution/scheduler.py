@@ -104,3 +104,20 @@ class ExecutionScheduler:
 
 
 scheduler = ExecutionScheduler()
+
+
+async def enqueue_safely(execution_id: uuid.UUID) -> bool:
+    """把 Execution 放入进程内队列；调度器未启动时显式记录并返回 False。
+
+    调度器只在应用 lifespan 中启动（测试、CLI 可能没有事件循环）。此时
+    Execution 保持 pending，由下一次启动的恢复流程重新入队——不能静默
+    假装已经排队。返回值供调用方决定是否提示用户。
+    """
+    try:
+        await scheduler.enqueue(execution_id)
+    except RuntimeError:
+        logger.warning(
+            "execution %s stays pending: scheduler is not running", execution_id
+        )
+        return False
+    return True

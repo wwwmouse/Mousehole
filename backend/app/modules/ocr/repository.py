@@ -1,3 +1,5 @@
+# 模块职责：页文本与页面准备任务的数据库查询/写入。
+
 from __future__ import annotations
 
 import uuid

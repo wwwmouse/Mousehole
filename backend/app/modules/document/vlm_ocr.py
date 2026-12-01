@@ -14,11 +14,11 @@
 from __future__ import annotations
 
 import base64
-import os
 from dataclasses import dataclass
 
 import httpx
 
+from app.core.config import get_settings
 from app.shared.exceptions import ProviderError
 
 DEFAULT_PROMPT = (
@@ -38,17 +38,15 @@ class VlmOcrConfig:
     prompt: str = DEFAULT_PROMPT
 
     @classmethod
-    def from_env(cls) -> "VlmOcrConfig":
+    def from_settings(cls) -> "VlmOcrConfig":
+        """从统一 Settings 读取 OCR 配置（环境变量仍可覆盖同名项）。"""
+        settings = get_settings()
         return cls(
-            base_url=os.getenv(
-                "OCR_VLM_BASE_URL", "http://127.0.0.1:11434/v1"
-            ),
-            model=os.getenv("OCR_VLM_MODEL", "qwen3-vl:4b"),
-            api_key=os.getenv("OCR_VLM_API_KEY", "ollama"),
-            timeout_seconds=float(
-                os.getenv("OCR_VLM_TIMEOUT_SECONDS", "180")
-            ),
-            max_tokens=int(os.getenv("OCR_VLM_MAX_TOKENS", "4096")),
+            base_url=settings.ocr_vlm_base_url,
+            model=settings.ocr_vlm_model,
+            api_key=settings.ocr_vlm_api_key,
+            timeout_seconds=settings.ocr_vlm_timeout_seconds,
+            max_tokens=settings.ocr_vlm_max_tokens,
         )
 
 
@@ -83,7 +81,7 @@ class VlmOcrClient:
         *,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        self.config = config or VlmOcrConfig.from_env()
+        self.config = config or VlmOcrConfig.from_settings()
         self._client = httpx.Client(
             timeout=self.config.timeout_seconds,
             transport=transport,

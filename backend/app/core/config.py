@@ -1,3 +1,8 @@
+# 模块职责：应用配置的唯一入口（pydantic-settings），集中全部环境变量与默认值。
+# 对外函数：
+# - get_settings()：进程级单例；测试覆盖环境变量后需 clear_settings_cache()。
+# 约束：新增配置项必须在这里声明，禁止在业务模块里散落 os.getenv。
+
 from __future__ import annotations
 
 import os
@@ -55,6 +60,18 @@ class Settings(BaseSettings):
         "openai/gpt-4o": 128_000,
         "openai/gpt-4o-mini": 128_000,
     }
+
+    # --- Phase 6 OCR（页面准备）--------------------------------------------
+    # OCR 参数统一走 Settings：此前散落在 ocr/service.py 的 os.getenv，
+    # 会导致 .env、Docker environment、代码默认值三处不一致。
+    # 扫描页判定：图片覆盖率 >= 阈值（0–100）即走 VLM OCR。
+    ocr_vlm_base_url: str = "http://127.0.0.1:11434/v1"
+    ocr_vlm_model: str = "qwen3-vl:4b"
+    ocr_vlm_api_key: str = "ollama"
+    ocr_vlm_timeout_seconds: float = 180.0
+    ocr_vlm_max_tokens: int = 4_096
+    ocr_dpi: int = 200
+    ocr_image_coverage_threshold: float = 70.0
 
     # --- Phase 6 RAG -------------------------------------------------------
     # 使用 Ollama 本地 embedding；默认 bge-m3 适合中文资料。

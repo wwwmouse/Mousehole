@@ -1,3 +1,5 @@
+# 模块职责：Workspace 的 API DTO。
+
 from __future__ import annotations
 
 import uuid

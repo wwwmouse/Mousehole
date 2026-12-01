@@ -1,3 +1,5 @@
+# 接口职责：文件 RAG 索引任务：创建/查询进度。
+
 from __future__ import annotations
 
 import uuid

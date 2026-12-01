@@ -1,3 +1,5 @@
+# 接口职责：健康检查（含数据库连通性），供前端与运维探活。
+
 from __future__ import annotations
 
 from fastapi import APIRouter

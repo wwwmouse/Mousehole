@@ -21,15 +21,12 @@ from app.modules.artifact import service as artifact_service
 from app.modules.context import service as context_service
 from app.modules.document import service as document_service
 from app.modules.execution import service as execution_service
-from app.modules.execution.scheduler import scheduler
+from app.modules.execution.scheduler import enqueue_safely
 from app.modules.file import storage as storage_module
 from app.modules.file.models import File
-from app.modules.model import service as model_service
 from app.modules.ocr import service as ocr_service
-from app.modules.skill import service as skill_service
 from app.modules.task.models import Task
-from app.modules.workspace.models import Workspace
-from app.shared.exceptions import AppError, NotFoundError
+from app.shared.exceptions import AppError
 
 DEFAULT_READ_CHARS = 12_000
 MAX_READ_CHARS = 40_000
@@ -303,45 +300,25 @@ def _save_artifact(session: Session, task: Task, arguments: dict) -> dict:
 
 
 async def _create_execution(session: Session, task: Task, arguments: dict) -> dict:
-    skill = skill_service.resolve_skill(
-        session, str(arguments.get("skill_id") or "") or None
-    )
-    provider, model, _config = model_service.resolve_model(
-        task.model_provider, task.model_name
-    )
-    workspace = session.get(Workspace, task.workspace_id)
-    temperature = (
-        task.temperature
-        if task.temperature is not None
-        else (workspace.default_temperature if workspace else None)
-    )
-    max_tokens = (
-        task.max_tokens
-        if task.max_tokens is not None
-        else (workspace.default_max_tokens if workspace else None)
-    )
-    from app.shared.defaults import DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE
+    """启动一次正式 Execution。
 
-    execution = execution_service.create_execution(
+    创建逻辑与 HTTP 接口共用 `execution_service.start_execution`（Skill/模型/
+    参数默认值只解析一次）；入队失败时仍如实返回 pending 状态。
+    """
+    execution = execution_service.start_execution(
         session,
-        task=task,
-        model_provider=provider,
-        model_name=model,
-        temperature=temperature if temperature is not None else DEFAULT_TEMPERATURE,
-        max_tokens=max_tokens if max_tokens is not None else DEFAULT_MAX_TOKENS,
-        input_summary=f"{task.title} · {skill.name}",
-        skill_id=skill.id,
-        skill_name=skill.name,
+        task,
+        skill_id=str(arguments.get("skill_id") or "") or None,
     )
-    session.commit()
-    try:
-        await scheduler.enqueue(execution.id)
-    except RuntimeError:
-        pass
+    queued = await enqueue_safely(execution.id)
+    summary = f"已启动执行「{execution.skill_name}」（{execution.id}）"
+    if not queued:
+        summary += "；调度器未启动，Execution 保持 pending"
     return _result(
         True,
-        f"已启动执行「{skill.name}」（{execution.id}）",
+        summary,
         execution_id=str(execution.id),
         execution_status=execution.status,
-        skill_name=skill.name,
+        skill_name=execution.skill_name,
+        queued=queued,
     )

@@ -1,3 +1,5 @@
+# 模块职责：Chat 与消息相关 API DTO。
+
 from __future__ import annotations
 
 import uuid

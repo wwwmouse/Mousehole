@@ -1,3 +1,5 @@
+# 模块职责：Skill / SkillFile / TaskSkill 表定义。
+
 from __future__ import annotations
 
 import uuid

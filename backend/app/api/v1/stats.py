@@ -1,3 +1,5 @@
+# 接口职责：首页统计概览（对话轮次、执行数、token、近期成果）。
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Query

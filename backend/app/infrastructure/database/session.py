@@ -1,3 +1,7 @@
+# 模块职责：数据库引擎、Session 工厂与请求级 Session 依赖。
+# 对外函数：get_engine / get_session_factory / get_db / dispose_engine。
+# 说明：数据库短暂不可用时由 API 层调用 dispose_engine() 重建连接池。
+
 from __future__ import annotations
 
 from collections.abc import Iterator

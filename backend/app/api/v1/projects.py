@@ -1,3 +1,5 @@
+# 接口职责：Project CRUD、项目文件列表/关联、项目私有文件上传。
+
 from __future__ import annotations
 
 import uuid

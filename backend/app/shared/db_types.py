@@ -1,3 +1,5 @@
+# 模块职责：跨数据库类型适配（PostgreSQL 用原生 UUID/JSONB，SQLite 用通用类型）。
+
 from __future__ import annotations
 
 from sqlalchemy import JSON, Uuid

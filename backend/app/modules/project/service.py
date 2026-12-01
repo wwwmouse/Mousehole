@@ -1,3 +1,6 @@
+# 模块职责：Project 业务：创建/更新/删除、项目文件关联与项目私有文件上传。
+# 规则：项目下有 Task 时拒绝删除；删除后清理无引用的私有文件。
+
 from __future__ import annotations
 
 import uuid
@@ -6,7 +9,6 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
 
 from app.core.config import get_settings
-from app.modules.file import repository as file_repository
 from app.modules.file import service as file_service
 from app.modules.file.schemas import FileRead
 from app.modules.project import repository
@@ -131,9 +133,8 @@ def add_project_file(
     session: Session, project_id: uuid.UUID, file_id: uuid.UUID
 ) -> ProjectFileRead:
     get_project(session, project_id)
-    file = file_repository.get(session, file_id)
-    if file is None or file.status != "active":
-        raise NotFoundError("文件不存在或已删除", details={"file_id": str(file_id)})
+    # 跨模块读文件走 file 模块公开 Service，不直接碰它的 repository。
+    file = file_service.get_file(session, file_id)
     if repository.get_project_file(session, project_id, file_id) is not None:
         raise ConflictError("文件已在项目上下文中", details={"file_id": str(file_id)})
     link = repository.add_file(session, project_id, file_id)

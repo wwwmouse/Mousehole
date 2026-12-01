@@ -1,3 +1,5 @@
+# 接口职责：成果系列/版本读取、重命名、下载、删除与导出到 Library。
+
 from __future__ import annotations
 
 import uuid
@@ -67,9 +69,8 @@ def rename_series(
     series_id: uuid.UUID, payload: SeriesUpdate, db: DbSession
 ) -> ArtifactSeriesRead:
     series = artifact_service.get_series(db, series_id)
+    # 事务由 Service 负责提交；API 只做 DTO 转换。
     updated = artifact_service.rename_series(db, series, payload.title)
-    db.commit()
-    db.refresh(updated)
     return ArtifactSeriesRead.model_validate(updated)
 
 
@@ -111,5 +112,4 @@ def download_artifact(artifact_id: uuid.UUID, db: DbSession):
 @router.delete("/artifacts/{artifact_id}", status_code=204)
 def delete_artifact(artifact_id: uuid.UUID, db: DbSession) -> Response:
     artifact_service.delete_artifact(db, artifact_id)
-    db.commit()
     return Response(status_code=204)

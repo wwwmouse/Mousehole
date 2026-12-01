@@ -1,3 +1,5 @@
+# 接口职责：Skill 库 CRUD、Skill 文件附件、Task↔Skill 引用。
+
 from __future__ import annotations
 
 import uuid
@@ -36,8 +38,6 @@ def create_skill(payload: SkillCreate, db: DbSession) -> SkillRead:
         instruction=payload.instruction,
         system_prompt=payload.system_prompt,
     )
-    db.commit()
-    db.refresh(skill)
     return SkillRead.model_validate(skill)
 
 
@@ -54,8 +54,6 @@ def update_skill(
         instruction=payload.instruction,
         system_prompt=payload.system_prompt,
     )
-    db.commit()
-    db.refresh(updated)
     return SkillRead.model_validate(updated)
 
 
@@ -63,7 +61,6 @@ def update_skill(
 def delete_skill(skill_id: uuid.UUID, db: DbSession) -> Response:
     skill = skill_service.get_skill(db, str(skill_id))
     skill_service.delete_skill(db, skill)
-    db.commit()
     return Response(status_code=204)
 
 
@@ -95,7 +92,6 @@ def add_skill_file(
     skill = skill_service.get_skill(db, str(skill_id))
     file_row = file_service.get_file(db, payload.file_id)
     link = skill_service.add_skill_file(db, skill, file_row, payload.path)
-    db.commit()
     return SkillFileRead(
         file_id=file_row.id,
         filename=file_row.filename,
@@ -112,7 +108,6 @@ def remove_skill_file(
 ) -> Response:
     skill = skill_service.get_skill(db, str(skill_id))
     skill_service.remove_skill_file(db, skill.id, file_id)
-    db.commit()
     return Response(status_code=204)
 
 
@@ -135,7 +130,6 @@ def add_task_skill(
     task = task_service.get_task(db, task_id)
     skill = skill_service.get_skill(db, str(payload.skill_id))
     skill_service.add_task_skill(db, task, skill)
-    db.commit()
     return SkillRead.model_validate(skill)
 
 
@@ -145,5 +139,4 @@ def remove_task_skill(
 ) -> Response:
     task_service.get_task(db, task_id)
     skill_service.remove_task_skill(db, task_id, skill_id)
-    db.commit()
     return Response(status_code=204)

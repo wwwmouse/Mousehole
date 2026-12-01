@@ -1,3 +1,6 @@
+# 模块职责：Task 业务：创建/更新/删除、Project 绑定规则、删除时的依赖清理。
+# 硬规则：Task 一旦绑定 Project 不可变更/解除；删除按依赖顺序显式清理子表。
+
 from __future__ import annotations
 
 import uuid
@@ -5,7 +8,7 @@ import uuid
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.modules.project import repository as project_repository
+from app.modules.project import service as project_service
 from app.modules.task import repository
 from app.modules.task.models import Task
 from app.modules.task.schemas import TaskCreate, TaskRead, TaskUpdate
@@ -37,9 +40,7 @@ def _apply_project_binding(
                 details={"current_project_id": str(task.project_id)},
             )
         return
-    project = project_repository.get(session, new_project_id)
-    if project is None:
-        raise NotFoundError("项目不存在", details={"project_id": str(new_project_id)})
+    project = project_service.get_project(session, new_project_id)
     if project.workspace_id != task.workspace_id:
         raise UnprocessableError(
             "Task 与 Project 必须属于同一个 Workspace",
@@ -53,11 +54,7 @@ def _workspace_id_for(
 ) -> tuple[uuid.UUID, uuid.UUID | None]:
     settings = get_settings()
     if payload.project_id is not None:
-        project = project_repository.get(session, payload.project_id)
-        if project is None:
-            raise NotFoundError(
-                "项目不存在", details={"project_id": str(payload.project_id)}
-            )
+        project = project_service.get_project(session, payload.project_id)
         if (
             payload.workspace_id is not None
             and payload.workspace_id != project.workspace_id

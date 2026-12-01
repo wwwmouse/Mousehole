@@ -1,3 +1,5 @@
+# 接口职责：Workspace 读取与默认值更新（模型默认值、上下文预算）。
+
 from __future__ import annotations
 
 import uuid

@@ -1,3 +1,5 @@
+# 接口职责：PDF 页面准备任务：创建/查询进度/分页读取页文本。
+
 from __future__ import annotations
 
 import uuid

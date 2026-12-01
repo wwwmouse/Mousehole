@@ -1,3 +1,5 @@
+# 模块职责：成果系列与版本的数据库查询/写入（版本号递增由 repository 计算）。
+
 from __future__ import annotations
 
 import uuid

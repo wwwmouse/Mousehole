@@ -1,3 +1,5 @@
+# 模块职责：文件相关 API DTO（含 Task 文件上下文响应）。
+
 from __future__ import annotations
 
 import uuid

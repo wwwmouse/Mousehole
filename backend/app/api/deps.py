@@ -1,3 +1,5 @@
+# 模块职责：FastAPI 依赖注入（请求级 Session、SSE 用的 Session 工厂）。
+
 from __future__ import annotations
 
 from typing import Annotated

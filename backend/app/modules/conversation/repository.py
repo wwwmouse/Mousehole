@@ -1,3 +1,5 @@
+# 模块职责：Conversation / Message 的数据库查询与写入（sequence 递增由这里算）。
+
 from __future__ import annotations
 
 import uuid

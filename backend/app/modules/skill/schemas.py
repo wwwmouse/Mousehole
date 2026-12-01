@@ -1,3 +1,5 @@
+# 模块职责：Skill 与 Skill 文件/引用相关 API DTO。
+
 from __future__ import annotations
 
 import uuid

@@ -1,3 +1,5 @@
+# 模块职责：Project 表定义；status 用 CHECK 约束限定 active/archived。
+
 from __future__ import annotations
 
 import uuid

@@ -1,3 +1,5 @@
+# 接口职责：Task CRUD 与列表（附带最后消息时间）。
+
 from __future__ import annotations
 
 import uuid

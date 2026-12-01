@@ -1,3 +1,5 @@
+# 模块职责：Provider/模型相关 API DTO。
+
 from __future__ import annotations
 
 from pydantic import BaseModel, Field

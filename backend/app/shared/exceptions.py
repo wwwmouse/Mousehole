@@ -1,3 +1,6 @@
+# 模块职责：统一业务异常 AppError 及子类，API 层映射为统一错误 envelope。
+# 约定：失败必须显式抛出，不允许用空字符串/默认值伪装成功。
+
 from __future__ import annotations
 
 from typing import Any

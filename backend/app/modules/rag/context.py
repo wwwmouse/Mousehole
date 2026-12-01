@@ -185,4 +185,6 @@ def build_chat_context(
         text="\n\n".join(lines),
         files=files,
         citations=citations,
+        # 来源路径标记：本轮上下文来自检索片段，而不是文件全文。
+        kind="rag",
     )

@@ -1,3 +1,5 @@
+# 模块职责：Task 的数据库查询与写入（不含业务规则）。
+
 from __future__ import annotations
 
 import uuid

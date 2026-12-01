@@ -1,3 +1,5 @@
+# 模块职责：Task 表定义；模型参数为空表示继承 Workspace 默认值。
+
 from __future__ import annotations
 
 import uuid

@@ -1,3 +1,5 @@
+# 模块职责：ArtifactSeries / Artifact 表定义；版本只追加，current 指针指向当前版本。
+
 from __future__ import annotations
 
 import uuid

@@ -1,3 +1,6 @@
+# 接口职责：Chat 消息查询、上下文分界设置、SSE 流式发送。
+# 说明：一轮对话的编排在 conversation.chat_turn，本层只把领域事件转成 SSE 帧。
+
 from __future__ import annotations
 
 import json

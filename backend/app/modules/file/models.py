@@ -1,3 +1,5 @@
+# 模块职责：File / ProjectFile / TaskFileOverride 表定义（文件只存一份，引用分离）。
+
 from __future__ import annotations
 
 import uuid

@@ -1,3 +1,5 @@
+# 接口职责：列出已配置 Provider 下的可用模型。
+
 from __future__ import annotations
 
 from fastapi import APIRouter

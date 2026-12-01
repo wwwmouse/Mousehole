@@ -1,3 +1,5 @@
+# 接口职责：Global Library 文件上传/查询/内容/原始字节/删除（删除受引用保护）。
+
 """Global Library file API.
 
 Contract:

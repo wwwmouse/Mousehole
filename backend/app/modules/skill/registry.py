@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.modules.task.models import Task
 from app.shared.exceptions import NotFoundError
 
 DEFAULT_SKILL_ID = "multi_doc_analysis"
@@ -22,7 +21,9 @@ class SkillDefinition:
     description: str
     output_type: str
     system_prompt: str
-    prompt_template: str
+    # 输出要求（写入 user prompt 的「## 输出要求」段）。与 system_prompt 一起
+    # 构成内置 Skill 的唯一事实源：DB 种子与运行期回退都从这里取。
+    instruction: str
 
 
 ANALYSIS_SYSTEM = (
@@ -67,50 +68,16 @@ SKILL_DESIGN_INSTRUCTION = """请把当前 Task 的工作提炼成一个可复�
 - 如果当前对话不足以还原流程，只输出一行“需要补充：……”并向用户提问，不要编造；
 - 不要调用工具，不要保存成果。"""
 
-SKILL_DESIGN_TEMPLATE = """## 任务
-{title}
+ANALYSIS_INSTRUCTION = (
+    "请输出一份结构化的 Markdown 分析报告，包含：概述、关键要点、"
+    "资料之间的关系或差异、结论与建议、引用的资料清单。"
+    "只使用提供的资料，引用时标明文件名。"
+)
 
-{description}
-
-## 资料
-{context}
-
-## 输出要求
-{instruction}"""
-
-ANALYSIS_TEMPLATE = """## 任务
-{title}
-
-{description}
-
-## 资料
-{context}
-
-## 输出要求
-请输出一份结构化的 Markdown 分析报告，包含：
-1. 概述
-2. 关键要点（分条）
-3. 资料之间的关系或差异
-4. 结论与建议
-5. 引用的资料清单（文件名）
-
-要求：只使用上述资料中的信息；引用资料时标明文件名。"""
-
-SUMMARY_TEMPLATE = """## 任务
-{title}
-
-{description}
-
-## 资料
-{context}
-
-## 输出要求
-请输出一份 Markdown 总结，包含：
-1. 一句话结论
-2. 核心要点（不超过 8 条）
-3. 资料清单（文件名）
-
-要求：只使用上述资料中的信息，简洁、不编造。"""
+SUMMARY_INSTRUCTION = (
+    "请输出一份 Markdown 总结，包含：一句话结论、核心要点（不超过 8 条）、"
+    "资料清单。只使用提供的资料，简洁、不编造。"
+)
 
 
 SKILLS: dict[str, SkillDefinition] = {
@@ -120,7 +87,7 @@ SKILLS: dict[str, SkillDefinition] = {
         description="基于 Task 可用文件做结构化分析，产出 Markdown 报告。",
         output_type="text/markdown",
         system_prompt=ANALYSIS_SYSTEM,
-        prompt_template=ANALYSIS_TEMPLATE,
+        instruction=ANALYSIS_INSTRUCTION,
     ),
     "content_summary": SkillDefinition(
         id="content_summary",
@@ -128,7 +95,7 @@ SKILLS: dict[str, SkillDefinition] = {
         description="对 Task 可用文件做简洁总结，产出 Markdown 摘要。",
         output_type="text/markdown",
         system_prompt=SUMMARY_SYSTEM,
-        prompt_template=SUMMARY_TEMPLATE,
+        instruction=SUMMARY_INSTRUCTION,
     ),
     "skill_design": SkillDefinition(
         id="skill_design",
@@ -136,7 +103,7 @@ SKILLS: dict[str, SkillDefinition] = {
         description="把一次任务或对话提炼成可复制到新建 Skill 界面的 Markdown 技能卡。",
         output_type="text/markdown",
         system_prompt=SKILL_DESIGN_SYSTEM,
-        prompt_template=SKILL_DESIGN_TEMPLATE,
+        instruction=SKILL_DESIGN_INSTRUCTION,
     ),
 }
 
@@ -153,17 +120,3 @@ def get_skill(skill_id: str | None = None) -> SkillDefinition:
         raise NotFoundError("未知的 Skill", details={"skill_id": skill_id})
     return skill
 
-
-def render_messages(
-    skill: SkillDefinition, task: Task, context_text: str
-) -> list[dict[str, str]]:
-    description = task.description.strip() if task.description else "（无额外说明）"
-    user_content = skill.prompt_template.format(
-        title=task.title,
-        description=description,
-        context=context_text,
-    )
-    return [
-        {"role": "system", "content": skill.system_prompt},
-        {"role": "user", "content": user_content},
-    ]

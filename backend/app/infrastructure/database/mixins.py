@@ -1,3 +1,5 @@
+# 模块职责：核心实体共用的 UTC 时间戳列（created_at / updated_at）。
+
 from __future__ import annotations
 
 from datetime import datetime

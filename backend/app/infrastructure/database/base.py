@@ -1,3 +1,5 @@
+# 模块职责：SQLAlchemy 声明基类与约束命名规范；保证迁移里的约束名可复现。
+
 from __future__ import annotations
 
 from sqlalchemy import MetaData

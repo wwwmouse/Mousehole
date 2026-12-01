@@ -22,7 +22,11 @@ from app.modules.execution.models import (
     ExecutionStep,
 )
 from app.modules.file.models import File
+from app.modules.model import service as model_service
+from app.modules.skill import service as skill_service
 from app.modules.task.models import Task
+from app.modules.workspace.models import Workspace
+from app.shared.defaults import DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE
 from app.shared.enums import (
     SNAPSHOT_SOURCE_TYPES,
     SNAPSHOT_USAGE_MODES,
@@ -78,6 +82,53 @@ def create_execution(
         max_tokens=max_tokens,
         input_summary=input_summary,
     )
+    return execution
+
+
+def start_execution(
+    session: Session,
+    task: Task,
+    *,
+    skill_id: str | None = None,
+) -> Execution:
+    """创建一次待执行的 Execution：解析 Skill/模型/参数并提交事务。
+
+    这是 API 与 Chat 工具共用的唯一创建入口，避免“默认值回退”逻辑在多处
+    漂移。函数同步执行且以 commit 结束；入队需要事件循环，由异步调用方
+    再调用 `scheduler.enqueue_safely`。
+
+    参数：
+    - task：已加载的 Task；模型参数为 None 时按 Workspace → 全局默认回退。
+    - skill_id：Skill 主键或内置 code；None 表示使用 Skill 库默认。
+    """
+    skill = skill_service.resolve_skill(session, skill_id)
+    provider, model, _config = model_service.resolve_model(
+        task.model_provider, task.model_name
+    )
+    workspace = session.get(Workspace, task.workspace_id)
+    temperature = task.temperature
+    if temperature is None and workspace is not None:
+        temperature = workspace.default_temperature
+    if temperature is None:
+        temperature = DEFAULT_TEMPERATURE
+    max_tokens = task.max_tokens
+    if max_tokens is None and workspace is not None:
+        max_tokens = workspace.default_max_tokens
+    if max_tokens is None:
+        max_tokens = DEFAULT_MAX_TOKENS
+    execution = create_execution(
+        session,
+        task=task,
+        model_provider=provider,
+        model_name=model,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        input_summary=f"{task.title} · {skill.name}",
+        skill_id=skill.id,
+        skill_name=skill.name,
+    )
+    session.commit()
+    session.refresh(execution)
     return execution
 
 
@@ -145,6 +196,17 @@ def fail(
 def cancel(session: Session, execution: Execution) -> Execution:
     """User-initiated cancellation is not a failure; no error is recorded."""
     return transition(session, execution, ExecutionStatus.CANCELLED.value)
+
+
+def cancel_pending(session: Session, execution: Execution) -> Execution:
+    """取消尚未开始的 Execution 并提交事务（HTTP 请求路径使用）。
+
+    Pipeline 内部仍使用 `cancel()` + 自己的 commit，避免长流程被强行拆事务。
+    """
+    cancel(session, execution)
+    session.commit()
+    session.refresh(execution)
+    return execution
 
 
 # --- key execution steps -------------------------------------------------

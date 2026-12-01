@@ -1,3 +1,6 @@
+# 模块职责：token usage 的规范化与累加（各 Provider 返回结构不一致时兜底）。
+# 对外函数：normalize_usage(raw) / add_usage(current, delta)。
+
 from __future__ import annotations
 
 from typing import Any

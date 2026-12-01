@@ -1,3 +1,6 @@
+# 模块职责：Skill 库业务：内置种子、CRUD、文件附件、Task 引用、执行期解析与 Prompt 组装。
+# 事实源：内置 Skill 的文案只定义在 registry.SKILLS，这里只负责落库与回退。
+
 from __future__ import annotations
 
 import uuid
@@ -18,25 +21,17 @@ BUILTIN_IDS: dict[str, uuid.UUID] = {
     "skill_design": uuid.UUID("33333333-3333-4333-8333-333333333333"),
 }
 
+# 内置 Skill 的唯一事实源是 registry.SKILLS（含 instruction/system_prompt）。
+# 这里只转成「入库种子」需要的字段顺序，避免同一段文案写两处而漂移。
+# 键必须与 BUILTIN_IDS、registry.SKILLS 保持一致。
 BUILTIN_DEFINITIONS: dict[str, tuple[str, str, str, str]] = {
-    "multi_doc_analysis": (
-        "多文档分析",
-        "基于 Task 可用文件做结构化分析，产出 Markdown 报告。",
-        "请输出一份结构化的 Markdown 分析报告，包含：概述、关键要点、资料之间的关系或差异、结论与建议、引用的资料清单。只使用提供的资料，引用时标明文件名。",
-        builtin_registry.ANALYSIS_SYSTEM,
-    ),
-    "content_summary": (
-        "内容摘要",
-        "对 Task 可用文件做简洁总结，产出 Markdown 摘要。",
-        "请输出一份 Markdown 总结，包含：一句话结论、核心要点（不超过 8 条）、资料清单。只使用提供的资料，简洁、不编造。",
-        builtin_registry.SUMMARY_SYSTEM,
-    ),
-    "skill_design": (
-        "流程沉淀",
-        "把一次任务或对话提炼成可复制到新建 Skill 界面的 Markdown 技能卡。",
-        builtin_registry.SKILL_DESIGN_INSTRUCTION,
-        builtin_registry.SKILL_DESIGN_SYSTEM,
-    ),
+    code: (
+        definition.name,
+        definition.description,
+        definition.instruction,
+        definition.system_prompt,
+    )
+    for code, definition in builtin_registry.SKILLS.items()
 }
 
 PROMPT_BASE = """## 任务
@@ -125,20 +120,8 @@ def get_skill(session: Session, skill_id: str) -> Skill:
     return skill
 
 
-BUILTIN_INSTRUCTIONS: dict[str, str] = {
-    "multi_doc_analysis": (
-        "请输出一份结构化的 Markdown 分析报告，包含概述、关键要点、"
-        "资料之间的关系或差异、结论与建议、引用的资料清单。只使用提供的资料，引用时标明文件名。"
-    ),
-    "content_summary": (
-        "请输出一份 Markdown 总结，包含一句话结论、核心要点（不超过 8 条）、"
-        "资料清单。只使用提供的资料，简洁、不编造。"
-    ),
-    "skill_design": builtin_registry.SKILL_DESIGN_INSTRUCTION,
-}
-
-
 def _builtin_resolved(code: str) -> ResolvedSkill:
+    """运行期回退：只在 DB 尚无对应内置 Skill 时使用 registry 定义。"""
     definition = builtin_registry.SKILLS.get(code)
     if definition is None:
         raise NotFoundError("Skill 不存在", details={"skill_id": code})
@@ -146,7 +129,7 @@ def _builtin_resolved(code: str) -> ResolvedSkill:
         id=definition.id,
         name=definition.name,
         system_prompt=definition.system_prompt,
-        instruction=BUILTIN_INSTRUCTIONS.get(code, "请输出结构化的 Markdown 内容。"),
+        instruction=definition.instruction,
         output_type=definition.output_type,
     )
 
@@ -204,6 +187,8 @@ def create_skill(
     )
     session.add(skill)
     session.flush()
+    session.commit()
+    session.refresh(skill)
     return skill
 
 
@@ -228,6 +213,8 @@ def update_skill(
     if system_prompt is not None:
         skill.system_prompt = system_prompt
     session.flush()
+    session.commit()
+    session.refresh(skill)
     return skill
 
 
@@ -239,6 +226,7 @@ def delete_skill(session: Session, skill: Skill) -> None:
         session.delete(link)
     session.delete(skill)
     session.flush()
+    session.commit()
 
 
 # --- Skill assets (files / folders) --------------------------------------
@@ -264,10 +252,12 @@ def add_skill_file(
         if path:
             existing.path = path
         session.flush()
+        session.commit()
         return existing
     link = SkillFile(skill_id=skill.id, file_id=file.id, path=path)
     session.add(link)
     session.flush()
+    session.commit()
     return link
 
 
@@ -279,6 +269,7 @@ def remove_skill_file(
         raise NotFoundError("Skill 未关联该文件")
     session.delete(link)
     session.flush()
+    session.commit()
 
 
 def get_skill_file(session: Session, skill_id: uuid.UUID, file_id: uuid.UUID) -> File:
@@ -315,6 +306,7 @@ def add_task_skill(session: Session, task: Task, skill: Skill) -> TaskSkill:
     link = TaskSkill(task_id=task.id, skill_id=skill.id)
     session.add(link)
     session.flush()
+    session.commit()
     return link
 
 
@@ -330,3 +322,4 @@ def remove_task_skill(
         raise NotFoundError("该 Skill 未被 Task 引用")
     session.delete(link)
     session.flush()
+    session.commit()

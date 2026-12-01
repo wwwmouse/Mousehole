@@ -1,3 +1,5 @@
+# 模块职责：Workspace 的数据库查询（单例语义由 Service 保证）。
+
 from __future__ import annotations
 
 import uuid

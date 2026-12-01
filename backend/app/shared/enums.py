@@ -1,3 +1,6 @@
+# 模块职责：状态与角色的字符串枚举；数据库用 VARCHAR + CHECK 约束落库。
+# 对外类型：ProjectStatus / TaskStatus / FileStatus / ExecutionStatus / ...
+
 from __future__ import annotations
 
 from enum import StrEnum

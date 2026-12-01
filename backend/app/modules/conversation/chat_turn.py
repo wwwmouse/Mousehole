@@ -67,6 +67,9 @@ class ChatTurnPlan:
     max_tokens: int
     disable_thinking: bool
     skill_meta: dict | None
+    # 本轮资料上下文的来源路径与降级原因，用于 SSE/消息元数据透出。
+    context_kind: str | None
+    context_degraded_reason: str | None
     request_started: float
 
 
@@ -230,6 +233,10 @@ async def prepare_chat_turn(
         max_tokens=max_tokens,
         disable_thinking=disable_thinking,
         skill_meta=skill_meta,
+        context_kind=file_context.kind if file_context is not None else None,
+        context_degraded_reason=(
+            file_context.degraded_reason if file_context is not None else None
+        ),
         request_started=request_started,
     )
 
@@ -244,6 +251,12 @@ async def run_chat_turn(
     created_executions: list[str] = []
     tool_trace: list[dict] = []
     tools_ok = plan.work_mode
+    # 降级必须可见：任何“能力没生效”的事实都要进入 done 事件与消息元数据。
+    degraded: list[dict] = []
+    if plan.context_degraded_reason:
+        degraded.append(
+            {"kind": "context", "reason": plan.context_degraded_reason}
+        )
     messages_for_model: list[dict[str, Any]] = list(
         plan.messages_tools if plan.work_mode else plan.messages_plain
     )
@@ -367,6 +380,15 @@ async def run_chat_turn(
                 getattr(exc, "details", None),
             )
             tools_ok = False
+            degraded.append(
+                {
+                    "kind": "tools",
+                    "reason": (
+                        f"工具调用不可用（{exc.__class__.__name__}），"
+                        "本轮已降级为普通对话"
+                    ),
+                }
+            )
             messages_for_model = list(plan.messages_plain)
 
         async def _clean_answer(target_messages: list[dict]) -> str | None:
@@ -501,6 +523,12 @@ async def run_chat_turn(
                     "citations": citations,
                     "citation_status": citation_info["status"],
                     "invalid_source_ids": citation_info["invalid_source_ids"],
+                    # 上下文来源与降级原因：事后可核对“这条回答到底用了什么”。
+                    "context": {
+                        "kind": plan.context_kind,
+                        "degraded_reason": plan.context_degraded_reason,
+                    },
+                    "degraded": degraded,
                 },
             )
             task_usage = conversation_service.bump_task_usage(
@@ -536,5 +564,8 @@ async def run_chat_turn(
             "executions": created_executions,
             "citations": citations,
             "citation_status": citation_info["status"],
+            "context_kind": plan.context_kind,
+            # 非空表示本轮有降级（工具不可用 / RAG 回退全文），前端应显式提示。
+            "degraded": degraded,
         },
     )

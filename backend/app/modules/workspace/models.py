@@ -1,3 +1,5 @@
+# 模块职责：Workspace 表定义；模型默认值与上下文预算允许为空（空 = 回退全局默认）。
+
 from __future__ import annotations
 
 import uuid

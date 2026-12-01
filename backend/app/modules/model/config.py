@@ -1,3 +1,5 @@
+# 模块职责：Provider 配置的读写（JSON 文件 + 内置定义），Key 只以掩码对外。
+
 from __future__ import annotations
 
 import json

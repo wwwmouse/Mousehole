@@ -54,9 +54,18 @@ SOURCE_LABELS = {
 
 @dataclass
 class ChatFileContext:
+    """注入模型的资料上下文。
+
+    kind 标明来源路径：`rag`（检索片段，带 [S#] 编号）或 `full_text`
+    （文件全文 / 页文本，按预算截断）。degraded_reason 非空表示本轮发生了
+    降级（例如 RAG 抛错后回退全文），必须透出到 SSE/消息元数据，不能只写日志。
+    """
+
     text: str
     files: list[dict] = field(default_factory=list)
     citations: list[dict] = field(default_factory=list)
+    kind: str = "full_text"
+    degraded_reason: str | None = None
 
 
 def _read_excerpt(storage, file_row: File) -> str:
@@ -252,8 +261,12 @@ def _try_rag_context(
     budget_tokens: int,
     *,
     queries: list[str] | None = None,
-) -> ChatFileContext | None:
-    """优先使用已索引分片；索引不足或 embedding 失败时回退全文。"""
+) -> tuple[ChatFileContext | None, str | None]:
+    """优先使用已索引分片，返回 (上下文, 降级原因)。
+
+    - 没有可用文件、或已索引块未到 `rag_min_chunks`：按设计走全文，原因为 None；
+    - RAG 链路抛错：返回 None + 降级原因，调用方必须把它透出，不能假装成功。
+    """
     file_ids = []
     seen: set[str] = set()
     for file_row, _source, _path in entries:
@@ -262,13 +275,13 @@ def _try_rag_context(
             seen.add(key)
             file_ids.append(file_row.id)
     if not file_ids:
-        return None
+        return None, None
     try:
         from app.modules.rag import service as rag_service
 
         if not rag_service.should_use_rag(session, file_ids):
-            return None
-        return rag_service.build_chat_context(
+            return None, None
+        context = rag_service.build_chat_context(
             session,
             file_ids,
             query,
@@ -278,13 +291,14 @@ def _try_rag_context(
             ),
             queries=queries,
         )
-    except Exception:  # noqa: BLE001 - RAG 失败应回退到全文，不阻断聊天
+        return context, None
+    except Exception as exc:  # noqa: BLE001 - RAG 失败应回退到全文，不阻断聊天
         import logging
 
         logging.getLogger("mousehole.rag").exception(
             "chat RAG context failed; falling back to full text"
         )
-        return None
+        return None, f"RAG 检索失败（{exc.__class__.__name__}），已回退全文"
 
 
 def build_file_context(
@@ -299,8 +313,9 @@ def build_file_context(
 ) -> ChatFileContext | None:
     """Synchronous variant (tests, non-async callers)."""
     entries = _collect_entries(session, task, skill, extra_file_ids)
+    degraded_reason: str | None = None
     if query:
-        rag_context = _try_rag_context(
+        rag_context, degraded_reason = _try_rag_context(
             session,
             entries,
             query,
@@ -315,12 +330,15 @@ def build_file_context(
         for file_row, _source, _path in entries
         if ocr_service.get_pages_text(session, file_row.id) is not None
     }
-    return _render_context(
+    context = _render_context(
         entries,
         budget_tokens,
         lambda file_row: _read_text(session, storage, file_row),
         page_file_ids,
     )
+    if context is not None and degraded_reason:
+        context.degraded_reason = degraded_reason
+    return context
 
 
 async def _read_raw_async(storage, file_row: File, timeout_seconds: float) -> str:
@@ -351,8 +369,9 @@ async def build_file_context_async(
         else get_settings().parse_timeout_seconds
     )
     entries = _collect_entries(session, task, skill, extra_file_ids)
+    degraded_reason: str | None = None
     if query:
-        rag_context = _try_rag_context(
+        rag_context, degraded_reason = _try_rag_context(
             session,
             entries,
             query,
@@ -387,6 +406,9 @@ async def build_file_context_async(
             raise value
         return value
 
-    return _render_context(
+    context = _render_context(
         entries, budget_tokens, _read, page_file_ids
     )
+    if context is not None and degraded_reason:
+        context.degraded_reason = degraded_reason
+    return context

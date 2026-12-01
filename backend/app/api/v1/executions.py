@@ -1,3 +1,6 @@
+# 接口职责：Execution 创建/列表/详情/取消/SSE 事件。
+# 说明：业务规则（Skill/模型/参数、状态机）在 Execution Service，本层只做透传。
+
 from __future__ import annotations
 
 import asyncio
@@ -19,12 +22,8 @@ from app.modules.execution.schemas import (
     ExecutionSnapshotRead,
     ExecutionStepRead,
 )
-from app.modules.execution.scheduler import scheduler
-from app.modules.model import service as model_service
-from app.modules.skill import service as skill_service
+from app.modules.execution.scheduler import enqueue_safely, scheduler
 from app.modules.task import service as task_service
-from app.modules.workspace.models import Workspace
-from app.shared.defaults import DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE
 from app.shared.exceptions import ConflictError
 
 router = APIRouter()
@@ -46,45 +45,17 @@ async def create_execution(
     db: DbSession,
     payload: ExecutionCreate | None = None,
 ) -> ExecutionRead:
+    """创建一次 Execution。
+
+    业务规则（Skill/模型/参数解析 + 落库）全部在 Execution Service 中，
+    本层只做参数透传；入队失败会显式记录，Execution 保持 pending 等待
+    下次启动恢复，不伪装成已排队。
+    """
     task = task_service.get_task(db, task_id)
-    skill = skill_service.resolve_skill(db, payload.skill_id if payload else None)
-    provider, model, _config = model_service.resolve_model(
-        task.model_provider, task.model_name
+    execution = execution_service.start_execution(
+        db, task, skill_id=payload.skill_id if payload else None
     )
-    workspace = db.get(Workspace, task.workspace_id)
-    temperature = (
-        task.temperature
-        if task.temperature is not None
-        else (workspace.default_temperature if workspace else None)
-    )
-    max_tokens = (
-        task.max_tokens
-        if task.max_tokens is not None
-        else (workspace.default_max_tokens if workspace else None)
-    )
-    if temperature is None:
-        temperature = DEFAULT_TEMPERATURE
-    if max_tokens is None:
-        max_tokens = DEFAULT_MAX_TOKENS
-    execution = execution_service.create_execution(
-        db,
-        task=task,
-        model_provider=provider,
-        model_name=model,
-        temperature=temperature,
-        max_tokens=max_tokens,
-        input_summary=f"{task.title} · {skill.name}",
-        skill_id=skill.id,
-        skill_name=skill.name,
-    )
-    db.commit()
-    db.refresh(execution)
-    try:
-        await scheduler.enqueue(execution.id)
-    except RuntimeError:
-        # Scheduler is not running (e.g. tests without lifespan); execution
-        # stays pending and is picked up on the next startup.
-        pass
+    await enqueue_safely(execution.id)
     return ExecutionRead.model_validate(execution)
 
 
@@ -123,9 +94,7 @@ def cancel_execution(execution_id: uuid.UUID, db: DbSession) -> ExecutionRead:
     execution = execution_service.get_execution(db, execution_id)
     if execution.status == "pending":
         scheduler.request_cancel(execution.id)
-        execution_service.cancel(db, execution)
-        db.commit()
-        db.refresh(execution)
+        execution = execution_service.cancel_pending(db, execution)
     elif execution.status == "running":
         # Cooperative cancellation: the pipeline stops at the next checkpoint.
         scheduler.request_cancel(execution.id)

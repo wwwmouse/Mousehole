@@ -1,3 +1,5 @@
+# 模块职责：Execution 相关 API DTO。
+
 from __future__ import annotations
 
 import uuid

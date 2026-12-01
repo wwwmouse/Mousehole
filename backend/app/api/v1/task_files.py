@@ -1,3 +1,5 @@
+# 接口职责：Task 可用文件查询与 include/exclude 覆盖；含 Task 临时文件上传。
+
 """Task file-context API (inherited / included / excluded files).
 
 Contract:

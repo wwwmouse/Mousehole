@@ -1,3 +1,5 @@
+# 模块职责：OCR 任务与页文本的 API DTO。
+
 from __future__ import annotations
 
 import uuid

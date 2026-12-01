@@ -1,3 +1,5 @@
+# 接口职责：Provider 配置读取/更新与连通性测试；API Key 只返回掩码。
+
 from __future__ import annotations
 
 import httpx

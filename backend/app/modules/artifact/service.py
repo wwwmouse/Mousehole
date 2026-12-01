@@ -78,6 +78,7 @@ def rename_series(session: Session, series: ArtifactSeries, new_title: str) -> A
         raise ConflictError("同一 Task 下已存在同名成果系列", details={"title": title})
     series.title = title
     session.flush()
+    session.commit()
     return series
 
 
@@ -102,10 +103,12 @@ def delete_artifact(session: Session, artifact_id: uuid.UUID) -> None:
     if not remaining:
         session.delete(series)
         session.flush()
+        session.commit()
         return
     if series.current_artifact_id == artifact.id:
         series.current_artifact_id = remaining[0].id
     session.flush()
+    session.commit()
 
 
 def list_task_series(session: Session, task_id: uuid.UUID) -> list[ArtifactSeries]:

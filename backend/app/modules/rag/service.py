@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import get_settings
 from app.infrastructure.database.session import get_session_factory
 from app.modules.file import service as file_service
-from app.modules.ocr import repository as ocr_repository
+from app.modules.ocr import service as ocr_service
 from app.modules.rag import repository
 from app.modules.rag.chunker import split_pages
 from app.modules.rag.embeddings import EmbeddingClient
@@ -31,7 +31,7 @@ _BATCH_SIZE = 16
 
 def start_job(session: Session, file_id: uuid.UUID) -> IndexJob:
     file_row = file_service.get_file(session, file_id)
-    pages = ocr_repository.all_pages(session, file_id)
+    pages = ocr_service.list_all_pages(session, file_id)
     if not pages:
         raise UnprocessableError(
             "该文件还没有页文本，请先完成 OCR / 解析页面",
@@ -150,7 +150,7 @@ def run_job(
         owns_client = False
         try:
             file_row = file_service.get_file(session, job.file_id)
-            pages = ocr_repository.all_pages(session, job.file_id)
+            pages = ocr_service.list_all_pages(session, job.file_id)
             chunks = split_pages(
                 ((page.page_no, page.text) for page in pages),
                 chunk_size=get_settings().rag_chunk_size,

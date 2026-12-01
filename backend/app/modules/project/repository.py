@@ -1,3 +1,5 @@
+# 模块职责：Project 与 project_files 的数据库查询。
+
 from __future__ import annotations
 
 import uuid

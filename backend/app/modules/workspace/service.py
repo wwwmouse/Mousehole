@@ -1,3 +1,6 @@
+# 模块职责：Workspace 单例（含模型默认值与上下文预算）的读取与更新。
+# 对外函数：ensure_default_workspace / get_workspace / get_default_workspace / update_workspace。
+
 from __future__ import annotations
 
 import uuid

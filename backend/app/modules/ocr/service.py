@@ -13,13 +13,13 @@
 from __future__ import annotations
 
 import logging
-import os
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import pymupdf
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.config import get_settings
 from app.infrastructure.database.session import get_session_factory
 from app.modules.document.pdf_router import (
     ROUTE_OCR,
@@ -44,11 +44,13 @@ _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ocr-job")
 
 
 def _dpi() -> int:
-    return int(os.getenv("OCR_DPI", "200"))
+    """渲染 DPI：统一从 Settings 读取，避免与 .env/Docker 配置漂移。"""
+    return get_settings().ocr_dpi
 
 
 def _threshold() -> float:
-    return float(os.getenv("OCR_IMAGE_COVERAGE_THRESHOLD", "70"))
+    """扫描页判定阈值（图片覆盖率百分比，0–100）。"""
+    return get_settings().ocr_image_coverage_threshold
 
 
 def start_job(session: Session, file_id: uuid.UUID) -> OcrJob:
@@ -113,6 +115,11 @@ def list_pages(
             session, file_id, offset=offset, limit=limit
         ),
     )
+
+
+def list_all_pages(session: Session, file_id: uuid.UUID) -> list[FilePage]:
+    """返回文件的全部页文本行（供 RAG 索引等模块使用，不暴露 repository）。"""
+    return repository.all_pages(session, file_id)
 
 
 def get_pages_text(session: Session, file_id: uuid.UUID) -> str | None:
@@ -181,7 +188,7 @@ def run_job(
             if any(
                 route == ROUTE_OCR for route in routes.values()
             ) and client is None:
-                client = VlmOcrClient(VlmOcrConfig.from_env())
+                client = VlmOcrClient(VlmOcrConfig.from_settings())
                 owns_client = True
 
             doc = pymupdf.open(stream=data, filetype="pdf")

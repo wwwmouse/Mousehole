@@ -1,3 +1,5 @@
+# 模块职责：统计接口的 API DTO。
+
 from __future__ import annotations
 
 import uuid

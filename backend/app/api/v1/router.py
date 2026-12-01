@@ -1,3 +1,5 @@
+# 模块职责：/api/v1 路由注册表；新模块只在这里挂载，不在 main.py 散落。
+
 from fastapi import APIRouter
 
 from app.api.v1 import (

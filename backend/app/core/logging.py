@@ -1,3 +1,10 @@
+# 模块职责：日志格式、request-id 传播与敏感信息脱敏。
+# 对外函数：
+# - configure_logging(level)：幂等配置根 logger（重复调用安全）。
+# - redact(text)：把 API Key / Bearer / Token 等凭证替换为 ***。
+# 对外类型：
+# - RequestIDMiddleware：注入 X-Request-ID 并写入日志上下文。
+
 """Logging setup, request-id propagation and sensitive-data redaction (Phase 5 H2).
 
 Rules (AGENTS.md §4.7): API keys, full file contents and full prompts must never

@@ -1,3 +1,5 @@
+# 模块职责：首页统计（按本地日期聚合对话轮次、执行数、token 与近期成果）。
+
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone

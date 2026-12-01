@@ -1,3 +1,5 @@
+# 模块职责：文件与引用关系的数据库查询（内容寻址复用、引用计数）。
+
 from __future__ import annotations
 
 import uuid
