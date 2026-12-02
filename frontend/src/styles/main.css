@@ -119,6 +119,15 @@
   --content-max: 1220px;
   --gutter: 32px;
 
+  /* ---- spacing (4px base) ------------------------------------------------ */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
   /* ---- motion ------------------------------------------------------------ */
   --dur-1: 120ms;
   --dur-2: 200ms;
@@ -134,11 +143,10 @@
   --z-toast: 300;
 
   /* ---- type -------------------------------------------------------------- */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text',
-    'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC',
-    sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI',
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   --font-display: var(--font-sans);
-  --font-mono: 'JetBrains Mono', 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
+  --font-mono: 'Cascadia Code', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
 
   --text-2xs: 10.5px;
   --text-xs: 12px;
@@ -197,8 +205,9 @@ h1,
 h2,
 h3 {
   font-family: var(--font-display);
-  font-weight: 640;
-  letter-spacing: -0.025em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 
 #app {
@@ -356,7 +365,7 @@ input[type='search']::-webkit-search-cancel-button {
   background: transparent;
   color: var(--text);
   font-size: 13.5px;
-  font-weight: 550;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   cursor: pointer;
@@ -382,7 +391,7 @@ input[type='search']::-webkit-search-cancel-button {
   border-color: transparent;
   background: var(--gradient-accent);
   color: var(--accent-ink);
-  font-weight: 620;
+  font-weight: 600;
   box-shadow: 0 8px 24px -10px rgba(79, 124, 255, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
@@ -447,7 +456,7 @@ input[type='search']::-webkit-search-cancel-button {
   border-color: transparent;
   background: linear-gradient(115deg, #f0556d, #fb7185);
   color: #20070c;
-  font-weight: 620;
+  font-weight: 600;
   box-shadow: 0 8px 24px -10px rgba(251, 113, 133, 0.8);
 }
 
@@ -563,7 +572,7 @@ input[type='search']::-webkit-search-cancel-button {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.045);
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1;
   white-space: nowrap;
   transition:
@@ -601,7 +610,7 @@ input[type='search']::-webkit-search-cancel-button {
   border-radius: var(--radius);
   background: rgba(255, 255, 255, 0.035);
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -633,7 +642,7 @@ input[type='search']::-webkit-search-cancel-button {
   border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   background: rgba(255, 255, 255, 0.035);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -650,7 +659,7 @@ input[type='search']::-webkit-search-cancel-button {
 
 .panel--error__title {
   margin: 0;
-  font-weight: 620;
+  font-weight: 600;
   color: var(--danger);
 }
 

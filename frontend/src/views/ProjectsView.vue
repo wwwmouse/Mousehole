@@ -258,7 +258,7 @@ onMounted(() => {
   background: transparent;
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0.02em;
   outline: none;
 }
@@ -277,7 +277,7 @@ onMounted(() => {
   border-radius: 9px;
   background-color: rgba(0, 0, 0, 0.3);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   color: var(--text-secondary);
 }
@@ -289,7 +289,7 @@ onMounted(() => {
   margin-left: auto;
   padding-right: 3px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -411,7 +411,7 @@ onMounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 14px;
-  font-weight: 560;
+  font-weight: 600;
   letter-spacing: -0.015em;
   line-height: 1.35;
   color: var(--text);
@@ -421,7 +421,7 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0.005em;
   line-height: 1.4;
   color: var(--text-muted);
@@ -431,7 +431,7 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -441,7 +441,7 @@ onMounted(() => {
 
 .project-row__updated {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.06em;
   color: var(--text-faint);
   white-space: nowrap;

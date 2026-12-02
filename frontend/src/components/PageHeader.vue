@@ -69,7 +69,7 @@ withDefaults(
   gap: 5px;
   margin-bottom: 12px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-muted);

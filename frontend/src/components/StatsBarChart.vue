@@ -94,7 +94,7 @@ function isPeak(value: number): boolean {
   width: 34px;
   padding-bottom: 22px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.04em;
   line-height: 1;
   color: var(--text-faint);
@@ -232,7 +232,7 @@ function isPeak(value: number): boolean {
   height: 22px;
   padding-top: 7px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.02em;
   color: var(--text-muted);
   text-align: center;

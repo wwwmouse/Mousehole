@@ -184,7 +184,7 @@ function routeText(job: IndexJob): string {
 
 .knowledge-dock__name {
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -192,19 +192,19 @@ function routeText(job: IndexJob): string {
 
 .knowledge-dock__status {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--accent);
 }
 
 .knowledge-dock__meta {
   margin-top: 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
 .knowledge-dock__error {
   margin-top: 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: #ff9b9b;
 }

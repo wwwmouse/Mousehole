@@ -798,7 +798,7 @@ onBeforeUnmount(() => {
   gap: 9px;
   padding: 28px 2px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -815,7 +815,7 @@ onBeforeUnmount(() => {
   padding-bottom: 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -829,7 +829,7 @@ onBeforeUnmount(() => {
   background: rgba(122, 162, 255, 0.09);
   color: var(--accent-hover);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -841,7 +841,7 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   background: var(--warning-soft);
   color: var(--warning);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
 }
 
@@ -859,7 +859,7 @@ onBeforeUnmount(() => {
   border-left: 2px solid rgba(122, 162, 255, 0.5);
   border-radius: 10px;
   background: rgba(122, 162, 255, 0.05);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--text-muted);
 }
@@ -883,7 +883,7 @@ onBeforeUnmount(() => {
   background: rgba(34, 211, 238, 0.08);
   color: var(--aqua);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
   box-shadow: 0 0 18px -9px rgba(34, 211, 238, 0.9);
@@ -937,7 +937,7 @@ onBeforeUnmount(() => {
 
 .ocr-index .ocr-bar__text {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.04em;
   color: var(--text-faint);
 }
@@ -951,7 +951,7 @@ onBeforeUnmount(() => {
   padding: 0 10px;
   border-radius: 7px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -985,7 +985,7 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.22);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.75;
   color: var(--text-secondary);
   white-space: pre-wrap;
@@ -1002,7 +1002,7 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 20px 4px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -1032,7 +1032,7 @@ onBeforeUnmount(() => {
 }
 
 .knowledge-bar__hint {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -1118,7 +1118,7 @@ onBeforeUnmount(() => {
 
 .chunk-empty {
   padding: 16px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-muted);
   text-align: center;
 }
@@ -1144,7 +1144,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -1194,7 +1194,7 @@ onBeforeUnmount(() => {
 }
 
 .chunk-pager__info {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -1230,7 +1230,7 @@ onBeforeUnmount(() => {
 
 .card-desc {
   margin: 4px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--text-muted);
 }
@@ -1296,7 +1296,7 @@ onBeforeUnmount(() => {
 }
 
 .kb-running__row--muted {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -1306,7 +1306,7 @@ onBeforeUnmount(() => {
 }
 
 .kb-metric {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -1323,7 +1323,7 @@ onBeforeUnmount(() => {
 
 .kb-error__hint {
   margin: 8px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--text-muted);
 }
@@ -1337,7 +1337,7 @@ onBeforeUnmount(() => {
 
 .tag-empty {
   margin: 12px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -1407,7 +1407,7 @@ onBeforeUnmount(() => {
 
 .retag-confirm p {
   margin: 0 0 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--text-secondary);
 }
@@ -1449,7 +1449,7 @@ onBeforeUnmount(() => {
 
 .preview-note {
   margin: 10px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -1503,7 +1503,7 @@ onBeforeUnmount(() => {
 
 
 .preview-meta {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .kb-card .chip,
@@ -1513,11 +1513,11 @@ onBeforeUnmount(() => {
 }
 
 .chunk-item__head {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .ocr-bar {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 

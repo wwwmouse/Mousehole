@@ -638,7 +638,7 @@ onMounted(() => {
   min-width: 0;
   font-family: var(--font-display);
   font-size: 16px;
-  font-weight: 640;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.3;
   color: var(--text);
@@ -676,7 +676,7 @@ onMounted(() => {
   background: rgba(34, 211, 238, 0.08);
   color: var(--aqua);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -694,7 +694,7 @@ onMounted(() => {
   border-color: transparent;
   background: transparent;
   color: var(--text-faint);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .skill-card__actions .btn--ghost:not(:disabled):hover {
@@ -726,7 +726,7 @@ onMounted(() => {
 .skill-card__desc {
   display: block;
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--text-muted);
   transition: color var(--dur-2) var(--ease-soft);
@@ -747,7 +747,7 @@ onMounted(() => {
   border-left: 2px solid rgba(122, 162, 255, 0.32);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   background: rgba(255, 255, 255, 0.018);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.65;
   color: var(--text-muted);
   transition:
@@ -765,7 +765,7 @@ onMounted(() => {
   padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.055);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -809,7 +809,7 @@ onMounted(() => {
 
 .field__label {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -862,7 +862,7 @@ onMounted(() => {
   padding: 7px 9px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   transition:
     background var(--dur-1) var(--ease-soft),
@@ -886,7 +886,7 @@ onMounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.01em;
 }
 
@@ -898,7 +898,7 @@ onMounted(() => {
   background: var(--accent-soft);
   color: var(--accent-hover);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -910,7 +910,7 @@ onMounted(() => {
   color: var(--text-secondary);
   font: inherit;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   text-align: left;
   cursor: pointer;
   transition: color var(--dur-1) var(--ease-soft);
@@ -926,7 +926,7 @@ onMounted(() => {
   border-top: 1px solid rgba(255, 255, 255, 0.055);
   color: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   line-height: 1.7;
   letter-spacing: 0.03em;
 }
@@ -937,7 +937,7 @@ onMounted(() => {
 
 .delete-copy {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.7;
   color: var(--text-secondary);
 }

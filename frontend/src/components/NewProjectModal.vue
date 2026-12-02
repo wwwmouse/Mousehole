@@ -108,7 +108,7 @@ async function submit(): Promise<void> {
   align-items: baseline;
   gap: 6px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -117,7 +117,7 @@ async function submit(): Promise<void> {
 }
 
 .field__hint {
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 400;
   letter-spacing: 0.04em;
   text-transform: none;
@@ -172,7 +172,7 @@ async function submit(): Promise<void> {
   border-radius: 10px;
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }

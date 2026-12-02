@@ -783,7 +783,7 @@ onBeforeUnmount(() => {
 }
 
 .chat-usage__total {
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -795,7 +795,7 @@ onBeforeUnmount(() => {
 }
 
 .chat-usage__detail {
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.06em;
   color: var(--text-faint);
 }
@@ -815,7 +815,7 @@ onBeforeUnmount(() => {
 }
 
 .chat-context__text {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--text-muted);
 }
@@ -910,7 +910,7 @@ onBeforeUnmount(() => {
 
 .chat-message__role {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -923,7 +923,7 @@ onBeforeUnmount(() => {
 .chat-message__usage {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.06em;
   color: var(--text-faint);
 }
@@ -947,7 +947,7 @@ onBeforeUnmount(() => {
 .chat-message__placeholder {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-faint);
 }
 
@@ -1029,7 +1029,7 @@ onBeforeUnmount(() => {
 
 .message-citations__label {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -1061,7 +1061,7 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(251, 191, 36, 0.28);
   border-radius: 8px;
   background: rgba(251, 191, 36, 0.07);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   color: #f0d9a4;
 }
@@ -1081,7 +1081,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   padding: 6px 10px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -1110,7 +1110,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: baseline;
   gap: 7px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -1135,13 +1135,13 @@ onBeforeUnmount(() => {
 .thought-chain__detail {
   color: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
 }
 
 .thought-chain__direct {
   margin: 0;
   padding: 0 10px 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-faint);
 }
 
@@ -1160,7 +1160,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 7px 10px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #b9cdff;
@@ -1192,7 +1192,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: baseline;
   gap: 7px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -1226,7 +1226,7 @@ onBeforeUnmount(() => {
 .tool-event__summary {
   color: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
 }
 
 /* -------------------------------- empty ----------------------------------- */
@@ -1251,7 +1251,7 @@ onBeforeUnmount(() => {
 .chat-empty__title {
   margin: 4px 0 0;
   font-size: 16px;
-  font-weight: 620;
+  font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text);
 }
@@ -1272,7 +1272,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   margin: 4px 0;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -1329,15 +1329,15 @@ onBeforeUnmount(() => {
 
 .artifact-receipt__title {
   margin: 0;
-  font-size: 12.5px;
-  font-weight: 560;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text);
 }
 
 .artifact-receipt__meta {
   margin: 2px 0 0;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1442,7 +1442,7 @@ onBeforeUnmount(() => {
 
 .composer__hint {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.06em;
   color: var(--warning);
 }
@@ -1470,7 +1470,7 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
@@ -1496,7 +1496,7 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   cursor: pointer;
   transition:
@@ -1541,7 +1541,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text);
 }
@@ -1549,7 +1549,7 @@ onBeforeUnmount(() => {
 .skill-picker__label {
   margin: 0 0 8px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.06em;
   color: var(--text-faint);
 }
@@ -1595,12 +1595,12 @@ onBeforeUnmount(() => {
 }
 
 .skill-picker__name {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text);
 }
 
 .skill-picker__desc {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--text-faint);
   overflow: hidden;

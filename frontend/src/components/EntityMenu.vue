@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
   transition:
@@ -371,7 +371,7 @@ onBeforeUnmount(() => {
 
 .field__label {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -381,7 +381,7 @@ onBeforeUnmount(() => {
 .form-error {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.04em;
   color: var(--danger);
 }

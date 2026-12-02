@@ -145,7 +145,7 @@ onBeforeUnmount(() => {
 .modal-title {
   margin: 0;
   font-size: 15px;
-  font-weight: 640;
+  font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--text);
 }

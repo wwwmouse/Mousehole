@@ -336,35 +336,6 @@ onMounted(() => {
         <p class="overview-card__note">{{ statsError ?? activeStat.note }}</p>
       </div>
 
-      <aside class="card activity-card" v-reveal="2">
-        <header class="activity-card__head">
-          <span class="eyebrow">Active now</span>
-          <h2 class="overview-card__title">最近活跃</h2>
-        </header>
-        <ul class="activity-list">
-          <li>
-            <span class="activity-list__label">
-              <span class="activity-list__en">Tasks</span>
-              <span class="activity-list__cn">未归档任务</span>
-            </span>
-            <strong class="activity-list__value num">{{ activeTasks }}</strong>
-          </li>
-          <li>
-            <span class="activity-list__label">
-              <span class="activity-list__en">Projects</span>
-              <span class="activity-list__cn">未归档项目</span>
-            </span>
-            <strong class="activity-list__value num">{{ activeProjects }}</strong>
-          </li>
-          <li>
-            <span class="activity-list__label">
-              <span class="activity-list__en">Library</span>
-              <span class="activity-list__cn">资料库文件总数</span>
-            </span>
-            <strong class="activity-list__value num">{{ libraryCount }}</strong>
-          </li>
-        </ul>
-      </aside>
     </section>
 
     <div v-if="bothFailed" class="panel panel--error">
@@ -538,7 +509,7 @@ onMounted(() => {
 .home {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
 }
 
 /* --------------------------------- hero ---------------------------------- */
@@ -603,7 +574,7 @@ onMounted(() => {
 }
 
 .hero__sub strong {
-  font-weight: 620;
+  font-weight: 600;
   color: var(--text);
 }
 
@@ -625,7 +596,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 0 20px;
+  padding: 0 24px;
   min-width: 0;
 }
 
@@ -639,8 +610,8 @@ onMounted(() => {
 
 .hero__metric-label {
   font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.16em;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-faint);
   white-space: nowrap;
@@ -691,12 +662,12 @@ onMounted(() => {
 
 .overview {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.8fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 
 .overview-card {
-  padding: 22px 24px 18px;
+  padding: 20px 24px 20px;
   overflow: hidden;
 }
 
@@ -716,8 +687,8 @@ onMounted(() => {
 
 .overview-card__title {
   margin: 0;
-  font-size: 17px;
-  font-weight: 620;
+  font-size: 16px;
+  font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text);
 }
@@ -734,7 +705,7 @@ onMounted(() => {
 .overview-card__note {
   margin: 12px 0 0;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   color: var(--text-faint);
 }
@@ -776,69 +747,6 @@ onMounted(() => {
   box-shadow: 0 4px 16px -6px rgba(79, 124, 255, 0.9);
 }
 
-/* ------------------------------ activity --------------------------------- */
-
-.activity-card {
-  padding: 22px 24px 14px;
-}
-
-.activity-card__head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.activity-list {
-  list-style: none;
-  margin: 16px 0 0;
-  padding: 0;
-}
-
-.activity-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 13px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
-}
-
-.activity-list li:last-child {
-  border-bottom: 0;
-}
-
-.activity-list__label {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.activity-list__en {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-}
-
-.activity-list__cn {
-  font-size: 11.5px;
-  letter-spacing: 0.01em;
-  color: var(--text-faint);
-}
-
-.activity-list__value {
-  font-size: 32px;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.04em;
-  background: var(--gradient-text);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
 /* -------------------------------- grids ---------------------------------- */
 
 .home-grid {
@@ -848,7 +756,7 @@ onMounted(() => {
 }
 
 .section-card {
-  padding: 20px 22px 10px;
+  padding: 20px 24px 12px;
 }
 
 .section-head {
@@ -874,7 +782,7 @@ onMounted(() => {
 .section-title {
   margin: 0;
   font-size: 16px;
-  font-weight: 620;
+  font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text);
 }
@@ -884,7 +792,7 @@ onMounted(() => {
   align-items: center;
   gap: 3px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -900,7 +808,7 @@ onMounted(() => {
 
 .section-caption {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -913,7 +821,7 @@ onMounted(() => {
   gap: 12px;
   padding: 12px 4px 16px;
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .section-error p {
@@ -940,7 +848,7 @@ onMounted(() => {
   gap: 12px;
   flex: 1;
   min-width: 0;
-  padding: 11px 10px;
+  padding: 12px 12px;
   border: 1px solid transparent;
   border-radius: 10px;
   text-align: left;
@@ -990,7 +898,7 @@ onMounted(() => {
 
 .recent-row__title {
   font-size: 13.5px;
-  font-weight: 520;
+  font-weight: 500;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -1010,7 +918,7 @@ onMounted(() => {
 /* ------------------------------- artifacts -------------------------------- */
 
 .artifacts-card {
-  padding: 20px 22px 12px;
+  padding: 20px 24px 12px;
 }
 
 .artifact-ledger {
@@ -1028,9 +936,9 @@ onMounted(() => {
 }
 
 .artifact-ledger__head {
-  padding: 10px 10px 9px;
+  padding: 12px 12px 8px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -1038,7 +946,7 @@ onMounted(() => {
 
 .artifact-ledger__row {
   width: 100%;
-  padding: 12px 10px;
+  padding: 12px 12px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
@@ -1061,7 +969,7 @@ onMounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13.5px;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--text);
 }
 

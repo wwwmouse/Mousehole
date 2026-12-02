@@ -318,7 +318,7 @@ onBeforeUnmount(() => {
   padding-bottom: 9px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -352,7 +352,7 @@ onBeforeUnmount(() => {
   padding: 0 28px 0 10px;
   border-radius: 8px;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0;
 }
 
@@ -363,7 +363,7 @@ onBeforeUnmount(() => {
 
 .model-controls__panel :deep(.pslider__label) {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -378,7 +378,7 @@ onBeforeUnmount(() => {
 
 .model-controls__panel :deep(.pslider__value) {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
   color: var(--aqua);

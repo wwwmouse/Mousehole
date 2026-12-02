@@ -532,13 +532,13 @@ onBeforeUnmount(() => {
   width: auto;
   min-width: 118px;
   height: 40px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .toolbar__count {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -559,14 +559,14 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-xs);
   background: rgba(255, 255, 255, 0.022);
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.65;
 }
 
 .upload-note__active {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--aqua);
@@ -586,7 +586,7 @@ onBeforeUnmount(() => {
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .table th {
@@ -596,7 +596,7 @@ onBeforeUnmount(() => {
   text-align: left;
   font-family: var(--font-mono);
   font-weight: 500;
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -703,7 +703,7 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.055);
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   line-height: 1;
@@ -719,7 +719,7 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   box-shadow: none;
@@ -755,7 +755,7 @@ onBeforeUnmount(() => {
 
 .preview-meta__item {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.04em;
   color: var(--text-faint);
 }
@@ -766,7 +766,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-xs);
   background: rgba(255, 255, 255, 0.025);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   color: var(--text-muted);
 }
 
@@ -775,13 +775,13 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-faint);
 }
 
 .preview-refs__label {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -800,7 +800,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius);
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .preview-error p {
@@ -808,7 +808,7 @@ onBeforeUnmount(() => {
 }
 
 .preview-error__title {
-  font-weight: 620;
+  font-weight: 600;
 }
 
 .preview-error__desc {
@@ -847,7 +847,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-sm);
   background: var(--warning-soft);
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.65;
 }
 
@@ -887,7 +887,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 7px 9px;
   border-radius: var(--radius-xs);
-  font-size: 12.5px;
+  font-size: 13px;
   transition: background var(--dur-1) var(--ease-soft);
 }
 

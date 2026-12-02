@@ -282,7 +282,7 @@ onMounted(() => {
             <span class="topbar-badge__dot" aria-hidden="true" />
             LOCAL
           </span>
-          <span class="topbar-version">v0.4.0</span>
+          <span class="topbar-version">v0.5.0</span>
         </div>
       </header>
 
@@ -347,7 +347,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 16px 14px 14px 16px;
+  padding: 16px 16px 12px 16px;
   min-width: 0;
 }
 
@@ -412,8 +412,8 @@ onMounted(() => {
 .brand-name {
   font-family: var(--font-sans);
   font-size: 16px;
-  font-weight: 660;
-  letter-spacing: -0.03em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1.2;
   white-space: nowrap;
   color: var(--text);
@@ -421,7 +421,7 @@ onMounted(() => {
 
 .brand-sub {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -464,7 +464,7 @@ onMounted(() => {
 .sidebar-nav-label {
   padding: 2px 18px 8px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -473,8 +473,8 @@ onMounted(() => {
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 0 10px 12px;
+  gap: 4px;
+  padding: 0 12px 12px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -485,7 +485,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 10px;
+  padding: 8px 12px;
   border: 1px solid transparent;
   border-radius: 10px;
   color: var(--text-secondary);
@@ -663,7 +663,7 @@ onMounted(() => {
 
 .ws-chip__label {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   text-transform: uppercase;
   letter-spacing: 0.16em;
   color: var(--text-faint);
@@ -731,7 +731,7 @@ onMounted(() => {
 
 .ws-panel__eyebrow {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -742,7 +742,7 @@ onMounted(() => {
   align-items: center;
   gap: 5px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   color: var(--text-muted);
 }
@@ -770,8 +770,8 @@ onMounted(() => {
 .ws-panel__name {
   margin: 8px 0 2px;
   font-size: 15px;
-  font-weight: 640;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -781,7 +781,7 @@ onMounted(() => {
 .ws-panel__meta {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -842,7 +842,7 @@ onMounted(() => {
   border-radius: 9px;
   background: rgba(122, 162, 255, 0.09);
   color: #cfe0ff;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
   transition:
     background var(--dur-1) var(--ease-soft),
@@ -954,7 +954,7 @@ onMounted(() => {
   gap: 8px;
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -994,7 +994,7 @@ onMounted(() => {
   border-radius: 999px;
   background: rgba(74, 222, 128, 0.08);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   color: #a7f3c4;
 }
@@ -1009,7 +1009,7 @@ onMounted(() => {
 
 .topbar-version {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.12em;
   color: var(--text-faint);
 }
@@ -1020,7 +1020,7 @@ onMounted(() => {
   flex: 1;
   width: 100%;
   max-width: var(--content-max);
-  padding: 34px var(--gutter) 88px;
+  padding: 32px var(--gutter) 96px;
   margin: 0 auto;
 }
 

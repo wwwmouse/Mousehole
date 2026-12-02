@@ -221,7 +221,7 @@ onBeforeUnmount(stopPolling)
 
 .run-progress__title {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -283,7 +283,7 @@ onBeforeUnmount(stopPolling)
 .run-progress__time {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.06em;
   color: var(--text-faint);
   white-space: nowrap;
@@ -429,7 +429,7 @@ onBeforeUnmount(stopPolling)
   gap: 5px;
   padding: 2px 2px 2px 0;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -466,7 +466,7 @@ onBeforeUnmount(stopPolling)
   border-radius: 8px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   text-align: left;
   cursor: pointer;
   transition:
@@ -496,7 +496,7 @@ onBeforeUnmount(stopPolling)
 .run-progress__history-status {
   min-width: 46px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -507,14 +507,14 @@ onBeforeUnmount(stopPolling)
 }
 
 .run-progress__history-skill {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
 .run-progress__history-time {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.04em;
   color: var(--text-faint);
   white-space: nowrap;
@@ -536,7 +536,7 @@ onBeforeUnmount(stopPolling)
   align-items: center;
   gap: 7px;
   padding: 3px 2px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
@@ -569,7 +569,7 @@ onBeforeUnmount(stopPolling)
 .run-progress__meta {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   line-height: 1.6;
   letter-spacing: 0.03em;
   color: var(--text-faint);
@@ -582,7 +582,7 @@ onBeforeUnmount(stopPolling)
   border-radius: 8px;
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }

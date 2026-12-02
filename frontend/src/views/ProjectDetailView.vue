@@ -734,7 +734,7 @@ onMounted(() => {
   align-items: center;
   gap: 4px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -765,7 +765,7 @@ onMounted(() => {
   background: transparent;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   cursor: pointer;
@@ -783,7 +783,7 @@ onMounted(() => {
 
 .tab--active {
   color: var(--accent-ink);
-  font-weight: 620;
+  font-weight: 600;
   background: linear-gradient(100deg, var(--accent-hover), var(--aqua));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.4),
@@ -800,7 +800,7 @@ onMounted(() => {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-faint);
-  font-size: 9px;
+  font-size: 10.5px;
   line-height: 14px;
   font-variant-numeric: tabular-nums;
   transition:
@@ -856,7 +856,7 @@ onMounted(() => {
 .section-hint {
   margin: 0;
   max-width: 780px;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.65;
   letter-spacing: 0.005em;
   color: var(--text-muted);
@@ -914,7 +914,7 @@ onMounted(() => {
 
 .overview-card__label {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -952,14 +952,14 @@ onMounted(() => {
 .context-title {
   margin: 0;
   font-size: 15px;
-  font-weight: 620;
+  font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text);
 }
 
 .section-caption {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -982,7 +982,7 @@ onMounted(() => {
   padding-bottom: 7px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.055);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -992,7 +992,7 @@ onMounted(() => {
   margin: 0;
   padding: 14px 8px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.06em;
   color: var(--text-faint);
 }
@@ -1034,7 +1034,7 @@ onMounted(() => {
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
   transition:
@@ -1053,14 +1053,14 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 520;
+  font-weight: 500;
   color: var(--text);
 }
 
 .overview-row__meta {
   flex-shrink: 0;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.06em;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
@@ -1168,7 +1168,7 @@ onMounted(() => {
 
 .item-row__title {
   font-size: 13.5px;
-  font-weight: 540;
+  font-weight: 500;
   letter-spacing: -0.01em;
   color: var(--text);
   white-space: nowrap;
@@ -1178,7 +1178,7 @@ onMounted(() => {
 
 .item-row__meta {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.04em;
   color: var(--text-faint);
   white-space: nowrap;
@@ -1216,7 +1216,7 @@ onMounted(() => {
   width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .table th:nth-child(2) {
@@ -1239,7 +1239,7 @@ onMounted(() => {
   padding: 10px 16px;
   text-align: left;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1321,7 +1321,7 @@ onMounted(() => {
 .cell-file__name {
   max-width: 420px;
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

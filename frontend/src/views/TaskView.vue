@@ -870,7 +870,7 @@ onMounted(() => {
 
 .task-nav__eyebrow {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -878,7 +878,7 @@ onMounted(() => {
 
 .task-nav__all {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -905,7 +905,7 @@ onMounted(() => {
   cursor: pointer;
   list-style: none;
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0.01em;
   transition:
     background var(--dur-1) var(--ease-soft),
@@ -933,7 +933,7 @@ onMounted(() => {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.05);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   color: var(--text-faint);
 }
 
@@ -944,7 +944,7 @@ onMounted(() => {
   padding: 7px 8px;
   border: 1px solid transparent;
   border-radius: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-secondary);
   transition:
     background var(--dur-1) var(--ease-soft),
@@ -996,7 +996,7 @@ onMounted(() => {
 .task-nav__time {
   flex-shrink: 0;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   color: var(--text-faint);
   white-space: nowrap;
 }
@@ -1029,7 +1029,7 @@ onMounted(() => {
   gap: 6px;
   margin-bottom: 9px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -1065,7 +1065,7 @@ onMounted(() => {
 .task-head__title {
   margin: 0;
   font-size: 28px;
-  font-weight: 680;
+  font-weight: 700;
   letter-spacing: -0.035em;
   line-height: 1.15;
   overflow-wrap: anywhere;
@@ -1090,7 +1090,7 @@ onMounted(() => {
   align-items: center;
   gap: 5px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -1115,7 +1115,7 @@ onMounted(() => {
 
 .status-select__label {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -1140,7 +1140,7 @@ onMounted(() => {
   background: transparent;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   cursor: pointer;
@@ -1201,7 +1201,7 @@ onMounted(() => {
 .context-title {
   margin: 0;
   font-size: 14px;
-  font-weight: 620;
+  font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--text);
 }
@@ -1214,7 +1214,7 @@ onMounted(() => {
 
 .project-binding__hint {
   margin: 8px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-faint);
 }
 
@@ -1235,7 +1235,7 @@ onMounted(() => {
 .context-desc {
   margin: 5px 0 0;
   max-width: 640px;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--text-faint);
 }
@@ -1260,7 +1260,7 @@ onMounted(() => {
   border-radius: 7px;
   background: transparent;
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
   transition:
     background var(--dur-1) var(--ease-soft),
@@ -1281,12 +1281,12 @@ onMounted(() => {
 .file-tab .chip {
   height: 17px;
   padding: 0 6px;
-  font-size: 9.5px;
+  font-size: 10.5px;
 }
 
 .context-empty {
   padding: 22px 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-faint);
 }
 
@@ -1353,13 +1353,13 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text);
 }
 
 .file-item__meta {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   color: var(--text-faint);
 }
 
@@ -1369,7 +1369,7 @@ onMounted(() => {
   border: 1px solid var(--glass-border);
   border-radius: 999px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);

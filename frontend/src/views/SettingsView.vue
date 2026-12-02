@@ -477,7 +477,7 @@ onMounted(() => {
   margin: 0;
   font-family: var(--font-display);
   font-size: 16px;
-  font-weight: 640;
+  font-weight: 600;
   letter-spacing: -0.022em;
   line-height: 1.3;
   color: var(--text);
@@ -511,7 +511,7 @@ onMounted(() => {
   background: rgba(255, 255, 255, 0.03);
   color: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -533,7 +533,7 @@ onMounted(() => {
 
 .field__label {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -541,7 +541,7 @@ onMounted(() => {
 }
 
 .field__hint {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.55;
   color: var(--text-faint);
 }
@@ -612,7 +612,7 @@ onMounted(() => {
   align-items: baseline;
   padding: 10px 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.055);
-  font-size: 12.5px;
+  font-size: 13px;
   transition: background var(--dur-2) var(--ease-soft);
 }
 
@@ -626,7 +626,7 @@ onMounted(() => {
 
 .kv dt {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -640,7 +640,7 @@ onMounted(() => {
 
 .kv__mono {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0.02em;
   color: var(--accent-hover);
 }
@@ -776,7 +776,7 @@ onMounted(() => {
 
 .provider-card__title strong {
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.03em;
   color: var(--text);
@@ -791,7 +791,7 @@ onMounted(() => {
   background: rgba(255, 255, 255, 0.025);
   color: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -807,7 +807,7 @@ onMounted(() => {
   background: rgba(255, 255, 255, 0.025);
   color: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -856,7 +856,7 @@ onMounted(() => {
   border-radius: var(--radius-sm);
   background: rgba(0, 0, 0, 0.3);
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 13px;
   letter-spacing: 0.02em;
 }
 
@@ -900,7 +900,7 @@ onMounted(() => {
   background: rgba(255, 255, 255, 0.03);
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.04em;
   transition:
     border-color var(--dur-1) var(--ease-soft),
@@ -956,7 +956,7 @@ onMounted(() => {
   background: rgba(255, 255, 255, 0.03);
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.03em;
   line-height: 1.5;
   overflow-wrap: anywhere;

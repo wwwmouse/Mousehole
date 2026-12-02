@@ -27,7 +27,7 @@ const html = computed(() => renderMarkdown(props.text))
 .md-content :deep(h6) {
   margin: 18px 0 8px;
   color: var(--text);
-  font-weight: 640;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.35;
 }
@@ -123,7 +123,7 @@ const html = computed(() => renderMarkdown(props.text))
 
 .md-content :deep(strong) {
   color: var(--text);
-  font-weight: 620;
+  font-weight: 600;
 }
 
 .md-content :deep(hr) {
@@ -143,7 +143,7 @@ const html = computed(() => renderMarkdown(props.text))
 .md-content :deep(.md-table) {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .md-content :deep(.md-table th) {
@@ -151,7 +151,7 @@ const html = computed(() => renderMarkdown(props.text))
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(122, 162, 255, 0.07);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-muted);

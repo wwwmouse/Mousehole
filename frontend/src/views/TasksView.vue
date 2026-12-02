@@ -614,7 +614,7 @@ onMounted(() => {
   border-radius: var(--radius-sm);
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
   transition:
     border-color var(--dur-1) var(--ease-soft),
@@ -645,7 +645,7 @@ onMounted(() => {
   background: var(--accent-soft);
   color: var(--accent-hover);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -699,7 +699,7 @@ onMounted(() => {
   margin: 2px 0 7px;
   padding-left: 3px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -715,7 +715,7 @@ onMounted(() => {
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
   transition:
     background var(--dur-1) var(--ease-soft),
@@ -789,7 +789,7 @@ onMounted(() => {
   background: transparent;
   color: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   cursor: pointer;
@@ -803,7 +803,7 @@ onMounted(() => {
 .toolbar__count {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -905,7 +905,7 @@ onMounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 15px;
-  font-weight: 620;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.35;
   color: var(--text);
@@ -915,7 +915,7 @@ onMounted(() => {
   display: block;
   margin-top: 1px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -1007,7 +1007,7 @@ onMounted(() => {
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
   transition:
@@ -1034,7 +1034,7 @@ onMounted(() => {
   align-items: center;
   gap: 3px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -1115,7 +1115,7 @@ onMounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13.5px;
-  font-weight: 520;
+  font-weight: 500;
   letter-spacing: -0.01em;
   color: var(--text);
 }
@@ -1125,7 +1125,7 @@ onMounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.02em;
   color: var(--text-faint);
 }

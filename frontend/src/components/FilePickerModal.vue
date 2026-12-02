@@ -184,7 +184,7 @@ function onClose(): void {
 
 .picker-desc {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.65;
   color: var(--text-faint);
 }
@@ -231,7 +231,7 @@ function onClose(): void {
   border: none;
   background: transparent;
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 13px;
   outline: none;
 }
 
@@ -260,7 +260,7 @@ function onClose(): void {
   gap: 12px;
   padding: 14px 16px;
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .picker-error p {
@@ -372,7 +372,7 @@ function onClose(): void {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text);
 }
 
@@ -381,7 +381,7 @@ function onClose(): void {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -390,7 +390,7 @@ function onClose(): void {
 .picker-count {
   margin-right: auto;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-faint);

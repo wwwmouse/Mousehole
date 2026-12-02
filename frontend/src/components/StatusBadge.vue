@@ -50,7 +50,7 @@ const text = computed(() => {
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   line-height: 18px;
   white-space: nowrap;

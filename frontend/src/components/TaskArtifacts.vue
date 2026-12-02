@@ -325,7 +325,7 @@ onMounted(() => {
   border-radius: 10px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -396,7 +396,7 @@ onMounted(() => {
   background: transparent;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -485,7 +485,7 @@ onMounted(() => {
 .artifacts-preview__title {
   margin: 0;
   font-size: 15px;
-  font-weight: 640;
+  font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.35;
   color: var(--text);
@@ -499,7 +499,7 @@ onMounted(() => {
   gap: 8px;
   margin: 7px 0 0;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -515,7 +515,7 @@ onMounted(() => {
   background: rgba(34, 211, 238, 0.08);
   color: var(--aqua);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   text-transform: none;
   cursor: pointer;
@@ -563,7 +563,7 @@ onMounted(() => {
 
 .artifacts-layout .artifacts-preview :deep(.md-content h1) {
   font-size: 19px;
-  font-weight: 660;
+  font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.3;
 }
@@ -573,13 +573,13 @@ onMounted(() => {
   padding-bottom: 6px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   font-size: 14.5px;
-  font-weight: 640;
+  font-weight: 600;
   letter-spacing: -0.015em;
 }
 
 .artifacts-layout .artifacts-preview :deep(.md-content h3) {
   font-size: 13.5px;
-  font-weight: 620;
+  font-weight: 600;
 }
 
 .artifacts-layout .artifacts-preview :deep(.md-content blockquote) {
@@ -597,7 +597,7 @@ onMounted(() => {
   border-radius: 5px;
   background: rgba(0, 0, 0, 0.35);
   color: var(--aqua);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .artifacts-layout .artifacts-preview :deep(.md-content pre.md-code) {
@@ -624,7 +624,7 @@ onMounted(() => {
   border-radius: var(--radius-lg);
   background: rgba(255, 255, 255, 0.015);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -634,7 +634,7 @@ onMounted(() => {
 
 .artifacts-delete-copy {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.72;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -648,7 +648,7 @@ onMounted(() => {
 
 .field__label {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-faint);

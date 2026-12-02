@@ -63,7 +63,7 @@ withDefaults(
 .empty-state__title {
   margin: 0;
   font-size: 14.5px;
-  font-weight: 620;
+  font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--text);
 }
@@ -71,7 +71,7 @@ withDefaults(
 .empty-state__desc {
   margin: 0;
   max-width: 420px;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.65;
   color: var(--text-muted);
 }
