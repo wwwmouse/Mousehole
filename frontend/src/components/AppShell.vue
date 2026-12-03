@@ -135,6 +135,7 @@ onMounted(() => {
 
 <template>
   <div class="app-shell" :class="{ 'app-shell--collapsed': app.sidebarCollapsed }">
+    <div class="live-line" aria-hidden="true" />
     <aside class="sidebar">
       <div class="sidebar-brand">
         <RouterLink to="/" class="brand-link" aria-label="mousehole 首页">
@@ -180,7 +181,6 @@ onMounted(() => {
         >
           <span class="nav-item__icon"><AppIcon :name="item.icon" :size="17" /></span>
           <span class="nav-item__label">{{ item.label }}</span>
-          <span class="nav-item__spark" aria-hidden="true" />
         </RouterLink>
       </nav>
 
@@ -206,7 +206,7 @@ onMounted(() => {
             </div>
             <p class="ws-panel__name">{{ workspaceLabel }}</p>
             <p class="ws-panel__meta">
-              {{ app.currentWorkspace?.id ? 'LOCAL · 单用户' : '未连接工作空间' }}
+              {{ app.currentWorkspace?.id ? 'Local · 单用户' : '未连接工作空间' }}
             </p>
 
             <div class="ws-panel__rule" />
@@ -280,7 +280,7 @@ onMounted(() => {
         <div class="topbar-right">
           <span class="topbar-badge">
             <span class="topbar-badge__dot" aria-hidden="true" />
-            LOCAL
+            Local
           </span>
           <span class="topbar-version">v0.5.0</span>
         </div>
@@ -298,6 +298,43 @@ onMounted(() => {
   display: flex;
   min-height: 100vh;
   background: transparent;
+}
+
+/* --------------------------- live status line ------------------------------ */
+
+.live-line {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: calc(var(--z-topbar) + 1);
+  background: var(--gradient-accent);
+  opacity: 0.7;
+}
+
+.live-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(46, 230, 212, 0.9), transparent);
+  background-size: 220% 100%;
+  animation: live-sweep 6s linear infinite;
+}
+
+@keyframes live-sweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-line::after {
+    animation: none;
+  }
 }
 
 /* ------------------------------- sidebar --------------------------------- */
@@ -320,22 +357,6 @@ onMounted(() => {
   overflow: hidden;
   transition: width var(--dur-2) var(--ease-soft);
   z-index: var(--z-sticky);
-}
-
-/* faint lime of light along the top edge of the panel */
-.sidebar::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(122, 162, 255, 0.55),
-    rgba(110, 231, 255, 0.35),
-    transparent
-  );
-  opacity: 0.7;
 }
 
 .app-shell--collapsed .sidebar {
@@ -366,42 +387,11 @@ onMounted(() => {
   width: 34px;
   height: 34px;
   flex-shrink: 0;
-  border-radius: 11px;
-  color: #dbe6ff;
-  background:
-    radial-gradient(120% 120% at 30% 15%, rgba(122, 162, 255, 0.45), transparent 62%),
-    linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.02));
-  border: 1px solid rgba(160, 190, 255, 0.34);
-  box-shadow: 0 0 22px -6px rgba(79, 124, 255, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  border-radius: 8px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
 }
-
-.brand-badge::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    rgba(110, 231, 255, 0.5) 60deg,
-    transparent 140deg,
-    transparent 360deg
-  );
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  -webkit-mask-composite: xor;
-  padding: 1px;
-  animation: badge-spin 9s linear infinite;
-  opacity: 0.85;
-}
-
-@keyframes badge-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .brand-copy {
   display: flex;
   flex-direction: column;
@@ -422,8 +412,7 @@ onMounted(() => {
 .brand-sub {
   font-family: var(--font-mono);
   font-size: 10.5px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-faint);
   white-space: nowrap;
 }
@@ -452,7 +441,7 @@ onMounted(() => {
 
 .app-shell--collapsed .sidebar-brand {
   justify-content: center;
-  padding: 14px 8px;
+  padding: 12px 8px;
 }
 
 .app-shell--collapsed .brand-copy,
@@ -462,11 +451,10 @@ onMounted(() => {
 }
 
 .sidebar-nav-label {
-  padding: 2px 18px 8px;
+  padding: 2px 16px 8px;
   font-family: var(--font-mono);
   font-size: 10.5px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-faint);
 }
 
@@ -495,8 +483,7 @@ onMounted(() => {
   transition:
     background var(--dur-2) var(--ease-soft),
     border-color var(--dur-2) var(--ease-soft),
-    color var(--dur-2) var(--ease-soft),
-    box-shadow var(--dur-2) var(--ease-soft);
+    color var(--dur-2) var(--ease-soft);
 }
 
 .nav-item__icon {
@@ -508,50 +495,23 @@ onMounted(() => {
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--bg-hover);
   color: var(--text);
 }
 
 .nav-item:hover .nav-item__icon {
-  color: var(--aqua);
-}
-
-.nav-item__spark {
-  position: absolute;
-  right: 10px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--aqua);
-  box-shadow: 0 0 10px 2px rgba(34, 211, 238, 0.7);
-  opacity: 0;
-  transform: scale(0.6);
-  transition:
-    opacity var(--dur-2) var(--ease-soft),
-    transform var(--dur-2) var(--ease-soft);
+  color: var(--accent);
 }
 
 .nav-item--active {
-  color: #fff;
-  border-color: rgba(122, 162, 255, 0.3);
-  background: linear-gradient(
-    100deg,
-    rgba(79, 124, 255, 0.26) 0%,
-    rgba(34, 211, 238, 0.1) 100%
-  );
-  box-shadow:
-    inset 2px 0 0 var(--accent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 8px 24px -14px rgba(79, 124, 255, 0.9);
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--bg-active);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .nav-item--active .nav-item__icon {
-  color: var(--aqua);
-}
-
-.nav-item--active .nav-item__spark {
-  opacity: 1;
-  transform: scale(1);
+  color: var(--accent);
 }
 
 .app-shell--collapsed .nav-item {
@@ -559,8 +519,7 @@ onMounted(() => {
   padding: 10px 0;
 }
 
-.app-shell--collapsed .nav-item__label,
-.app-shell--collapsed .nav-item__spark {
+.app-shell--collapsed .nav-item__label {
   display: none;
 }
 
@@ -592,21 +551,16 @@ onMounted(() => {
 }
 
 .ws-morph:hover {
-  border-color: rgba(140, 175, 255, 0.28);
-  background: rgba(122, 162, 255, 0.07);
+  border-color: var(--accent-border);
+  background: var(--accent-soft));
 }
 
 .ws-morph--open {
   height: calc(46px + var(--ws-panel-h, 240px));
-  border-color: rgba(140, 175, 255, 0.26);
-  border-radius: 20px;
-  background:
-    linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015)),
-    rgba(9, 12, 20, 0.92);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 24px 60px -30px rgba(0, 0, 0, 1),
-    0 0 40px -24px rgba(79, 124, 255, 0.9);
+  border-color: var(--border-strong);
+  border-radius: 16px;
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-md);
 }
 
 .ws-chip {
@@ -635,12 +589,10 @@ onMounted(() => {
 
 .workspace-chip__dot[data-state='ready'] {
   background: var(--success);
-  box-shadow: 0 0 10px 2px rgba(74, 222, 128, 0.55);
 }
 
 .workspace-chip__dot[data-state='error'] {
   background: var(--danger);
-  box-shadow: 0 0 10px 2px rgba(251, 113, 133, 0.55);
 }
 
 .workspace-chip__dot[data-state='loading'] {
@@ -664,8 +616,7 @@ onMounted(() => {
 .ws-chip__label {
   font-family: var(--font-mono);
   font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.01em;
   color: var(--text-faint);
   line-height: 1.5;
 }
@@ -695,13 +646,13 @@ onMounted(() => {
 }
 
 .ws-morph:hover .ws-chip__toggle {
-  border-color: rgba(140, 175, 255, 0.4);
+  border-color: var(--accent-border);
   color: var(--text);
 }
 
 .ws-morph--open .ws-chip__toggle {
   transform: rotate(45deg);
-  border-color: rgba(140, 175, 255, 0.5);
+  border-color: var(--accent-border);
   color: var(--aqua);
 }
 
@@ -732,8 +683,7 @@ onMounted(() => {
 .ws-panel__eyebrow {
   font-family: var(--font-mono);
   font-size: 10.5px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-faint);
 }
 
@@ -743,7 +693,7 @@ onMounted(() => {
   gap: 5px;
   font-family: var(--font-mono);
   font-size: 10.5px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.01em;
   color: var(--text-muted);
 }
 
@@ -782,8 +732,7 @@ onMounted(() => {
   margin: 0;
   font-family: var(--font-mono);
   font-size: 10.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-faint);
 }
 
@@ -817,7 +766,7 @@ onMounted(() => {
 }
 
 .ws-panel__link:hover {
-  background: rgba(122, 162, 255, 0.12);
+  background: var(--accent-soft));
   color: var(--text);
 }
 
@@ -838,10 +787,10 @@ onMounted(() => {
   width: 100%;
   margin-top: 10px;
   padding: 8px 9px;
-  border: 1px solid rgba(122, 162, 255, 0.22);
+  border: 1px solid var(--accent-soft));
   border-radius: 9px;
-  background: rgba(122, 162, 255, 0.09);
-  color: #cfe0ff;
+  background: var(--accent-soft));
+  color: var(--accent-hover);
   font-size: 12px;
   cursor: pointer;
   transition:
@@ -850,8 +799,8 @@ onMounted(() => {
 }
 
 .ws-panel__open-settings:hover {
-  border-color: rgba(122, 162, 255, 0.45);
-  background: rgba(122, 162, 255, 0.16);
+  border-color: rgba(217, 164, 65, 0.45);
+  background: var(--accent-soft));
 }
 
 .app-shell--collapsed .sidebar-footer {
@@ -908,22 +857,6 @@ onMounted(() => {
   -webkit-backdrop-filter: blur(18px) saturate(150%);
 }
 
-.topbar::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(122, 162, 255, 0.34),
-    rgba(110, 231, 255, 0.2),
-    transparent
-  );
-}
-
 .topbar-left {
   display: flex;
   align-items: center;
@@ -955,8 +888,7 @@ onMounted(() => {
   min-width: 0;
   font-family: var(--font-mono);
   font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
 
 .topbar-workspace {
@@ -995,7 +927,7 @@ onMounted(() => {
   background: rgba(74, 222, 128, 0.08);
   font-family: var(--font-mono);
   font-size: 10.5px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.01em;
   color: #a7f3c4;
 }
 
@@ -1010,7 +942,7 @@ onMounted(() => {
 .topbar-version {
   font-family: var(--font-mono);
   font-size: 10.5px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.01em;
   color: var(--text-faint);
 }
 

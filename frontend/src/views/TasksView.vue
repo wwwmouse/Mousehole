@@ -575,10 +575,10 @@ onMounted(() => {
 
 .search-box:focus-within {
   border-color: var(--accent-border);
-  background: rgba(122, 162, 255, 0.06);
+  background: rgba(217, 164, 65, 0.06);
   box-shadow:
-    0 0 0 3px rgba(79, 124, 255, 0.16),
-    0 0 22px -8px rgba(34, 211, 238, 0.5);
+    0 0 0 3px rgba(217, 164, 65, 0.16),
+    0 0 22px -8px rgba(217, 164, 65, 0.5);
 }
 
 .search-box__input {
@@ -630,7 +630,7 @@ onMounted(() => {
 
 .filter-trigger--active {
   border-color: var(--accent-border);
-  background: rgba(122, 162, 255, 0.1);
+  background: rgba(217, 164, 65, 0.1);
   color: var(--accent-hover);
 }
 
@@ -665,13 +665,13 @@ onMounted(() => {
   z-index: 50;
   width: 282px;
   padding: 8px;
-  border: 1px solid rgba(122, 162, 255, 0.24);
+  border: 1px solid rgba(217, 164, 65, 0.24);
   border-radius: var(--radius-lg);
   background: linear-gradient(160deg, rgba(18, 22, 38, 0.97), rgba(7, 9, 16, 0.99));
   box-shadow:
     var(--glass-depth),
-    0 0 0 1px rgba(122, 162, 255, 0.06),
-    0 0 34px -18px rgba(79, 124, 255, 0.7),
+    0 0 0 1px rgba(217, 164, 65, 0.06),
+    0 0 34px -18px rgba(217, 164, 65, 0.7),
     0 30px 70px -30px rgba(0, 0, 0, 0.95);
   animation: pop-in var(--dur-2) var(--ease-out) both;
 }
@@ -702,7 +702,6 @@ onMounted(() => {
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -728,7 +727,7 @@ onMounted(() => {
 }
 
 .filter-option:has(input:checked) {
-  background: rgba(122, 162, 255, 0.1);
+  background: rgba(217, 164, 65, 0.1);
   color: var(--text);
 }
 
@@ -750,14 +749,14 @@ onMounted(() => {
 }
 
 .filter-option:hover input {
-  border-color: rgba(122, 162, 255, 0.5);
+  border-color: rgba(217, 164, 65, 0.5);
 }
 
 .filter-option input:checked {
   border-color: transparent;
   background: var(--gradient-accent);
   box-shadow:
-    0 0 12px -3px rgba(79, 124, 255, 0.9),
+    0 0 12px -3px rgba(217, 164, 65, 0.9),
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
@@ -791,7 +790,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.12em;
-  text-transform: uppercase;
   cursor: pointer;
   transition: color var(--dur-1) var(--ease-soft);
 }
@@ -805,7 +803,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -837,29 +834,29 @@ onMounted(() => {
 }
 
 .task-group__head:hover {
-  border-color: rgba(122, 162, 255, 0.28);
+  border-color: rgba(217, 164, 65, 0.28);
   background: var(--glass-solid-hover);
   box-shadow:
     var(--glass-depth),
-    0 0 28px -12px rgba(79, 124, 255, 0.75);
+    0 0 28px -12px rgba(217, 164, 65, 0.75);
 }
 
 /* expanded group: the band picks up the active accent edge */
 .task-group:has(.task-list) .task-group__head {
-  border-color: rgba(122, 162, 255, 0.22);
+  border-color: rgba(217, 164, 65, 0.22);
   background: var(--glass-solid-hover);
   box-shadow:
     var(--glass-depth),
     inset 2px 0 0 var(--accent),
-    0 0 26px -16px rgba(79, 124, 255, 0.8);
+    0 0 26px -16px rgba(217, 164, 65, 0.8);
 }
 
 .task-group:has(.task-list) .task-group__head:hover {
-  border-color: rgba(122, 162, 255, 0.36);
+  border-color: rgba(217, 164, 65, 0.36);
   box-shadow:
     var(--glass-depth),
     inset 2px 0 0 var(--accent),
-    0 0 30px -12px rgba(79, 124, 255, 0.85);
+    0 0 30px -12px rgba(217, 164, 65, 0.85);
 }
 
 .task-group:has(.task-list) .task-group__count {
@@ -917,7 +914,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -986,13 +982,13 @@ onMounted(() => {
   z-index: 50;
   width: 186px;
   padding: 5px;
-  border: 1px solid rgba(122, 162, 255, 0.24);
+  border: 1px solid rgba(217, 164, 65, 0.24);
   border-radius: var(--radius);
   background: linear-gradient(160deg, rgba(18, 22, 38, 0.97), rgba(7, 9, 16, 0.99));
   box-shadow:
     var(--glass-depth),
-    0 0 0 1px rgba(122, 162, 255, 0.06),
-    0 0 30px -18px rgba(79, 124, 255, 0.7),
+    0 0 0 1px rgba(217, 164, 65, 0.06),
+    0 0 30px -18px rgba(217, 164, 65, 0.7),
     0 26px 60px -28px rgba(0, 0, 0, 0.95);
   animation: pop-in var(--dur-1) var(--ease-out) both;
 }
@@ -1036,7 +1032,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-muted);
   transition: color var(--dur-1) var(--ease-soft);
 }
@@ -1095,9 +1090,9 @@ onMounted(() => {
   width: 28px;
   height: 28px;
   flex-shrink: 0;
-  border: 1px solid rgba(122, 162, 255, 0.18);
+  border: 1px solid rgba(217, 164, 65, 0.18);
   border-radius: 9px;
-  background: linear-gradient(150deg, rgba(79, 124, 255, 0.18), rgba(34, 211, 238, 0.05));
+  background: linear-gradient(150deg, rgba(217, 164, 65, 0.18), rgba(217, 164, 65, 0.05));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
   color: var(--accent-hover);
 }

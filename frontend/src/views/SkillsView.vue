@@ -528,8 +528,8 @@ onMounted(() => {
   height: 1px;
   background: linear-gradient(
     90deg,
-    rgba(122, 162, 255, 0.4),
-    rgba(110, 231, 255, 0.16) 40%,
+    rgba(217, 164, 65, 0.4),
+    rgba(230, 182, 89, 0.16) 40%,
     transparent 80%
   );
   pointer-events: none;
@@ -602,8 +602,8 @@ onMounted(() => {
   background: var(--glass-solid-hover);
   box-shadow:
     var(--glass-depth),
-    0 0 0 1px rgba(122, 162, 255, 0.1),
-    0 20px 48px -28px rgba(79, 124, 255, 0.75);
+    0 0 0 1px rgba(217, 164, 65, 0.1),
+    0 20px 48px -28px rgba(217, 164, 65, 0.75);
   transform: translateY(-2px);
 }
 
@@ -619,9 +619,9 @@ onMounted(() => {
   width: 30px;
   height: 30px;
   flex-shrink: 0;
-  border: 1px solid rgba(122, 162, 255, 0.18);
+  border: 1px solid rgba(217, 164, 65, 0.18);
   border-radius: 9px;
-  background: linear-gradient(150deg, rgba(79, 124, 255, 0.18), rgba(34, 211, 238, 0.05));
+  background: linear-gradient(150deg, rgba(217, 164, 65, 0.18), rgba(217, 164, 65, 0.05));
   color: var(--accent-hover);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
@@ -671,14 +671,13 @@ onMounted(() => {
   flex-shrink: 0;
   height: 18px;
   padding: 0 7px;
-  border: 1px solid rgba(110, 231, 255, 0.24);
+  border: 1px solid rgba(230, 182, 89, 0.24);
   border-radius: 4px;
-  background: rgba(34, 211, 238, 0.08);
+  background: rgba(217, 164, 65, 0.08);
   color: var(--aqua);
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 .skill-card__actions {
@@ -744,7 +743,7 @@ onMounted(() => {
   margin: 0;
   padding: 8px 11px;
   border: 1px solid rgba(255, 255, 255, 0.05);
-  border-left: 2px solid rgba(122, 162, 255, 0.32);
+  border-left: 2px solid rgba(217, 164, 65, 0.32);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   background: rgba(255, 255, 255, 0.018);
   font-size: 12px;
@@ -767,7 +766,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -782,9 +780,9 @@ onMounted(() => {
 .skill-form__intro {
   margin: 0;
   padding: 11px 13px;
-  border: 1px solid rgba(122, 162, 255, 0.16);
+  border: 1px solid rgba(217, 164, 65, 0.16);
   border-radius: var(--radius);
-  background: linear-gradient(120deg, rgba(79, 124, 255, 0.09), rgba(34, 211, 238, 0.03));
+  background: linear-gradient(120deg, rgba(217, 164, 65, 0.09), rgba(217, 164, 65, 0.03));
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.75;
@@ -812,7 +810,6 @@ onMounted(() => {
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -893,14 +890,13 @@ onMounted(() => {
 .skill-assets__pending {
   flex-shrink: 0;
   padding: 1px 7px;
-  border: 1px solid rgba(122, 162, 255, 0.3);
+  border: 1px solid rgba(217, 164, 65, 0.3);
   border-radius: 4px;
   background: var(--accent-soft);
   color: var(--accent-hover);
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .skill-assets__path--button {

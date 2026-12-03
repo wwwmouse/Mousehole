@@ -215,16 +215,16 @@ onBeforeUnmount(() => {
 }
 
 .tilt--hero .tilt__surface {
-  border-color: rgba(140, 175, 255, 0.2);
+  border-color: rgba(217, 164, 65, 0.2);
   background:
-    radial-gradient(120% 140% at 8% 0%, rgba(79, 124, 255, 0.22), transparent 58%),
-    radial-gradient(90% 120% at 100% 100%, rgba(34, 211, 238, 0.12), transparent 62%),
+    radial-gradient(120% 140% at 8% 0%, rgba(217, 164, 65, 0.22), transparent 58%),
+    radial-gradient(90% 120% at 100% 100%, rgba(217, 164, 65, 0.12), transparent 62%),
     linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015)),
     rgba(8, 10, 18, 0.86);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.12),
     0 40px 90px -40px rgba(0, 0, 0, 1),
-    0 0 60px -30px rgba(79, 124, 255, 0.85);
+    0 0 60px -30px rgba(217, 164, 65, 0.85);
 }
 
 /* specular reflection that tracks the pointer */
@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
     rgba(160, 200, 255, 0.5) 0%,
     transparent 24%,
     transparent 76%,
-    rgba(110, 231, 255, 0.32) 100%
+    rgba(230, 182, 89, 0.32) 100%
   );
   opacity: 0.5;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);

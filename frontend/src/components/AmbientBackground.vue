@@ -30,7 +30,7 @@
   pointer-events: none;
   isolation: isolate;
   background:
-    radial-gradient(120% 70% at 50% -18%, rgba(79, 124, 255, 0.16), transparent 62%),
+    radial-gradient(120% 70% at 50% -18%, rgba(217, 164, 65, 0.16), transparent 62%),
     linear-gradient(180deg, #070810 0%, #05060b 48%, #04050a 100%);
 }
 
@@ -53,7 +53,7 @@
 .sky__blob--indigo {
   top: -26vmax;
   left: -14vmax;
-  background: radial-gradient(circle at 50% 50%, rgba(79, 124, 255, 0.62), transparent 62%);
+  background: radial-gradient(circle at 50% 50%, rgba(217, 164, 65, 0.62), transparent 62%);
   opacity: 0.55;
   animation: drift-a 68s ease-in-out infinite;
 }
@@ -61,7 +61,7 @@
 .sky__blob--cyan {
   right: -20vmax;
   top: 8vmax;
-  background: radial-gradient(circle at 50% 50%, rgba(34, 211, 238, 0.5), transparent 62%);
+  background: radial-gradient(circle at 50% 50%, rgba(217, 164, 65, 0.5), transparent 62%);
   opacity: 0.45;
   animation: drift-b 94s ease-in-out infinite;
 }
@@ -71,7 +71,7 @@
   bottom: -34vmax;
   width: 48vmax;
   height: 48vmax;
-  background: radial-gradient(circle at 50% 50%, rgba(232, 121, 249, 0.42), transparent 64%);
+  background: radial-gradient(circle at 50% 50%, rgba(193, 145, 47, 0.42), transparent 64%);
   opacity: 0.4;
   animation: drift-c 126s ease-in-out infinite;
 }

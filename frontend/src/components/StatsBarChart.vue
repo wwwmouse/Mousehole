@@ -155,7 +155,7 @@ function isPeak(value: number): boolean {
   font-size: 10.5px;
   letter-spacing: 0.02em;
   white-space: nowrap;
-  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.9), 0 0 20px -8px rgba(122, 162, 255, 0.8);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.9), 0 0 20px -8px rgba(217, 164, 65, 0.8);
   opacity: 0;
   visibility: hidden;
   transform: translate(-50%, 4px);
@@ -190,12 +190,12 @@ function isPeak(value: number): boolean {
   border-radius: 5px 5px 2px 2px;
   background: linear-gradient(
     180deg,
-    rgba(122, 162, 255, 0.95) 0%,
-    rgba(79, 124, 255, 0.55) 55%,
-    rgba(34, 211, 238, 0.18) 100%
+    rgba(217, 164, 65, 0.95) 0%,
+    rgba(217, 164, 65, 0.55) 55%,
+    rgba(217, 164, 65, 0.18) 100%
   );
   box-shadow:
-    0 0 18px -6px rgba(79, 124, 255, 0.9),
+    0 0 18px -6px rgba(217, 164, 65, 0.9),
     inset 0 1px 0 rgba(255, 255, 255, 0.4);
   transition:
     height 380ms var(--ease-out),
@@ -217,10 +217,10 @@ function isPeak(value: number): boolean {
     180deg,
     #9fd6ff 0%,
     rgba(96, 170, 255, 0.85) 45%,
-    rgba(34, 211, 238, 0.3) 100%
+    rgba(217, 164, 65, 0.3) 100%
   );
   box-shadow:
-    0 0 26px -4px rgba(110, 231, 255, 0.75),
+    0 0 26px -4px rgba(230, 182, 89, 0.75),
     inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 

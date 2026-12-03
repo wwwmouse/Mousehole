@@ -188,8 +188,8 @@ onBeforeUnmount(stopPolling)
 .run-progress__dot--running {
   background: var(--aqua);
   box-shadow:
-    0 0 0 3px rgba(34, 211, 238, 0.12),
-    0 0 12px 1px rgba(34, 211, 238, 0.85);
+    0 0 0 3px rgba(217, 164, 65, 0.12),
+    0 0 12px 1px rgba(217, 164, 65, 0.85);
   animation: rp-pulse 1.8s var(--ease-soft) infinite;
 }
 
@@ -224,15 +224,14 @@ onBeforeUnmount(stopPolling)
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
 .run-progress__skill {
   padding: 1px 8px;
-  border: 1px solid rgba(122, 162, 255, 0.22);
+  border: 1px solid rgba(217, 164, 65, 0.22);
   border-radius: 999px;
-  background: rgba(122, 162, 255, 0.09);
+  background: rgba(217, 164, 65, 0.09);
   color: var(--accent-hover);
   font-size: 10.5px;
   line-height: 1.5;
@@ -247,12 +246,11 @@ onBeforeUnmount(stopPolling)
   font-size: 8.5px;
   font-weight: 500;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .run-progress .chip--status-running {
-  border-color: rgba(110, 231, 255, 0.32);
-  background: rgba(34, 211, 238, 0.1);
+  border-color: rgba(230, 182, 89, 0.32);
+  background: rgba(217, 164, 65, 0.1);
   color: var(--aqua);
 }
 
@@ -329,7 +327,7 @@ onBeforeUnmount(stopPolling)
   height: 2px;
   border-radius: 0 0 2px 2px;
   background: linear-gradient(90deg, var(--aqua) 0%, var(--accent) 52%, var(--violet) 100%);
-  box-shadow: 0 0 20px -2px rgba(34, 211, 238, 0.8);
+  box-shadow: 0 0 20px -2px rgba(217, 164, 65, 0.8);
   pointer-events: none;
 }
 
@@ -374,8 +372,8 @@ onBeforeUnmount(stopPolling)
 .run-progress__step--running .run-progress__step-dot {
   background: var(--aqua);
   box-shadow:
-    0 0 0 3px rgba(34, 211, 238, 0.14),
-    0 0 13px 1px rgba(34, 211, 238, 0.9);
+    0 0 0 3px rgba(217, 164, 65, 0.14),
+    0 0 13px 1px rgba(217, 164, 65, 0.9);
   animation: rp-pulse 1.6s var(--ease-soft) infinite;
 }
 
@@ -399,7 +397,6 @@ onBeforeUnmount(stopPolling)
   font-family: var(--font-mono);
   font-size: 8.5px;
   letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -431,7 +428,6 @@ onBeforeUnmount(stopPolling)
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--text-faint);
   cursor: pointer;
   list-style: none;
@@ -482,8 +478,8 @@ onBeforeUnmount(stopPolling)
 }
 
 .run-progress__history-row--active {
-  border-color: rgba(122, 162, 255, 0.3);
-  background: linear-gradient(100deg, rgba(79, 124, 255, 0.24), rgba(34, 211, 238, 0.08));
+  border-color: rgba(217, 164, 65, 0.3);
+  background: linear-gradient(100deg, rgba(217, 164, 65, 0.24), rgba(217, 164, 65, 0.08));
   color: var(--text);
   box-shadow: inset 2px 0 0 var(--accent);
 }
@@ -498,7 +494,6 @@ onBeforeUnmount(stopPolling)
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 

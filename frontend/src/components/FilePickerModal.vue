@@ -218,10 +218,10 @@ function onClose(): void {
 
 .search-box:focus-within {
   border-color: var(--accent-border);
-  background: rgba(122, 162, 255, 0.06);
+  background: rgba(217, 164, 65, 0.06);
   box-shadow:
-    0 0 0 3px rgba(79, 124, 255, 0.16),
-    0 0 20px -8px rgba(34, 211, 238, 0.5);
+    0 0 0 3px rgba(217, 164, 65, 0.16),
+    0 0 20px -8px rgba(217, 164, 65, 0.5);
 }
 
 .search-box__input {
@@ -296,11 +296,11 @@ function onClose(): void {
 }
 
 .file-row.file-row--selected {
-  border-color: rgba(122, 162, 255, 0.32);
-  background: linear-gradient(100deg, rgba(79, 124, 255, 0.22), rgba(34, 211, 238, 0.07));
+  border-color: rgba(217, 164, 65, 0.32);
+  background: linear-gradient(100deg, rgba(217, 164, 65, 0.22), rgba(217, 164, 65, 0.07));
   box-shadow:
     inset 2px 0 0 var(--accent),
-    0 6px 20px -14px rgba(79, 124, 255, 0.9);
+    0 6px 20px -14px rgba(217, 164, 65, 0.9);
 }
 
 .checkbox {
@@ -321,14 +321,14 @@ function onClose(): void {
 }
 
 .file-row:hover .checkbox {
-  border-color: rgba(122, 162, 255, 0.5);
+  border-color: rgba(217, 164, 65, 0.5);
 }
 
 .checkbox:checked {
   border-color: transparent;
   background: var(--gradient-accent);
   box-shadow:
-    0 0 12px -3px rgba(79, 124, 255, 0.9),
+    0 0 12px -3px rgba(217, 164, 65, 0.9),
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
@@ -354,9 +354,9 @@ function onClose(): void {
   width: 28px;
   height: 28px;
   flex-shrink: 0;
-  border: 1px solid rgba(122, 162, 255, 0.18);
+  border: 1px solid rgba(217, 164, 65, 0.18);
   border-radius: 8px;
-  background: linear-gradient(150deg, rgba(79, 124, 255, 0.18), rgba(34, 211, 238, 0.05));
+  background: linear-gradient(150deg, rgba(217, 164, 65, 0.18), rgba(217, 164, 65, 0.05));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
   color: var(--accent-hover);
 }
@@ -383,7 +383,6 @@ function onClose(): void {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -392,7 +391,6 @@ function onClose(): void {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }

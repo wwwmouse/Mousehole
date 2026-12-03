@@ -736,7 +736,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -767,7 +766,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.14em;
-  text-transform: uppercase;
   cursor: pointer;
   transition:
     background var(--dur-2) var(--ease-soft),
@@ -787,7 +785,7 @@ onMounted(() => {
   background: linear-gradient(100deg, var(--accent-hover), var(--aqua));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 6px 20px -8px rgba(79, 124, 255, 0.95);
+    0 6px 20px -8px rgba(217, 164, 65, 0.95);
 }
 
 .tab--active:hover {
@@ -886,8 +884,8 @@ onMounted(() => {
   height: 120%;
   background: radial-gradient(
     55% 100% at 18% 0%,
-    rgba(79, 124, 255, 0.24),
-    rgba(34, 211, 238, 0.07) 48%,
+    rgba(217, 164, 65, 0.24),
+    rgba(217, 164, 65, 0.07) 48%,
     transparent 72%
   );
   pointer-events: none;
@@ -900,8 +898,8 @@ onMounted(() => {
   height: 1px;
   background: linear-gradient(
     90deg,
-    rgba(122, 162, 255, 0.55),
-    rgba(110, 231, 255, 0.2) 45%,
+    rgba(217, 164, 65, 0.55),
+    rgba(230, 182, 89, 0.2) 45%,
     transparent 85%
   );
   pointer-events: none;
@@ -916,7 +914,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
@@ -961,7 +958,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-faint);
   white-space: nowrap;
 }
@@ -984,7 +980,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--text-secondary);
 }
 
@@ -1139,9 +1134,9 @@ onMounted(() => {
   width: 30px;
   height: 30px;
   flex-shrink: 0;
-  border: 1px solid rgba(122, 162, 255, 0.18);
+  border: 1px solid rgba(217, 164, 65, 0.18);
   border-radius: 9px;
-  background: linear-gradient(150deg, rgba(79, 124, 255, 0.2), rgba(34, 211, 238, 0.06));
+  background: linear-gradient(150deg, rgba(217, 164, 65, 0.2), rgba(217, 164, 65, 0.06));
   color: var(--accent-hover);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   transition:
@@ -1151,11 +1146,11 @@ onMounted(() => {
 }
 
 .item-row:hover .item-row__icon {
-  border-color: rgba(122, 162, 255, 0.38);
+  border-color: rgba(217, 164, 65, 0.38);
   color: var(--aqua);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 0 18px -6px rgba(79, 124, 255, 0.9);
+    0 0 18px -6px rgba(217, 164, 65, 0.9);
 }
 
 .item-row__main {
@@ -1242,7 +1237,6 @@ onMounted(() => {
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--text-faint);
   background: rgba(255, 255, 255, 0.02);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
@@ -1312,9 +1306,9 @@ onMounted(() => {
   width: 24px;
   height: 24px;
   flex-shrink: 0;
-  border: 1px solid rgba(122, 162, 255, 0.16);
+  border: 1px solid rgba(217, 164, 65, 0.16);
   border-radius: 7px;
-  background: linear-gradient(150deg, rgba(79, 124, 255, 0.16), rgba(34, 211, 238, 0.05));
+  background: linear-gradient(150deg, rgba(217, 164, 65, 0.16), rgba(217, 164, 65, 0.05));
   color: var(--accent-hover);
 }
 

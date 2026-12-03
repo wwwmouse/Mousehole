@@ -111,7 +111,6 @@ async function submit(): Promise<void> {
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--text-secondary);
   transition: color var(--dur-2) var(--ease-soft);
 }
@@ -158,10 +157,10 @@ async function submit(): Promise<void> {
 .field .input:focus,
 .field .textarea:focus {
   border-color: var(--accent-border);
-  background: rgba(122, 162, 255, 0.06);
+  background: rgba(217, 164, 65, 0.06);
   box-shadow:
-    0 0 0 3px rgba(79, 124, 255, 0.16),
-    0 0 22px -6px rgba(34, 211, 238, 0.5);
+    0 0 0 3px rgba(217, 164, 65, 0.16),
+    0 0 22px -6px rgba(217, 164, 65, 0.5);
 }
 
 .form-error {

@@ -239,11 +239,11 @@ onBeforeUnmount(() => {
 
 .model-controls__trigger:hover {
   border-color: var(--accent-border);
-  background: rgba(122, 162, 255, 0.12);
+  background: rgba(217, 164, 65, 0.12);
   color: var(--text);
   box-shadow:
-    0 0 0 1px rgba(122, 162, 255, 0.1),
-    0 0 22px -10px rgba(34, 211, 238, 0.9);
+    0 0 0 1px rgba(217, 164, 65, 0.1),
+    0 0 22px -10px rgba(217, 164, 65, 0.9);
 }
 
 .model-controls__trigger:hover svg {
@@ -286,7 +286,7 @@ onBeforeUnmount(() => {
     rgba(10, 13, 22, 0.94);
   box-shadow:
     var(--shadow-lg),
-    0 0 0 1px rgba(122, 162, 255, 0.08),
+    0 0 0 1px rgba(217, 164, 65, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(var(--glass-blur)) saturate(140%);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
@@ -303,8 +303,8 @@ onBeforeUnmount(() => {
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(122, 162, 255, 0.6),
-    rgba(34, 211, 238, 0.4),
+    rgba(217, 164, 65, 0.6),
+    rgba(217, 164, 65, 0.4),
     transparent
   );
   pointer-events: none;
@@ -321,7 +321,6 @@ onBeforeUnmount(() => {
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -343,7 +342,6 @@ onBeforeUnmount(() => {
   font-size: 8.5px;
   font-weight: 500;
   letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -366,7 +364,6 @@ onBeforeUnmount(() => {
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
@@ -397,7 +394,7 @@ onBeforeUnmount(() => {
 .model-controls__panel :deep(.pslider__fill) {
   height: 3px;
   background: var(--gradient-accent);
-  box-shadow: 0 0 12px -2px rgba(34, 211, 238, 0.75);
+  box-shadow: 0 0 12px -2px rgba(217, 164, 65, 0.75);
 }
 
 .model-controls__panel :deep(.pslider__thumb) {
@@ -408,15 +405,14 @@ onBeforeUnmount(() => {
   border-color: var(--aqua);
   background: var(--bg-deep);
   box-shadow:
-    0 0 0 3px rgba(34, 211, 238, 0.12),
-    0 0 14px rgba(34, 211, 238, 0.6);
+    0 0 0 3px rgba(217, 164, 65, 0.12),
+    0 0 14px rgba(217, 164, 65, 0.6);
 }
 
 .model-controls__panel :deep(.pslider__bounds) {
   font-family: var(--font-mono);
   font-size: 8.5px;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 

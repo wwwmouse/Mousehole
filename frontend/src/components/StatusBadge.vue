@@ -66,9 +66,9 @@ const text = computed(() => {
 }
 
 .status-badge[data-tone='active'] {
-  color: #a8c2ff;
-  border-color: rgba(122, 162, 255, 0.34);
-  background: rgba(122, 162, 255, 0.12);
+  color: #e6b659;
+  border-color: rgba(217, 164, 65, 0.34);
+  background: rgba(217, 164, 65, 0.12);
 }
 
 .status-badge[data-tone='success'] {

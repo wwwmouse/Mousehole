@@ -785,7 +785,6 @@ onBeforeUnmount(() => {
 .chat-usage__total {
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
@@ -809,9 +808,9 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 8px 10px 8px 12px;
   border: 1px solid var(--glass-border);
-  border-left: 2px solid rgba(122, 162, 255, 0.55);
+  border-left: 2px solid rgba(217, 164, 65, 0.55);
   border-radius: 8px;
-  background: rgba(122, 162, 255, 0.06);
+  background: rgba(217, 164, 65, 0.06);
 }
 
 .chat-context__text {
@@ -870,15 +869,15 @@ onBeforeUnmount(() => {
 .chat-message--user {
   max-width: 84%;
   margin-left: auto;
-  border-color: rgba(122, 162, 255, 0.26);
+  border-color: rgba(217, 164, 65, 0.26);
   background: linear-gradient(
     135deg,
-    rgba(79, 124, 255, 0.2) 0%,
-    rgba(34, 211, 238, 0.07) 100%
+    rgba(217, 164, 65, 0.2) 0%,
+    rgba(217, 164, 65, 0.07) 100%
   );
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 10px 30px -22px rgba(79, 124, 255, 0.9);
+    0 10px 30px -22px rgba(217, 164, 65, 0.9);
 }
 
 .chat-message--assistant {
@@ -896,8 +895,8 @@ onBeforeUnmount(() => {
   }
   30% {
     box-shadow:
-      0 0 0 1px rgba(110, 231, 255, 0.6),
-      0 0 28px -4px rgba(34, 211, 238, 0.55);
+      0 0 0 1px rgba(230, 182, 89, 0.6),
+      0 0 28px -4px rgba(217, 164, 65, 0.55);
   }
 }
 
@@ -912,7 +911,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -959,7 +957,7 @@ onBeforeUnmount(() => {
   margin-left: 5px;
   vertical-align: -2px;
   background: var(--aqua);
-  box-shadow: 0 0 10px rgba(34, 211, 238, 0.8);
+  box-shadow: 0 0 10px rgba(217, 164, 65, 0.8);
   animation: caret 1s steps(2) infinite;
 }
 
@@ -995,7 +993,6 @@ onBeforeUnmount(() => {
   font-size: 8.5px;
   letter-spacing: 0.04em;
   color: var(--text-faint);
-  text-transform: uppercase;
 }
 
 .chip__close {
@@ -1031,13 +1028,12 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
 .chip--citation {
-  border-color: rgba(110, 231, 255, 0.3);
-  background: rgba(34, 211, 238, 0.08);
+  border-color: rgba(230, 182, 89, 0.3);
+  background: rgba(217, 164, 65, 0.08);
   color: #b9edff;
   cursor: pointer;
   transition:
@@ -1047,8 +1043,8 @@ onBeforeUnmount(() => {
 }
 
 .chip--citation:hover {
-  border-color: rgba(110, 231, 255, 0.6);
-  box-shadow: 0 0 18px -4px rgba(34, 211, 238, 0.7);
+  border-color: rgba(230, 182, 89, 0.6);
+  box-shadow: 0 0 18px -4px rgba(217, 164, 65, 0.7);
   transform: translateY(-1px);
 }
 
@@ -1083,7 +1079,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-faint);
   cursor: pointer;
   list-style: none;
@@ -1149,9 +1144,9 @@ onBeforeUnmount(() => {
 
 .work-log {
   margin: 0 0 10px;
-  border: 1px solid rgba(122, 162, 255, 0.2);
+  border: 1px solid rgba(217, 164, 65, 0.2);
   border-radius: 10px;
-  background: rgba(79, 124, 255, 0.06);
+  background: rgba(217, 164, 65, 0.06);
 }
 
 .work-log__summary {
@@ -1162,7 +1157,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: #b9cdff;
   cursor: pointer;
   list-style: none;
@@ -1245,7 +1239,7 @@ onBeforeUnmount(() => {
 }
 
 .chat-empty svg {
-  filter: drop-shadow(0 0 16px rgba(110, 231, 255, 0.6));
+  filter: drop-shadow(0 0 16px rgba(230, 182, 89, 0.6));
 }
 
 .chat-empty__title {
@@ -1274,7 +1268,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-faint);
   text-align: center;
 }
@@ -1300,14 +1293,14 @@ onBeforeUnmount(() => {
   gap: 12px;
   margin-top: 2px;
   padding: 10px 12px;
-  border: 1px solid rgba(110, 231, 255, 0.26);
+  border: 1px solid rgba(230, 182, 89, 0.26);
   border-radius: 12px;
   background: linear-gradient(
     110deg,
-    rgba(34, 211, 238, 0.12) 0%,
-    rgba(79, 124, 255, 0.08) 100%
+    rgba(217, 164, 65, 0.12) 0%,
+    rgba(217, 164, 65, 0.08) 100%
   );
-  box-shadow: 0 0 32px -18px rgba(34, 211, 238, 0.9);
+  box-shadow: 0 0 32px -18px rgba(217, 164, 65, 0.9);
 }
 
 .artifact-receipt__icon {
@@ -1317,9 +1310,9 @@ onBeforeUnmount(() => {
   height: 32px;
   flex-shrink: 0;
   border-radius: 9px;
-  background: rgba(34, 211, 238, 0.14);
+  background: rgba(217, 164, 65, 0.14);
   color: var(--aqua);
-  box-shadow: inset 0 0 0 1px rgba(110, 231, 255, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(230, 182, 89, 0.28);
 }
 
 .artifact-receipt__body {
@@ -1376,11 +1369,11 @@ onBeforeUnmount(() => {
 }
 
 .composer__box:focus-within {
-  border-color: rgba(122, 162, 255, 0.55);
+  border-color: rgba(217, 164, 65, 0.55);
   background: rgba(8, 11, 20, 0.72);
   box-shadow:
-    0 0 0 3px rgba(79, 124, 255, 0.14),
-    0 0 30px -8px rgba(34, 211, 238, 0.55);
+    0 0 0 3px rgba(217, 164, 65, 0.14),
+    0 0 30px -8px rgba(217, 164, 65, 0.55);
 }
 
 .composer__input {
@@ -1435,8 +1428,8 @@ onBeforeUnmount(() => {
 }
 
 .composer__plus:hover {
-  border-color: rgba(122, 162, 255, 0.4);
-  background: rgba(122, 162, 255, 0.12);
+  border-color: rgba(217, 164, 65, 0.4);
+  background: rgba(217, 164, 65, 0.12);
   color: var(--text);
 }
 
@@ -1457,7 +1450,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--glass-border);
   border-radius: 12px;
   background: rgba(12, 15, 24, 0.97);
-  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(122, 162, 255, 0.08);
+  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(217, 164, 65, 0.08);
 }
 
 .composer__menu-item {
@@ -1476,7 +1469,7 @@ onBeforeUnmount(() => {
 }
 
 .composer__menu-item:hover {
-  background: rgba(122, 162, 255, 0.12);
+  background: rgba(217, 164, 65, 0.12);
   color: var(--text);
 }
 
@@ -1509,9 +1502,9 @@ onBeforeUnmount(() => {
 }
 
 .composer__mode-btn--active {
-  background: rgba(122, 162, 255, 0.18);
-  color: #cfe0ff;
-  box-shadow: inset 0 0 0 1px rgba(122, 162, 255, 0.3);
+  background: rgba(217, 164, 65, 0.18);
+  color: #e6b659;
+  box-shadow: inset 0 0 0 1px rgba(217, 164, 65, 0.3);
 }
 
 .hidden-input {
@@ -1585,13 +1578,13 @@ onBeforeUnmount(() => {
 }
 
 .skill-picker__pick:hover {
-  border-color: rgba(122, 162, 255, 0.3);
-  background: rgba(122, 162, 255, 0.09);
+  border-color: rgba(217, 164, 65, 0.3);
+  background: rgba(217, 164, 65, 0.09);
 }
 
 .skill-picker__pick--active {
-  border-color: rgba(122, 162, 255, 0.45);
-  background: rgba(122, 162, 255, 0.14);
+  border-color: rgba(217, 164, 65, 0.45);
+  background: rgba(217, 164, 65, 0.14);
 }
 
 .skill-picker__name {

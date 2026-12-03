@@ -81,9 +81,9 @@ const html = computed(() => renderMarkdown(props.text))
 .md-content :deep(blockquote) {
   margin: 12px 0;
   padding: 8px 14px;
-  border-left: 2px solid rgba(110, 231, 255, 0.45);
+  border-left: 2px solid rgba(230, 182, 89, 0.45);
   border-radius: 0 8px 8px 0;
-  background: rgba(34, 211, 238, 0.05);
+  background: rgba(217, 164, 65, 0.05);
   color: var(--text-muted);
 }
 
@@ -149,11 +149,10 @@ const html = computed(() => renderMarkdown(props.text))
 .md-content :deep(.md-table th) {
   padding: 8px 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(122, 162, 255, 0.07);
+  background: rgba(217, 164, 65, 0.07);
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-muted);
   text-align: left;
   white-space: nowrap;

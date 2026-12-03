@@ -800,7 +800,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -817,22 +816,20 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.07em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
 .preview-meta .chip {
   height: 19px;
   padding: 0 8px;
-  border-color: rgba(122, 162, 255, 0.26);
+  border-color: rgba(217, 164, 65, 0.26);
   border-radius: 999px;
-  background: rgba(122, 162, 255, 0.09);
+  background: rgba(217, 164, 65, 0.09);
   color: var(--accent-hover);
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .preview-meta__warn {
@@ -856,9 +853,9 @@ onBeforeUnmount(() => {
   margin-bottom: 12px;
   padding: 10px 12px;
   border: 1px solid rgba(255, 255, 255, 0.07);
-  border-left: 2px solid rgba(122, 162, 255, 0.5);
+  border-left: 2px solid rgba(217, 164, 65, 0.5);
   border-radius: 10px;
-  background: rgba(122, 162, 255, 0.05);
+  background: rgba(217, 164, 65, 0.05);
   font-size: 13px;
   line-height: 1.6;
   color: var(--text-muted);
@@ -878,15 +875,15 @@ onBeforeUnmount(() => {
 
 .ocr-bar__progress {
   padding: 2px 9px;
-  border: 1px solid rgba(110, 231, 255, 0.28);
+  border: 1px solid rgba(230, 182, 89, 0.28);
   border-radius: 999px;
-  background: rgba(34, 211, 238, 0.08);
+  background: rgba(217, 164, 65, 0.08);
   color: var(--aqua);
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 0 18px -9px rgba(34, 211, 238, 0.9);
+  box-shadow: 0 0 18px -9px rgba(217, 164, 65, 0.9);
 }
 
 .preview-topbar {
@@ -953,7 +950,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 /* -------------------------------- preview --------------------------------- */
@@ -1004,7 +1000,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 

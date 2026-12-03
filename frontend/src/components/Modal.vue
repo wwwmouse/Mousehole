@@ -94,7 +94,7 @@ onBeforeUnmount(() => {
   padding: 9vh 24px 24px;
   overflow-y: auto;
   background:
-    radial-gradient(90% 60% at 50% 0%, rgba(79, 124, 255, 0.12), transparent 62%),
+    radial-gradient(90% 60% at 50% 0%, rgba(217, 164, 65, 0.12), transparent 62%),
     rgba(3, 4, 9, 0.72);
   backdrop-filter: blur(10px) saturate(120%);
   -webkit-backdrop-filter: blur(10px) saturate(120%);
@@ -115,7 +115,7 @@ onBeforeUnmount(() => {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 40px 120px -30px rgba(0, 0, 0, 1),
-    0 0 60px -30px rgba(79, 124, 255, 0.8);
+    0 0 60px -30px rgba(217, 164, 65, 0.8);
 }
 
 .modal-panel::before {
@@ -126,8 +126,8 @@ onBeforeUnmount(() => {
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(122, 162, 255, 0.6),
-    rgba(110, 231, 255, 0.35),
+    rgba(217, 164, 65, 0.6),
+    rgba(230, 182, 89, 0.35),
     transparent
   );
 }

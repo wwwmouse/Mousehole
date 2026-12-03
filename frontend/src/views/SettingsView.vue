@@ -450,7 +450,7 @@ onMounted(() => {
   gap: 18px;
   padding: 18px 20px 15px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.055);
-  background: linear-gradient(180deg, rgba(122, 162, 255, 0.05), rgba(255, 255, 255, 0) 82%);
+  background: linear-gradient(180deg, rgba(217, 164, 65, 0.05), rgba(255, 255, 255, 0) 82%);
 }
 
 /* accent tick on the section hairline */
@@ -463,8 +463,8 @@ onMounted(() => {
   height: 1px;
   background: linear-gradient(
     90deg,
-    rgba(122, 162, 255, 0.45),
-    rgba(110, 231, 255, 0.16) 26%,
+    rgba(217, 164, 65, 0.45),
+    rgba(230, 182, 89, 0.16) 26%,
     rgba(255, 255, 255, 0) 62%
   );
   pointer-events: none;
@@ -490,7 +490,7 @@ onMounted(() => {
   flex-shrink: 0;
   border-radius: 2px;
   background: var(--gradient-accent);
-  box-shadow: 0 0 10px rgba(79, 124, 255, 0.55);
+  box-shadow: 0 0 10px rgba(217, 164, 65, 0.55);
 }
 
 .settings-card__desc {
@@ -513,7 +513,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .settings-card__body {
@@ -536,7 +535,6 @@ onMounted(() => {
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -577,7 +575,7 @@ onMounted(() => {
 }
 
 .inline-field:focus-within .btn--primary {
-  box-shadow: 0 10px 28px -10px rgba(79, 124, 255, 1), 0 0 0 1px rgba(110, 231, 255, 0.4),
+  box-shadow: 0 10px 28px -10px rgba(217, 164, 65, 1), 0 0 0 1px rgba(230, 182, 89, 0.4),
     inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
@@ -628,7 +626,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -706,25 +703,25 @@ onMounted(() => {
 }
 
 .provider-card--configured {
-  border-color: rgba(122, 162, 255, 0.22);
+  border-color: rgba(217, 164, 65, 0.22);
   box-shadow:
-    inset 2px 0 0 rgba(122, 162, 255, 0.5),
+    inset 2px 0 0 rgba(217, 164, 65, 0.5),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .provider-card--open {
-  border-color: rgba(122, 162, 255, 0.34);
+  border-color: rgba(217, 164, 65, 0.34);
   background: linear-gradient(
       160deg,
-      rgba(122, 162, 255, 0.075) 0%,
+      rgba(217, 164, 65, 0.075) 0%,
       rgba(255, 255, 255, 0.014) 58%,
       rgba(255, 255, 255, 0.004) 100%
     ),
     rgba(6, 9, 17, 0.62);
   box-shadow:
-    inset 2px 0 0 rgba(122, 162, 255, 0.55),
+    inset 2px 0 0 rgba(217, 164, 65, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 14px 34px -30px rgba(79, 124, 255, 0.6);
+    0 14px 34px -30px rgba(217, 164, 65, 0.6);
 }
 
 .provider-card__head {
@@ -793,7 +790,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 /* mono status read-out */
@@ -809,7 +805,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.14em;
-  text-transform: uppercase;
 }
 
 .provider-card__head .provider-card__status::before {
@@ -867,8 +862,8 @@ onMounted(() => {
 .provider-card__body .input:focus {
   outline: none;
   border-color: var(--accent-border);
-  background: rgba(122, 162, 255, 0.08);
-  box-shadow: 0 0 0 3px rgba(79, 124, 255, 0.16), 0 0 22px -6px rgba(34, 211, 238, 0.5);
+  background: rgba(217, 164, 65, 0.08);
+  box-shadow: 0 0 0 3px rgba(217, 164, 65, 0.16), 0 0 22px -6px rgba(217, 164, 65, 0.5);
 }
 
 .provider-card__body .input[type='password'] {
@@ -909,8 +904,8 @@ onMounted(() => {
 }
 
 .chip-row .chip:hover {
-  border-color: rgba(122, 162, 255, 0.26);
-  background: rgba(122, 162, 255, 0.08);
+  border-color: rgba(217, 164, 65, 0.26);
+  background: rgba(217, 164, 65, 0.08);
   color: var(--accent-hover);
 }
 
@@ -930,10 +925,10 @@ onMounted(() => {
 }
 
 .provider-card__actions .btn--ghost:not(:disabled):hover {
-  border-color: rgba(110, 231, 255, 0.34);
-  background: rgba(34, 211, 238, 0.07);
+  border-color: rgba(230, 182, 89, 0.34);
+  background: rgba(217, 164, 65, 0.07);
   color: var(--aqua);
-  box-shadow: 0 0 0 1px rgba(110, 231, 255, 0.1), 0 0 20px -10px rgba(34, 211, 238, 0.85);
+  box-shadow: 0 0 0 1px rgba(230, 182, 89, 0.1), 0 0 20px -10px rgba(217, 164, 65, 0.85);
 }
 
 .provider-card__actions .btn:disabled {

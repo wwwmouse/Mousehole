@@ -64,7 +64,7 @@ const icons: Record<string, string> = {
   bottom: 0;
   width: 2px;
   background: var(--accent);
-  box-shadow: 0 0 14px 1px rgba(122, 162, 255, 0.7);
+  box-shadow: 0 0 14px 1px rgba(217, 164, 65, 0.7);
 }
 
 .toast[data-kind='success'] {

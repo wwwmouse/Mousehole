@@ -45,13 +45,13 @@ withDefaults(
   width: 44px;
   height: 44px;
   margin-bottom: 6px;
-  border: 1px solid rgba(122, 162, 255, 0.24);
+  border: 1px solid rgba(217, 164, 65, 0.24);
   border-radius: 13px;
-  background: linear-gradient(150deg, rgba(79, 124, 255, 0.2), rgba(34, 211, 238, 0.06));
+  background: linear-gradient(150deg, rgba(217, 164, 65, 0.2), rgba(217, 164, 65, 0.06));
   color: var(--accent-hover);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 0 28px -10px rgba(79, 124, 255, 0.9);
+    0 0 28px -10px rgba(217, 164, 65, 0.9);
 }
 
 .empty-state--compact .empty-state__icon {

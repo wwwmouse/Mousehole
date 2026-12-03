@@ -61,7 +61,7 @@ const emit = defineEmits<{ confirm: []; close: [] }>()
   position: relative;
   margin: 0;
   padding: 2px 0 2px 14px;
-  border-left: 2px solid rgba(122, 162, 255, 0.45);
+  border-left: 2px solid rgba(217, 164, 65, 0.45);
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.72;

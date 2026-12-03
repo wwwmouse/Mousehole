@@ -872,7 +872,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.18em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -880,7 +879,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-muted);
   transition: color var(--dur-1) var(--ease-soft);
 }
@@ -959,11 +957,11 @@ onMounted(() => {
 
 .task-nav__item--active {
   color: #fff;
-  border-color: rgba(122, 162, 255, 0.3);
-  background: linear-gradient(100deg, rgba(79, 124, 255, 0.24), rgba(34, 211, 238, 0.08));
+  border-color: rgba(217, 164, 65, 0.3);
+  background: linear-gradient(100deg, rgba(217, 164, 65, 0.24), rgba(217, 164, 65, 0.08));
   box-shadow:
     inset 2px 0 0 var(--accent),
-    0 6px 18px -12px rgba(79, 124, 255, 0.9);
+    0 6px 18px -12px rgba(217, 164, 65, 0.9);
 }
 
 .task-nav__flag {
@@ -1031,7 +1029,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -1092,7 +1089,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -1117,7 +1113,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -1142,7 +1137,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.14em;
-  text-transform: uppercase;
   cursor: pointer;
   transition:
     background var(--dur-2) var(--ease-soft),
@@ -1157,8 +1151,8 @@ onMounted(() => {
 .tab--active {
   color: #04070f;
   font-weight: 600;
-  background: linear-gradient(100deg, #8fb4ff, #6ee7ff);
-  box-shadow: 0 6px 20px -8px rgba(79, 124, 255, 0.95);
+  background: linear-gradient(100deg, #e6b659, #e6b659);
+  box-shadow: 0 6px 20px -8px rgba(217, 164, 65, 0.95);
 }
 
 .tab-panel {
@@ -1274,8 +1268,8 @@ onMounted(() => {
 
 .file-tab--active {
   color: var(--text);
-  border-color: rgba(122, 162, 255, 0.3);
-  background: rgba(122, 162, 255, 0.14);
+  border-color: rgba(217, 164, 65, 0.3);
+  background: rgba(217, 164, 65, 0.14);
 }
 
 .file-tab .chip {
@@ -1326,9 +1320,9 @@ onMounted(() => {
   width: 28px;
   height: 28px;
   flex-shrink: 0;
-  border: 1px solid rgba(122, 162, 255, 0.18);
+  border: 1px solid rgba(217, 164, 65, 0.18);
   border-radius: 8px;
-  background: linear-gradient(150deg, rgba(79, 124, 255, 0.18), rgba(34, 211, 238, 0.05));
+  background: linear-gradient(150deg, rgba(217, 164, 65, 0.18), rgba(217, 164, 65, 0.05));
   color: var(--accent-hover);
 }
 
@@ -1371,13 +1365,12 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
 .file-item__source--project_inherited {
   color: #9db9ff;
-  border-color: rgba(122, 162, 255, 0.3);
+  border-color: rgba(217, 164, 65, 0.3);
 }
 
 .file-item__source--task_added {

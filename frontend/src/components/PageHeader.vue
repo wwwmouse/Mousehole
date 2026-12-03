@@ -53,8 +53,8 @@ withDefaults(
   height: 1px;
   background: linear-gradient(
     90deg,
-    rgba(122, 162, 255, 0.4),
-    rgba(110, 231, 255, 0.16) 40%,
+    rgba(217, 164, 65, 0.4),
+    rgba(230, 182, 89, 0.16) 40%,
     transparent 80%
   );
 }
@@ -71,7 +71,6 @@ withDefaults(
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--text-muted);
   transition: color var(--dur-1) var(--ease-soft);
 }
@@ -94,7 +93,7 @@ withDefaults(
   letter-spacing: -0.04em;
   line-height: 1.12;
   overflow-wrap: anywhere;
-  background: linear-gradient(100deg, #ffffff 0%, #ffffff 42%, #a8c2ff 78%, #6ee7ff 100%);
+  background: linear-gradient(100deg, #ffffff 0%, #ffffff 42%, #e6b659 78%, #e6b659 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

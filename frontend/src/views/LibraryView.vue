@@ -507,10 +507,10 @@ onBeforeUnmount(() => {
 
 .search-box:focus-within {
   border-color: var(--accent-border);
-  background: rgba(122, 162, 255, 0.06);
+  background: rgba(217, 164, 65, 0.06);
   box-shadow:
-    0 0 0 3px rgba(79, 124, 255, 0.16),
-    0 0 22px -8px rgba(34, 211, 238, 0.5);
+    0 0 0 3px rgba(217, 164, 65, 0.16),
+    0 0 22px -8px rgba(217, 164, 65, 0.5);
 }
 
 .search-box__input {
@@ -540,7 +540,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -555,7 +554,7 @@ onBeforeUnmount(() => {
   margin: 0 0 12px;
   padding: 9px 13px;
   border: 1px solid rgba(255, 255, 255, 0.06);
-  border-left: 2px solid rgba(122, 162, 255, 0.42);
+  border-left: 2px solid rgba(217, 164, 65, 0.42);
   border-radius: var(--radius-xs);
   background: rgba(255, 255, 255, 0.022);
   color: var(--text-muted);
@@ -568,7 +567,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--aqua);
   white-space: nowrap;
 }
@@ -598,7 +596,6 @@ onBeforeUnmount(() => {
   font-weight: 500;
   font-size: 10.5px;
   letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--text-faint);
   white-space: nowrap;
 }
@@ -630,7 +627,7 @@ onBeforeUnmount(() => {
 }
 
 .table tbody tr:hover td:first-child {
-  box-shadow: inset 2px 0 0 rgba(122, 162, 255, 0.55);
+  box-shadow: inset 2px 0 0 rgba(217, 164, 65, 0.55);
 }
 
 .table__actions {
@@ -661,9 +658,9 @@ onBeforeUnmount(() => {
   width: 26px;
   height: 26px;
   flex-shrink: 0;
-  border: 1px solid rgba(122, 162, 255, 0.16);
+  border: 1px solid rgba(217, 164, 65, 0.16);
   border-radius: 8px;
-  background: linear-gradient(150deg, rgba(79, 124, 255, 0.16), rgba(34, 211, 238, 0.04));
+  background: linear-gradient(150deg, rgba(217, 164, 65, 0.16), rgba(217, 164, 65, 0.04));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
   color: var(--accent-hover);
 }
@@ -705,7 +702,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   line-height: 1;
   white-space: nowrap;
 }
@@ -721,7 +717,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   box-shadow: none;
 }
 
@@ -783,7 +778,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 

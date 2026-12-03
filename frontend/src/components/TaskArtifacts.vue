@@ -353,12 +353,12 @@ onMounted(() => {
 }
 
 .artifacts-series__head--active {
-  border-color: rgba(122, 162, 255, 0.3);
-  background: linear-gradient(100deg, rgba(79, 124, 255, 0.26), rgba(34, 211, 238, 0.1));
+  border-color: rgba(217, 164, 65, 0.3);
+  background: linear-gradient(100deg, rgba(217, 164, 65, 0.26), rgba(217, 164, 65, 0.1));
   color: var(--text);
   box-shadow:
     inset 2px 0 0 var(--accent),
-    0 8px 24px -18px rgba(79, 124, 255, 0.9);
+    0 8px 24px -18px rgba(217, 164, 65, 0.9);
 }
 
 .artifacts-series__head--active svg {
@@ -399,7 +399,6 @@ onMounted(() => {
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.12em;
-  text-transform: uppercase;
   text-align: left;
   cursor: pointer;
   transition:
@@ -417,11 +416,11 @@ onMounted(() => {
 
 .artifacts-version--active {
   border-color: var(--accent-border);
-  background: rgba(122, 162, 255, 0.13);
+  background: rgba(217, 164, 65, 0.13);
   color: var(--accent-hover);
   box-shadow:
     inset 2px 0 0 var(--accent),
-    0 0 20px -8px rgba(122, 162, 255, 0.9);
+    0 0 20px -8px rgba(217, 164, 65, 0.9);
 }
 
 /* "当前" marker: the current version of the series glows aqua */
@@ -429,16 +428,15 @@ onMounted(() => {
   height: 16px;
   margin-left: auto;
   padding: 0 6px;
-  border-color: rgba(110, 231, 255, 0.4);
+  border-color: rgba(230, 182, 89, 0.4);
   border-radius: 999px;
-  background: rgba(34, 211, 238, 0.12);
+  background: rgba(217, 164, 65, 0.12);
   color: var(--aqua);
   font-family: var(--font-mono);
   font-size: 8.5px;
   font-weight: 500;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
-  box-shadow: 0 0 14px -4px rgba(34, 211, 238, 0.95);
+  box-shadow: 0 0 14px -4px rgba(217, 164, 65, 0.95);
 }
 
 /* ------------------------------- preview --------------------------------- */
@@ -465,8 +463,8 @@ onMounted(() => {
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(122, 162, 255, 0.55),
-    rgba(34, 211, 238, 0.4),
+    rgba(217, 164, 65, 0.55),
+    rgba(217, 164, 65, 0.4),
     transparent
   );
   opacity: 0.8;
@@ -501,7 +499,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -510,9 +507,9 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   padding: 1px 8px;
-  border: 1px solid rgba(110, 231, 255, 0.3);
+  border: 1px solid rgba(230, 182, 89, 0.3);
   border-radius: 999px;
-  background: rgba(34, 211, 238, 0.08);
+  background: rgba(217, 164, 65, 0.08);
   color: var(--aqua);
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -526,9 +523,9 @@ onMounted(() => {
 }
 
 .artifacts-source-link:hover {
-  border-color: rgba(110, 231, 255, 0.6);
+  border-color: rgba(230, 182, 89, 0.6);
   color: var(--aqua);
-  box-shadow: 0 0 16px -5px rgba(34, 211, 238, 0.75);
+  box-shadow: 0 0 16px -5px rgba(217, 164, 65, 0.75);
 }
 
 .artifacts-preview__actions {
@@ -585,9 +582,9 @@ onMounted(() => {
 .artifacts-layout .artifacts-preview :deep(.md-content blockquote) {
   margin: 0 0 14px;
   padding: 9px 14px;
-  border-left: 2px solid rgba(110, 231, 255, 0.45);
+  border-left: 2px solid rgba(230, 182, 89, 0.45);
   border-radius: 0 8px 8px 0;
-  background: rgba(34, 211, 238, 0.05);
+  background: rgba(217, 164, 65, 0.05);
   color: var(--text-muted);
 }
 
@@ -626,7 +623,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -650,7 +646,6 @@ onMounted(() => {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
