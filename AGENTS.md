@@ -10,15 +10,14 @@ mousehole 是**面向个人用户的 Local-first AI Workspace**，不是聊天�
 MVP 只验证一条闭环：建 Project → 传多份文档 → 建 Task → AI 分析 → 存 Markdown Artifact → 重启后仍可复用。
 
 当前状态：**v0.5.0 已交付**（Phase 7「知识库与数据治理」）：Word/Excel 接入、Markdown 统一表示与结构分块、可恢复队列与页级进度、切片 HITL。post-MVP 所有阶段的规划、决策、验收与发布记录统一在 `docs/ROADMAP.md`——**一个阶段一个章节，不再新建 Phase 专属文档**。
-MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPMENT_PLAN`）已归档冻结在 `docs/archive/mvp/`，只读；`ARCHITECTURE` / `DATA_MODEL` / `UI_GUIDE` 为技术现状文档，可包含已确认但尚未实现的阶段增量（必须标注"未实现"），阶段交付后回填实装补充。
+MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPMENT_PLAN`）已归档冻结在 `docs/archive/mvp/`，只读；`ARCHITECTURE` / `DATA_MODEL` 为技术现状文档，可包含已确认但尚未实现的阶段增量（必须标注"未实现"），阶段交付后回填实装补充。
 
 ## 2. 开工前必读（按顺序）
 
 1. `docs/ROADMAP.md`：当前阶段规格、后续阶段候选、Backlog、阶段流程与文档规则（最高优先）。
 2. `docs/ARCHITECTURE.md`：模块边界、依赖方向、关键流程、扩展点。
 3. `docs/DATA_MODEL.md`：实体关系、不变量、删除规则、迁移策略。
-4. `docs/UI_GUIDE.md`：页面地图与交互红线（前端任务时必读）。
-5. 本文 `AGENTS.md`：工程红线与权限边界。
+4. 本文 `AGENTS.md`：工程红线与权限边界。
 
 历史文档：`docs/archive/mvp/`（MVP 只读归档）；学习笔记：`docs/notes/PROJECT_LEARNING_GUIDE.md`（非规范）。
 

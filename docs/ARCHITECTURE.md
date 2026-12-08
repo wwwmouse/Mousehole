@@ -4,7 +4,7 @@
 **状态：** living（长期维护）  
 **最后更新：** 2026-12-01
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
-**相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`UI_GUIDE.md`（界面）、`AGENTS.md`（工程约束）。
+**相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`AGENTS.md`（工程约束）。
 
 ---
 
@@ -87,7 +87,7 @@ mousehole/
 │   ├── src/utils/           SSE、格式化、文件类型
 │   └── src/styles/          设计 token 与全局 CSS
 ├── scripts/                 OCR CLI、备份/恢复、测试脚本
-├── docs/                    ROADMAP / ARCHITECTURE / DATA_MODEL / UI_GUIDE
+├── docs/                    ROADMAP / ARCHITECTURE / DATA_MODEL
 ├── data/                    Provider 配置等本地数据（不入 Git）
 ├── storage/                 文件内容寻址存储（不入 Git）
 ├── docker-compose*.yml
@@ -575,7 +575,6 @@ api/v1
 | `docs/ROADMAP.md` | 阶段目标、范围、验收、后置项、阶段流程与文档规则 | 字段级设计、API 细节 | 阶段开始/结束时 |
 | `docs/ARCHITECTURE.md` | 模块边界、依赖方向、关键流程、地基约定、文档边界 | 字段清单、页面细节 | 结构变化当次 |
 | `docs/DATA_MODEL.md` | 实体关系、不变量、删除规则、迁移策略、阶段增量 | 接口参数、界面文案 | 表/规则变化当次 |
-| `docs/UI_GUIDE.md` | 页面地图、交互红线 | 后端规则 | 前端任务时 |
 | `AGENTS.md` | 工程红线与协作约束 | 产品范围 | 需要改约束时（先提案） |
 | `docs/archive/mvp/*` | 已交付 MVP 的历史快照 | 一切现行规范 | 只读，不再更新 |
 | `docs/notes/PROJECT_LEARNING_GUIDE.md` | 学习笔记 | 规范 | 非规范，随时可写 |

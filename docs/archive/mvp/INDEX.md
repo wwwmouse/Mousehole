@@ -3,7 +3,7 @@
 **状态：** archived（只读）  
 **冻结时间：** 2026-11-23  
 **对应版本：** `v0.2.0-mvp`（Phase 1–4 完成）  
-**说明：** 以下文档是 MVP 期的产品定义、范围、技术选型与开发记录。自 Phase 5 起**不再修改**；现行规则见 `docs/ROADMAP.md`、`docs/ARCHITECTURE.md`、`docs/DATA_MODEL.md`、`docs/UI_GUIDE.md`。
+**说明：** 以下文档是 MVP 期的产品定义、范围、技术选型与开发记录。自 Phase 5 起**不再修改**；现行规则见 `docs/ROADMAP.md`、`docs/ARCHITECTURE.md`、`docs/DATA_MODEL.md`。
 
 | 文件 | 原用途 | 备注 |
 |---|---|---|
@@ -16,5 +16,5 @@
 说明：
 
 - 这些文档的版本号停留在各自的 v0.1，属于历史快照，不再同步。
-- MVP 期的 `ARCHITECTURE.md`、`DATA_MODEL.md`、`UI_SPEC.md` 已由现行的 `ARCHITECTURE.md`、`DATA_MODEL.md`、`UI_GUIDE.md` 取代；如需查看原文，可检出 tag `v0.2.0-mvp`。
+- MVP 期的 `ARCHITECTURE.md`、`DATA_MODEL.md`、`UI_SPEC.md` 已由现行的 `ARCHITECTURE.md`、`DATA_MODEL.md` 取代；如需查看原文，可检出 tag `v0.2.0-mvp`。
 - 个人学习笔记已移至 `docs/notes/PROJECT_LEARNING_GUIDE.md`，不属于规范文档。
