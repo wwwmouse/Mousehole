@@ -122,11 +122,17 @@ function onMove(event: PointerEvent): void {
   pointFromEvent(event)
 }
 
-function onDown(event: PointerEvent): void {
+function onDown(): void {
   if (prefersReduced()) return
-  active = true
-  rect = surface.value?.getBoundingClientRect() ?? null
-  pointFromEvent(event)
+  // 按下瞬间冻结倾斜：否则卡片在按下/抬起之间继续移动，
+  // 内部按钮的 pointerup 会落到别处，click 事件不触发（New Task 失灵）。
+  if (frame) {
+    cancelAnimationFrame(frame)
+    frame = 0
+  }
+  surface.value?.classList.remove('is-moving')
+  active = false
+  rect = null
 }
 
 function onUp(): void {
@@ -271,8 +277,6 @@ onBeforeUnmount(() => {
   position: relative;
   z-index: 1;
   padding: 26px 28px;
-  transform: translateZ(26px);
-  transform-style: preserve-3d;
 }
 
 @media (prefers-reduced-motion: reduce) {

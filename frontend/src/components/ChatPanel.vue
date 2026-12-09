@@ -433,8 +433,7 @@ onBeforeUnmount(() => {
         <AppIcon name="sparkles" :size="22" />
         <p class="chat-empty__title">开始对话</p>
         <p class="chat-empty__desc">
-          直接提问，或让 AI 读取 Task 文件、生成成果、启动正式执行。上传文件与引用 Skill
-          在输入框左下角的「+」里。
+          直接提问，或让 AI 读取 Task 文件、生成成果、启动正式执行。
         </p>
       </div>
 
