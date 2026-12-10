@@ -577,7 +577,6 @@ api/v1
 | `docs/DATA_MODEL.md` | 实体关系、不变量、删除规则、迁移策略、阶段增量 | 接口参数、界面文案 | 表/规则变化当次 |
 | `AGENTS.md` | 工程红线与协作约束 | 产品范围 | 需要改约束时（先提案） |
 | `docs/archive/mvp/*` | 已交付 MVP 的历史快照 | 一切现行规范 | 只读，不再更新 |
-| `docs/notes/PROJECT_LEARNING_GUIDE.md` | 学习笔记 | 规范 | 非规范，随时可写 |
 
 - **事实优先级**：代码与迁移 > 设计文档 > `AGENTS.md` > 个人习惯。
 - **单一事实源**：表结构以 `modules/*/models.py` + `alembic/versions/` 为准；API 以 FastAPI 路由/OpenAPI 为准；界面以 `frontend/src` 为准。

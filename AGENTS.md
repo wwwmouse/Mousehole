@@ -19,7 +19,7 @@ MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPME
 3. `docs/DATA_MODEL.md`：实体关系、不变量、删除规则、迁移策略。
 4. 本文 `AGENTS.md`：工程红线与权限边界。
 
-历史文档：`docs/archive/mvp/`（MVP 只读归档）；学习笔记：`docs/notes/PROJECT_LEARNING_GUIDE.md`（非规范）。
+历史文档：`docs/archive/mvp/`（MVP 只读归档）。
 
 > 文档版本跟随最近交付阶段：当前为 `v0.5.0`；living 文档已按 Phase 7 交付回填。
 
@@ -50,6 +50,7 @@ MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPME
 
 - 后端分层：api → service → repository → infrastructure；模块间只走公开 Service，禁止跨模块引用内部实现，禁止 Infrastructure 反向依赖业务。
 - 前端：页面组件不写复杂业务；HTTP 统一封装；Pinia 只放跨页共享状态；桌面优先、暗色单主题、不做移动端。
+- UI 说明：当前界面为过渡期实现，不单独维护 UI 设计文档；界面以 `frontend/src` 为准，正式版 UI 由后续阶段单独处理。
 - Python 3.14 + pydantic v2 + SQLAlchemy 2.x；所有表结构变化必须走 Alembic 迁移。
 - 主键 UUID v4；枚举用 VARCHAR + CHECK 约束；时间统一 UTC。
 - 每个模块：类型注解 + 统一异常 + 单元测试；核心规则（文件继承、状态流转、版本号、删除引用检查）必须有测试。

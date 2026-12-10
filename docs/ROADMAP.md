@@ -22,23 +22,17 @@ mousehole 是面向个人用户的 **Local-first AI Workspace**：让资料、�
 
 ## 2. 阶段总览
 
-| Phase | 版本 | 主题 | 状态 |
-|---|---|---|---|
-| 1–4 | `v0.2.0-mvp` | MVP：核心闭环与可用性 | 已完成 |
-| **5** | **`v0.3.0`** | **复用与效率** | **已完成** |
-| **6** | **`v0.4.0`** | **长文档与 RAG** | **已完成（MVP 基线）** |
-| **7** | **`v0.5.0`** | **知识库与数据治理** | **已完成** |
-| 8 | `v0.6.0` | 集成与自动化（候选） | 未排期 |
-| 9 | `v0.7.0` | 能力体系（候选） | 未排期 |
+> **发版约定（v1.0.0 前）**：版本以本表为准，不强行在 GitHub 打 tag，避免 tag 堆积；每行记录该版本的参考提交，便于回溯。v1.0.0 起再正式打 tag。
 
-### Phase 1–4 结果
-
-- Phase 1：Workspace / Project / Task / File，文件继承与引用。
-- Phase 2：Conversation、Provider 适配（OpenAI/DeepSeek/Ollama）、流式响应。
-- Phase 3：确定性 Execution Pipeline、状态机、Scheduler、快照、Artifact 版本、Skill、受控工具、SSE。
-- Phase 4：Home 统计、Project Overview、Library 筛选、运行历史、Docker、备份恢复、E2E、文件预览、临时文件单轮化。
-
-结论：**“一次闭环能跑通”已被证明**；Phase 5 开始回答“越用越值钱”。
+| 版本 | 阶段 | 主题 | 主要交付 | 参考提交 | 状态 |
+|---|---|---|---|---|---|
+| `v0.1.0-mvp` | MVP 早期 | 基础闭环雏形 | MVP 早期可用快照（Phase 1–4 完成基线之前） | `de08b8d` | 历史快照 |
+| `v0.2.0-mvp` | Phase 1–4 | MVP：核心闭环与可用性 | Workspace / Project / Task / File 与文件继承；Provider 适配与流式；Execution Pipeline、状态机、快照、Artifact 版本、Skill、受控工具、SSE；Home 统计、Project Overview、Library 筛选、Docker、备份恢复、E2E | `9bfb8ba` | 已完成 |
+| `v0.3.0`（tag `v0.3.0-mvp`） | Phase 5 | 复用与效率 | Artifact → Library；聊天上下文清空/恢复与分界线；流程沉淀元 Skill；历史条数配置化；工程硬化（线程池 / 脱敏 / Postgres 迁移测试） | `ba4fdcf` | 已完成 |
+| `v0.4.0` | Phase 6 | 长文档与 RAG | PDF 页级 OCR；Citation（编号 / 校验 / 跳转）；RAG 完整链路（分片 / 索引 / 召回 / 重排 / 生成）；15 条评测基线 | `9792096` | 已完成（MVP 基线） |
+| `v0.5.0` | Phase 7 | 知识库与数据治理 | Word/Excel 接入；Markdown 统一表示与结构分块；可恢复队列与页级进度；切片 HITL；QA 补丁与重索引保留人工结果 | `50415ac` | 已完成 |
+| `v0.6.0` | Phase 8 | 集成与自动化（候选） | Office 导出、只读 MCP、GitHub/仓库分析、IDE/CLI 导出、外部 Agent 接入 | — | 未排期 |
+| `v0.7.0` | Phase 9 | 能力体系（候选） | Skill 版本/组合、轻量 Workflow 模板、Mini Eval、成本报表、`save_skill` 自动化 | — | 未排期 |
 
 ---
 
@@ -187,7 +181,7 @@ RAG/向量库/embedding；Office/OCR/音视频；MCP/GitHub/IDE/外部 Agent；�
 | **M4 UI** | 视觉与引用交互升级 | 截图可展示，原有流程不回归 |
 | **收尾** | OCR + Citation + RAG 串成一条链 | 上传扫描手册 → OCR → 提问 → 检索 → 带引用回答 |
 
-**v0.4.0 验收**：OCR + Citation + RAG 主链路已交付；当前固定评测集为 15 条，Recall@20 86.7%、最终 context recall 93.3%，Q15 仍为已知跨页课程表缺口；20–30 条全集评测与迁移/E2E 复验作为收尾后补。
+**v0.4.0 验收**：OCR + Citation + RAG 主链路已交付；当前固定评测集为 15 条，Recall@20 86.7%、最终 context recall 93.3%。收尾后补：① 评测集从 15 条扩到 20–30 条全集（待办）；② 迁移/E2E 复验（已完成 2026-12-10：Postgres 62 + E2E 3 通过）；③ Q15（跨页课程表）为已知召回缺口（2026-12-10 复测仍为 13/15、14/15，待优化分块/召回）。
 
 ### 4.4 关键规则
 
@@ -258,7 +252,7 @@ RAG 已是核心入口，但仍停留在「能检索」：
 | **M2 统一表示与分块** | Markdown 结构块 + 结构优先/递归兜底 | 800 字目标、原子保护、页码与章节正确；PDF 表格页按行切到 900 字 |
 | **M3 队列与状态机** | SKIP LOCKED 队列、worker、页级进度、失败兜底 | 多文件并行；大 PDF 进度可见；失联可回收；失败有原因 + 建议 + 重试 |
 | **M4 HITL** | 切片列表/编辑/QA 补丁/删除 | 编辑重嵌入；重索引保留人工切片；QA 可召回 |
-| **M5 验证** | SQLite + Postgres + 真实评测 + E2E | 228 SQLite / 62 Postgres / 88 前端单测 / 3 E2E；Recall@20 86.7%、context 93.3% |
+| **M5 验证** | SQLite + Postgres + 真实评测 + E2E | 228 SQLite / 62 Postgres / 88 前端单测 / 3 E2E（2026-12-10 复验；E2E 用例已对齐当前 Home 布局）；同日 15 条评测复测：Recall@20 13/15（86.7%）、context 14/15（93.3%）、MRR 0.3527 / context MRR 0.3933 |
 
 评测说明：开发库同一份 94 页培养方案、同一 bge-m3、15 条固定问题；新流水线与旧切片达到相同召回（13/15、14/15），context MRR 0.3862 → 0.3933。首次尝试整页表格 chunk 时掉到 12/15，改为表格页按行切后恢复，说明「表格不可截断」针对真实 Markdown 结构，PDF 表格页需要更细粒度。
 
@@ -276,7 +270,7 @@ RAG 已是核心入口，但仍停留在「能检索」：
 
 - pgvector / 外部向量库；query rewrite 与独立重排模型训练；扫描件版面/表格结构还原。
 - Office 导出、`.doc/.xls` 旧格式、图片 OCR（Word/Excel 内嵌图片）。
-- 多副本调度；跨文件全局检索；Modern UI 全站重写。
+- 多副本调度；跨文件全局检索；正式版 UI 重做（不并入本阶段）。
 - 文档标签 / 文档画像：按产品要求移除，不保留 `file_profiles`、`doc_type`、`keywords` 接口。
 
 ---
@@ -285,6 +279,6 @@ RAG 已是核心入口，但仍停留在「能检索」：
 
 - **Phase 8 集成与自动化（v0.6.0）**：Office 导出、只读 MCP、GitHub/仓库分析、IDE/CLI 导出、外部 Agent 接入（先有权限与审批模型）。
 - **Phase 9 能力体系（v0.7.0）**：Skill 版本/组合、轻量 Workflow 模板、Mini Eval、成本报表、`save_skill` 自动化。
-- **Phase 7 后续增强**：重排模型、query rewrite、DOCX/PDF 导出、Modern UI 全站升级、pgvector 评估、OCR 文本基线复核。
+- **Phase 7 后续增强**：重排模型、query rewrite、DOCX/PDF 导出、pgvector 评估、OCR 文本基线复核。正式版 UI 重做单独处理（当前为过渡期 UI）。
 
 均不承诺时间；触发条件满足后按阶段重新写“问题 / 手段 / 结果”三节。

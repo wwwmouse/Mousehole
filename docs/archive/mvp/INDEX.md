@@ -17,4 +17,4 @@
 
 - 这些文档的版本号停留在各自的 v0.1，属于历史快照，不再同步。
 - MVP 期的 `ARCHITECTURE.md`、`DATA_MODEL.md`、`UI_SPEC.md` 已由现行的 `ARCHITECTURE.md`、`DATA_MODEL.md` 取代；如需查看原文，可检出 tag `v0.2.0-mvp`。
-- 个人学习笔记已移至 `docs/notes/PROJECT_LEARNING_GUIDE.md`，不属于规范文档。
+- 个人学习笔记已删除（原 `docs/notes/PROJECT_LEARNING_GUIDE.md`），不属于规范文档。
