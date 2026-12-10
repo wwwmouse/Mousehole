@@ -8,8 +8,8 @@ test('home renders combined overview with switchable charts', async ({ page }) =
   await expect(page.locator('.overview-card')).toBeVisible()
   await expect(page.locator('.bar-chart')).toHaveCount(1)
   await expect(page.locator('.bar-chart__bar')).toHaveCount(7)
-  await expect(page.locator('.activity-card')).toBeVisible()
-  await expect(page.locator('.activity-list__value')).toHaveCount(3)
+  await expect(page.locator('.hero__metrics')).toBeVisible()
+  await expect(page.locator('.hero__metric')).toHaveCount(4)
   await page.getByRole('tab', { name: 'Token' }).click()
   await expect(page.locator('.bar-chart__bar')).toHaveCount(7)
   // Internal usage-completeness details must not be exposed to users.

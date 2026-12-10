@@ -140,7 +140,7 @@ E2E 默认使用系统 Edge（`channel: 'msedge'`）；无 Edge 时执行 `npx p
 - [演进路线：Phase 5+ 阶段规划与交付结果](docs/ROADMAP.md)
 - [架构](docs/ARCHITECTURE.md) · [数据模型](docs/DATA_MODEL.md)
 - [工程约束](AGENTS.md)
-- [MVP 文档归档（只读）](docs/archive/mvp/INDEX.md) · [项目学习笔记](docs/notes/PROJECT_LEARNING_GUIDE.md)
+- [MVP 文档归档（只读）](docs/archive/mvp/INDEX.md)
 
 > 现行规范以 `ROADMAP.md` + `ARCHITECTURE` / `DATA_MODEL` 为准；MVP 期文档已归档冻结，仅供参考。
 
