@@ -1,9 +1,22 @@
 # 架构决策记录（ADR）
 
-> 一条决策一个文件，写定后不改；被新决策取代时标注 "Superseded by ADR-XXXX"。
-> 阶段规格见 [docs/archive/phase-N](../archive/)；版本变更见 [CHANGELOG](../CHANGELOG.md)。
+> 本目录记录**已经做出的、难逆的**架构决策。ADR 是**历史记录**，不是现状文档；现状看 [ARCHITECTURE](../ARCHITECTURE.md) / [DATA_MODEL](../DATA_MODEL.md)。
 
-| 编号 | 决策 | 阶段 | 日期 | 状态 |
+## 约定（长期有效）
+
+1. **一条决策一个文件**，编号单调递增，不重排、不复用。
+2. **正文写定不改**：背景 / 决策 / 后果只记录当时的事实与取舍；只允许改状态、链接、错别字。
+3. **决策变化时新写一篇**：旧篇状态改为 `Superseded by ADR-XXXX` 或 `Amended by ADR-XXXX`，保留原文。
+4. **补充说明用追加**：在文末加「修订记录（YYYY-MM-DD）」，不修改原文。
+5. **状态只用**：Proposed / Accepted / Superseded / Amended / Deprecated。
+6. **日期是决策日期**；状态变更日期写进修订记录，不覆盖决策日期。
+7. **不写实现细节、不写会议记录、不复制现状文档**；需要时链接到 ARCHITECTURE / DATA_MODEL / 代码。
+
+> ADR 会随着决策变化而“过时”，这是设计如此：它回答“当时为什么”，不回答“现在是什么”。靠 Superseded / Amended 链保留历史，而不是修改旧文。
+
+## 索引
+
+| 编号 | 决策 | 阶段 | 决策日期 | 状态 |
 |---|---|---|---|---|
 | [0001](0001-stack-and-layering.md) | 技术栈与分层（Vue 3 / FastAPI / PostgreSQL / SSE） | Phase 1–4 | 2026-11-22 | 已接受 |
 | [0002](0002-in-process-scheduler.md) | 单进程调度器，不引入消息队列 | Phase 3 | 2026-11-22 | 已接受 |
@@ -20,19 +33,38 @@
 | [0013](0013-transitional-ui.md) | 过渡期 UI 不维护设计文档 | Phase 7 后续 | 2026-12-10 | 已接受 |
 | [0014](0014-rag-lexical-channel.md) | RAG 混合召回：独立词法通道（精确 token + 中文 bigram） | Phase 7（v0.5.1） | 2026-12-13 | 已接受 |
 
-> 编号按记录顺序；0001–0012 为 Phase 1–7 回填（日期取阶段交付日），0013–0014 为实时记录。按主题读用下方 RAG 专题。
-
-**RAG 专题**：0006（文本与 OCR）→ 0007（分块）→ 0008（索引与向量）→ 0009（召回与重排）→ 0010（评测）→ 0014（词法通道）；知识库队列见 0011。按这个顺序读，就是 RAG 链路从输入到评测的完整技术栈。
-
 ## 怎么读
 
-- **想知道为什么选这个技术**：读对应 ADR 的「背景 / 决策 / 后果」。
-- **想知道某阶段做了什么**：读 [docs/archive/phase-N](../archive/)。
-- **想知道某版本改了什么**：读 [CHANGELOG](../CHANGELOG.md)。
-- **想知道现在是什么样**：读 [ARCHITECTURE](../ARCHITECTURE.md) / [DATA_MODEL](../DATA_MODEL.md)。
+- 想知道**为什么**选这个方案：读对应 ADR 的「背景 / 决策 / 后果」。
+- 想知道**现在**是什么样：读 [ARCHITECTURE](../ARCHITECTURE.md) / [DATA_MODEL](../DATA_MODEL.md)。
+- 想知道**某版本**改了什么：读 [CHANGELOG](../CHANGELOG.md)。
+- 想知道**某阶段**做了什么：读 [archive/phase-N](../archive/)。
+- 看到 `Superseded` / `Amended`：顺着链接读新 ADR；旧 ADR 只作历史。
 
-## 什么时候写 ADR
+## 什么时候写 / 不写
 
-- 技术栈、存储、协议、队列、分块/召回策略等**难逆或影响多模块**的决策。
-- 一次决策一个文件；不写会议记录，不写实现细节。
-- 被取代时保留原文，改状态并链接新 ADR。
+- **写**：技术栈、存储、协议、队列、分块/召回、权限模型等难逆或跨模块的决策。
+- **不写**：一次性实现细节、可轻易回滚的配置、会议纪要、教程。
+
+## 模板
+
+```md
+# ADR-XXXX: 一句话决策
+
+- **状态：** Proposed / Accepted / Superseded by ADR-XXXX
+- **日期：** YYYY-MM-DD
+- **阶段：** Phase N / 主题
+- **相关：** ADR-XXXX、文件/函数、外部资料
+
+## 背景
+当时的问题、约束、可选方案。
+
+## 决策
+选了什么，关键参数与边界。
+
+## 后果
+得到什么、失去什么、什么时候需要重新评估。
+
+## 参考
+代码位置、数据模型、外部资料。
+```
