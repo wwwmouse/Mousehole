@@ -110,6 +110,7 @@ def build_chat_context(
             client=client,
             model=client.config.model if client is not None else None,
             top_k=recall_top_k or settings.rag_recall_top_k,
+            rrf_k=settings.rag_rrf_k,
         )
     if not candidates:
         return None

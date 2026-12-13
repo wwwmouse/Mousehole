@@ -88,6 +88,8 @@ class Settings(BaseSettings):
     rag_table_chunk_size: int = 900
     rag_recall_top_k: int = 20
     rag_rerank_top_k: int = 12
+    # RRF 平滑常数；60 是常用经验值，调大更依赖多榜单共识，调小更偏向头部。
+    rag_rrf_k: int = 60
     rag_context_budget_tokens: int = 8_000
     # 命中表格/课程页时，把相邻页一起放进上下文，弥补单页分片。
     rag_page_window: int = 2
