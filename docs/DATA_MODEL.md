@@ -1,10 +1,10 @@
 # DATA_MODEL.md — mousehole 数据模型
 
-**文档版本：** v0.5.0（Phase 7 已实现）
+**文档版本：** v0.5.1（Phase 7：知识库与数据治理）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-01
+**最后更新：** 2026-12-13
 **定位：** 核心实体、关系、不变量、删除规则与迁移策略。**字段级定义以 `backend/app/modules/*/models.py` 和 `backend/alembic/versions/` 为准**，本文不复制完整字段表。  
-**相关文档：** `ARCHITECTURE.md`（模块与流程）、`ROADMAP.md`（阶段规划）。
+**相关文档：** `ARCHITECTURE.md`（模块与流程）、`ROADMAP.md`（阶段规划）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）。
 
 ---
 
@@ -251,7 +251,7 @@ erDiagram
 | vector | JSON | 浮点数组 |
 | created_at | DateTime | 生成时间 |
 
-约束：UNIQUE(chunk_id, model)。当前不引入 pgvector；在 PostgreSQL 存 JSON，Python 做余弦召回，适合个人资料规模。物理位置是当前 `DATABASE_URL` 指向的 PostgreSQL 数据库（Docker 开发环境为 `mousehole` 库，`pgdata` 卷持久化）。
+约束：UNIQUE(chunk_id, model)。当前不引入 pgvector；在 PostgreSQL 存 JSON，Python 做余弦召回，适合个人资料规模。召回为向量 + 词法混合（词法在应用层计算，无新表/列），详见 ARCHITECTURE §5.2.3。物理位置是当前 `DATABASE_URL` 指向的 PostgreSQL 数据库（Docker 开发环境为 `mousehole` 库，`pgdata` 卷持久化）。
 
 ### 6.5 `index_jobs`（索引任务，已实现）
 

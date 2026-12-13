@@ -3,24 +3,38 @@
 > 本文件记录每个版本的用户可见变更。版本号以 [docs/ROADMAP.md](ROADMAP.md) 的版本表为准；v1.0.0 前不打 Git tag。
 > 格式参考 Keep a Changelog；每个阶段的完整规格见 [docs/archive/phase-N/](archive/)。
 
-## [Unreleased]
+## [0.5.1] - 2026-12-13
+
+> Phase 7「知识库与数据治理」的补丁版本；主题不变。
 
 ### Added
 
-- [docs/adr/](adr/README.md)：13 条架构决策记录（含 5 条 RAG 决策 + 1 条知识库队列）。
-- 本 CHANGELOG。
+- RAG 混合召回：独立词法通道（精确字母数字 token + 中文 bigram），与向量通道经 RRF 融合后取 top20；精确编号不再被 top_k 截断。
+- `backend/tests/test_rag_retriever.py`：4 条用例（编号区分、低向量分词法捞回、零匹配保持顺序、rrf_k 校验）。
+- [docs/adr/](adr/README.md)：14 条架构决策记录（含 6 条 RAG + 1 条知识库队列）；新增 ADR-0014 记录词法通道。
+- 本 CHANGELOG；阶段归档 `docs/archive/phase-1-4..7/`。
 
 ### Changed
 
-- [docs/ROADMAP.md](ROADMAP.md) 瘦身为「阶段总览 + 版本表 + 已交付摘要 + 后续候选」。
-- README 界面预览更新为当前 UI 截图。
+- RRF 常数 `k` 从硬编码 60 提为 `RAG_RRF_K` 配置（默认 60）。
+- 前端拆分：ChatPanel → chat/ChatComposer + chat/ChatMessageList；FilePreviewModal → file-preview/FileIndexCard + FileChunksPanel。
+- [docs/ROADMAP.md](ROADMAP.md) 瘦身为「阶段总览 + 版本表 + 已交付摘要 + 后续候选」；README 界面预览更新为当前 UI 截图。
 - E2E 用例对齐当前 Home 布局（移除已删除的 activity-card 断言）。
-- ROADMAP 增加 2026-12-10 复验记录：SQLite 228 / Postgres 62 / 前端 88 / E2E 3；15 条评测 Recall@20 13/15、context 14/15。
+
+### Fixed
+
+- 词法 bigram 对 `CS301` / `CS201` 的 50% 误匹配（拆分为精确 token + 中文 bigram）。
+- Docker 生产环境上传大小与后端限制不一致。
 
 ### Removed
 
 - `DESIGN.md` / `docs/UI_GUIDE.md` 及其引用（当前 UI 为过渡期，见 [ADR-0013](adr/0013-transitional-ui.md)）。
 - 本地与 GitHub 的 `v0.1.0-mvp` / `v0.2.0-mvp` / `v0.3.0-mvp` tag；版本以 ROADMAP 版本表为准。
+
+### Verification
+
+- SQLite 232 / Postgres 62 / 前端单测 88 / E2E 3（1 skipped real-model）。
+- 15 条评测基线（词法通道改动前）：Recall@20 13/15（86.7%）、context 14/15（93.3%）、MRR 0.3527 / context MRR 0.3933；改动后待复测。
 
 ## [0.5.0] - 2026-12-01
 

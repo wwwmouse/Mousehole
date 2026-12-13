@@ -9,7 +9,7 @@ mousehole 是**面向个人用户的 Local-first AI Workspace**，不是聊天�
 骨架：Workspace → Project → Task → Execution → Artifact；File 提供资料，Conversation 记录交流。
 MVP 只验证一条闭环：建 Project → 传多份文档 → 建 Task → AI 分析 → 存 Markdown Artifact → 重启后仍可复用。
 
-当前状态：**v0.5.0 已交付**（Phase 7「知识库与数据治理」）：Word/Excel 接入、Markdown 统一表示与结构分块、可恢复队列与页级进度、切片 HITL。post-MVP 的规划与验收记录在 `docs/ROADMAP.md`；已交付阶段的完整规格归档在 `docs/archive/phase-N/`；难逆决策记 `docs/adr/`；版本变更记 `docs/CHANGELOG.md`。
+当前状态：**v0.5.1 已交付**（Phase 7「知识库与数据治理」）：Word/Excel 接入、Markdown 结构分块、可恢复队列、切片 HITL；补丁（向量 + 词法混合召回、RRF k 可配置、前端组件拆分）见 CHANGELOG。post-MVP 的规划与验收记录在 `docs/ROADMAP.md`；已交付阶段的完整规格归档在 `docs/archive/phase-N/`；难逆决策记 `docs/adr/`；版本变更记 `docs/CHANGELOG.md`。
 MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPMENT_PLAN`）已归档冻结在 `docs/archive/mvp/`，只读；`ARCHITECTURE` / `DATA_MODEL` 为技术现状文档，可包含已确认但尚未实现的阶段增量（必须标注"未实现"），阶段交付后回填实装补充。
 
 ## 2. 开工前必读（按顺序）
@@ -22,7 +22,7 @@ MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPME
 
 历史文档：`docs/archive/mvp/`（MVP 只读归档）、`docs/archive/phase-N/`（已交付阶段，冻结）；版本变更：`docs/CHANGELOG.md`。
 
-> 文档版本跟随最近交付阶段：当前为 `v0.5.0`；living 文档已按 Phase 7 交付回填。
+> 文档版本跟随最近交付阶段：当前为 `v0.5.1`；living 文档已按 Phase 7 补丁回填。
 
 只做当前 Phase 的事。不属于本 Phase 的"顺手改进"一律不做，最多记入待办。
 

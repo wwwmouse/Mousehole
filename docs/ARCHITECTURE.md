@@ -1,8 +1,8 @@
 # ARCHITECTURE.md — mousehole 系统架构
 
-**文档版本：** v0.5.0（Phase 7：知识库与数据治理已交付）
+**文档版本：** v0.5.1（Phase 7：知识库与数据治理）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-01
+**最后更新：** 2026-12-13
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）、`AGENTS.md`（工程约束）。
 
@@ -102,8 +102,9 @@ mousehole/
 frontend/src/
 ├── api/            HTTP/SSE 客户端与 DTO（client/chat/endpoints/types）
 ├── composables/    Chat 流、Execution 进度
-├── components/     ChatPanel / FilePreviewModal / TaskArtifacts / RunProgress /
-│                   KnowledgeProgressDock
+├── components/     ChatPanel + chat/{ChatComposer, ChatMessageList}；
+│                   FilePreviewModal + file-preview/{FileIndexCard, FileChunksPanel}；
+│                   TaskArtifacts / RunProgress / KnowledgeProgressDock
 ├── views/          TaskView / LibraryView / ProjectDetailView
 ├── stores/         app.ts、knowledge.ts（活跃知识库任务轮询）
 └── utils/          sse.ts
@@ -309,7 +310,7 @@ flowchart TD
     B --> C["conversation/chat_turn.py::prepare_chat_turn<br/>收集上下文、构建调用计划"]
     C --> QRY["rag/query.py::build_retrieval_queries<br/>追问改写、多专业 query"]
     QRY --> D{"conversation/chat_context.py::_try_rag_context<br/>判断是否走 RAG"}
-    D -->|是| E["rag/retriever.py::retrieve_many<br/>RRF 候选召回 top20"]
+    D -->|是| E["rag/retriever.py::retrieve_many<br/>向量 + 词法 RRF 候选召回 top20"]
     E --> F["rag/reranker.py::rerank<br/>相关性重排 top12"]
     F --> G["rag/context.py::build_chat_context<br/>邻页扩展、组装 [S1]"]
     D -->|否| H{"conversation/chat_context.py::_read_text<br/>有页文本?"}
@@ -386,7 +387,7 @@ flowchart TD
     end
 
     subgraph QUERY["提问侧"]
-        U["用户问题"] --> R["rag/retriever.py::retrieve_many<br/>RRF 候选召回 top20"]
+        U["用户问题"] --> R["rag/retriever.py::retrieve_many<br/>向量 + 词法 RRF 候选召回 top20"]
         R --> S["rag/reranker.py::rerank<br/>相关性重排 top12"]
         S --> T["rag/context.py::build_chat_context<br/>邻页扩展、[S1] 上下文"]
     end
@@ -401,7 +402,8 @@ v0.5.0 起，索引任务由 `rag/worker.py::_claim` 通过 `rag/queue.py::claim
 - 目标 800 字、最小 200 字、原子硬上限 4000 字、兜底重叠 80 字；真实表格/代码/公式不内部截断，PDF 表格页按行切到 900 字。
 - 任务状态 `pending → running → completed / failed / cancelled`，阶段 `queued → prepare_pages → normalize → chunk → embed → done`；PostgreSQL 用 `FOR UPDATE SKIP LOCKED` 领取。
 - 重索引只重建自动切片（`chunk_kind=auto && !is_manual`）；人工切片与 QA 补丁保留，编辑切片由 `chunk_service.py` 先重嵌入再落库。
-- 召回 `rag/retriever.py` → `rag/reranker.py` → `rag/context.py`；QA 补丁加权，上下文标记「人工补丁」。
+- 召回为混合检索：向量（bge-m3 余弦）与独立词法通道（精确字母数字 token + 中文 bigram）各自排序，经 RRF（k 默认 60，可由 `RAG_RRF_K` 调整）融合后取 top20；词法只对 score>0 的块排序。
+- 重排 `rag/reranker.py` → 邻页扩展 `rag/context.py`；QA 补丁加权，上下文标记「人工补丁」。
 - Execution 复用同一套 RAG 上下文；未索引时回退全文/摘要 Pipeline。
 
 #### 5.2.4 Execution：确定性运行
@@ -561,7 +563,7 @@ api/v1
 
 ### 8.6 基线测试
 
-- SQLite：**228 passed**（`pytest -m "not postgres"`）。
+- SQLite：**232 passed**（`pytest -m "not postgres"`）。
 - Postgres：**62 passed**（需要一次性测试库；`scripts/test.ps1 -Postgres`）。
 - 前端：单元测试 **88 passed**、E2E **3 passed（1 skipped real-model）**。
 - 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py` 是示例。
