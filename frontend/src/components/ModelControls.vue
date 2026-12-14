@@ -196,10 +196,6 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped>
-/* ModelControls — Aurora Glass
-   Mono trigger in the composer bar, dark glass popover with accent focus
-   ring and mono value readouts from the sliders. */
-
 .model-controls {
   position: relative;
   display: inline-flex;
@@ -209,28 +205,25 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 9px;
-  border: 1px solid var(--glass-border);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 500;
-  letter-spacing: 0.01em;
   cursor: pointer;
   transition:
     border-color var(--dur-1) var(--ease-soft),
-    background var(--dur-1) var(--ease-soft),
-    color var(--dur-1) var(--ease-soft),
-    box-shadow var(--dur-2) var(--ease-soft);
+    background-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft);
 }
 
 .model-controls__trigger svg {
   flex-shrink: 0;
-  color: var(--text-faint);
-  transition: color var(--dur-1) var(--ease-soft);
+  color: var(--text-muted);
 }
 
 .model-controls__trigger > svg:first-child {
@@ -239,75 +232,32 @@ onBeforeUnmount(() => {
 
 .model-controls__trigger:hover {
   border-color: var(--accent-border);
-  background: rgba(217, 164, 65, 0.12);
+  background: var(--accent-soft);
   color: var(--text);
-  box-shadow:
-    0 0 0 1px rgba(217, 164, 65, 0.1),
-    0 0 22px -10px rgba(217, 164, 65, 0.9);
-}
-
-.model-controls__trigger:hover svg {
-  color: var(--accent-hover);
-}
-
-.model-controls__trigger:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .model-controls__name {
-  max-width: 132px;
+  max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* -------------------------------- popover -------------------------------- */
-
 .model-controls__panel {
   position: absolute;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + 10px);
   left: 0;
   z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  width: 308px;
-  padding: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-radius: 14px;
-  background:
-    linear-gradient(
-      160deg,
-      rgba(255, 255, 255, 0.075) 0%,
-      rgba(255, 255, 255, 0.022) 46%,
-      rgba(255, 255, 255, 0.008) 100%
-    ),
-    rgba(10, 13, 22, 0.94);
-  box-shadow:
-    var(--shadow-lg),
-    0 0 0 1px rgba(217, 164, 65, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  animation: mc-in 180ms var(--ease-out) both;
-}
-
-/* aurora hairline across the top edge */
-.model-controls__panel::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 1px;
-  border-radius: 14px 14px 0 0;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(217, 164, 65, 0.6),
-    rgba(217, 164, 65, 0.4),
-    transparent
-  );
-  pointer-events: none;
+  gap: 14px;
+  width: 316px;
+  padding: 16px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg), var(--surface-edge);
+  animation: mc-in 200ms var(--ease-spring) both;
 }
 
 .model-controls__head {
@@ -315,21 +265,12 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-bottom: 9px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  color: var(--text-faint);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text);
 }
-
-.model-controls__head .spinner {
-  width: 12px;
-  height: 12px;
-}
-
-/* ------------------------------- controls -------------------------------- */
 
 .model-controls__panel .field {
   display: flex;
@@ -338,47 +279,33 @@ onBeforeUnmount(() => {
 }
 
 .model-controls__panel .field__label {
-  font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: var(--text-xs);
   font-weight: 500;
-  letter-spacing: 0.14em;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .model-controls__panel .select {
-  height: 32px;
+  height: 34px;
   padding: 0 28px 0 10px;
-  border-radius: 8px;
   font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0;
+  font-size: var(--text-xs);
 }
 
-/* ParticleSlider readouts inside the panel: mono, compact, aqua values */
 .model-controls__panel :deep(.pslider) {
   gap: 5px;
 }
 
 .model-controls__panel :deep(.pslider__label) {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   font-weight: 500;
-  letter-spacing: 0.12em;
-  color: var(--text-muted);
-}
-
-.model-controls__panel :deep(.pslider__hint) {
-  font-size: 10.5px;
-  line-height: 1.45;
-  color: var(--text-faint);
+  color: var(--text-secondary);
 }
 
 .model-controls__panel :deep(.pslider__value) {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  color: var(--aqua);
+  color: var(--accent);
 }
 
 .model-controls__panel :deep(.pslider__track) {
@@ -386,50 +313,36 @@ onBeforeUnmount(() => {
 }
 
 .model-controls__panel :deep(.pslider__track)::before {
-  height: 3px;
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  height: 4px;
+  background: var(--rule);
+  box-shadow: none;
 }
 
 .model-controls__panel :deep(.pslider__fill) {
-  height: 3px;
-  background: var(--gradient-accent);
-  box-shadow: 0 0 12px -2px rgba(217, 164, 65, 0.75);
+  height: 4px;
+  background: var(--accent);
+  box-shadow: none;
 }
 
 .model-controls__panel :deep(.pslider__thumb) {
-  width: 11px;
-  height: 11px;
-  margin-left: -5.5px;
-  border-width: 1.5px;
-  border-color: var(--aqua);
-  background: var(--bg-deep);
-  box-shadow:
-    0 0 0 3px rgba(217, 164, 65, 0.12),
-    0 0 14px rgba(217, 164, 65, 0.6);
+  width: 13px;
+  height: 13px;
+  margin-left: -6.5px;
+  border: 2px solid var(--accent);
+  background: var(--bg-paper);
+  box-shadow: var(--shadow-sm);
 }
 
 .model-controls__panel :deep(.pslider__bounds) {
   font-family: var(--font-mono);
-  font-size: 8.5px;
-  letter-spacing: 0.08em;
+  font-size: 11px;
   color: var(--text-faint);
 }
 
 @keyframes mc-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.99);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .model-controls__panel {
-    animation: none;
-  }
-
-  .model-controls__trigger {
-    transition: none;
+    transform: translateY(6px) scale(0.97);
   }
 }
 </style>

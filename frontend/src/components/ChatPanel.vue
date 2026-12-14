@@ -39,6 +39,7 @@ const emit = defineEmits<{
   'usage-updated': [usage: TaskUsage | null]
   'task-updated': [task: Task]
   'open-artifacts': []
+  'artifacts-created': []
   'open-citation': [fileId: string, page: number]
 }>()
 
@@ -98,6 +99,7 @@ function handleStreamDone(data: ChatStreamDone): void {
     app.notify('info', '已启动执行')
   }
   if (data.artifacts.length) {
+    emit('artifacts-created')
     void loadTurnArtifacts(data.artifacts)
   }
 }
@@ -107,7 +109,11 @@ function scrollToBottom(): Promise<void> {
 }
 
 // Keep the in-flight assistant bubble pinned to the bottom while the stream
-// updates text / thinking state / tool events.
+// updates text / thinking state / tool events, and drive the ambient live beam.
+watch(sending, (active) => {
+  app.setAiActivity(active)
+})
+
 watch([streamText, thinking, toolEvents], () => {
   if (sending.value) void scrollToBottom()
 })
@@ -292,6 +298,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  app.setAiActivity(false)
   disposeStream()
 })
 </script>
@@ -407,33 +414,34 @@ onBeforeUnmount(() => {
   gap: 10px;
   height: 100%;
   min-height: 0;
-  padding: 14px 16px 12px;
+  padding: 12px 20px 14px;
 }
 
 .chat-usage {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 4px 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  max-width: 780px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 2px 8px;
+  border-bottom: 1px solid var(--rule);
   font-family: var(--font-mono);
 }
 
 .chat-usage__total {
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
+  font-size: 11.5px;
   color: var(--text-muted);
 }
 
 .chat-usage__total strong {
-  color: var(--aqua);
+  color: var(--accent);
   font-weight: 600;
 }
 
 .chat-usage__detail {
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
+  font-size: 11.5px;
   color: var(--text-faint);
 }
 
@@ -442,42 +450,43 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 10px 8px 12px;
-  border: 1px solid var(--glass-border);
-  border-left: 2px solid rgba(217, 164, 65, 0.55);
-  border-radius: 8px;
-  background: rgba(217, 164, 65, 0.06);
+  max-width: 780px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 7px 10px 7px 12px;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
 }
 
 .chat-context__text {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--text-muted);
 }
 
 .chat-context--cleared {
-  border-left-color: rgba(251, 191, 36, 0.6);
-  background: rgba(251, 191, 36, 0.06);
+  border-color: var(--warning-border);
+  border-left-color: var(--warning);
+  background: var(--warning-soft);
 }
 
 .chat-context--cleared .chat-context__text {
-  color: #e8cf9a;
+  color: var(--text-secondary);
 }
 
 .artifact-receipt {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 2px;
-  padding: 10px 12px;
-  border: 1px solid rgba(230, 182, 89, 0.26);
-  border-radius: 12px;
-  background: linear-gradient(
-    110deg,
-    rgba(217, 164, 65, 0.12) 0%,
-    rgba(217, 164, 65, 0.08) 100%
-  );
-  box-shadow: 0 0 32px -18px rgba(217, 164, 65, 0.9);
+  max-width: 780px;
+  width: 100%;
+  margin: 2px auto 0;
+  padding: 10px 14px;
+  border: 1px solid var(--tone-emerald-border);
+  border-radius: var(--radius);
+  background: var(--tone-emerald-soft);
 }
 
 .artifact-receipt__icon {
@@ -486,10 +495,10 @@ onBeforeUnmount(() => {
   width: 32px;
   height: 32px;
   flex-shrink: 0;
-  border-radius: 9px;
-  background: rgba(217, 164, 65, 0.14);
-  color: var(--aqua);
-  box-shadow: inset 0 0 0 1px rgba(230, 182, 89, 0.28);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
+  color: var(--tone-emerald);
+  box-shadow: var(--shadow-xs);
 }
 
 .artifact-receipt__body {
@@ -499,22 +508,23 @@ onBeforeUnmount(() => {
 
 .artifact-receipt__title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text);
 }
 
 .artifact-receipt__meta {
   margin: 2px 0 0;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-muted);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .chat-error {
-  margin-top: 2px;
+  max-width: 780px;
+  width: 100%;
+  margin: 2px auto 0;
 }
 </style>

@@ -172,20 +172,22 @@ defineExpose({
           >
             <AppIcon name="plus" :size="15" />
           </button>
-          <div v-if="menuOpen" class="composer__menu" @click.stop>
-            <button type="button" class="composer__menu-item" @click="pickFile">
-              <AppIcon name="upload" :size="14" />
-              上传文件（临时引用）
-            </button>
-            <button type="button" class="composer__menu-item" @click="emit('open-skill-picker')">
-              <AppIcon name="sparkles" :size="14" />
-              引用 Skill
-            </button>
-            <button type="button" class="composer__menu-item" @click="goSkillLibrary">
-              <AppIcon name="library" :size="14" />
-              管理 Skill Library
-            </button>
-          </div>
+          <Transition name="pop">
+            <div v-if="menuOpen" class="composer__menu" @click.stop>
+              <button type="button" class="composer__menu-item" @click="pickFile">
+                <AppIcon name="upload" :size="14" />
+                上传文件（临时引用）
+              </button>
+              <button type="button" class="composer__menu-item" @click="emit('open-skill-picker')">
+                <AppIcon name="sparkles" :size="14" />
+                引用 Skill
+              </button>
+              <button type="button" class="composer__menu-item" @click="goSkillLibrary">
+                <AppIcon name="library" :size="14" />
+                管理 Skill Library
+              </button>
+            </div>
+          </Transition>
           <input
             ref="fileInput"
             class="hidden-input"
@@ -276,15 +278,17 @@ defineExpose({
 <style scoped>
 .composer {
   position: relative;
-  margin-top: 2px;
+  max-width: 780px;
+  width: 100%;
+  margin: 2px auto 0;
   padding-top: 4px;
 }
 
 .composer__chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 7px;
+  gap: 6px;
+  margin-bottom: 8px;
 }
 
 .chip--file,
@@ -294,9 +298,9 @@ defineExpose({
 }
 
 .chip--skill {
-  border-color: rgba(196, 168, 255, 0.34);
-  background: rgba(196, 168, 255, 0.1);
-  color: #d8c8ff;
+  border-color: var(--tone-violet-border);
+  background: var(--tone-violet-soft);
+  color: var(--tone-violet);
 }
 
 .chip__close {
@@ -308,46 +312,45 @@ defineExpose({
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--bg-hover);
   color: var(--text-muted);
   cursor: pointer;
 }
 
 .chip__close:hover {
-  background: rgba(251, 113, 133, 0.24);
-  color: #ffd9df;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .composer__box {
   display: flex;
   flex-direction: column;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 14px;
-  background: rgba(6, 8, 14, 0.55);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-paper);
+  box-shadow: var(--shadow-sm), var(--surface-edge);
   transition:
     border-color var(--dur-2) var(--ease-soft),
-    box-shadow var(--dur-2) var(--ease-soft),
-    background var(--dur-2) var(--ease-soft);
+    box-shadow var(--dur-2) var(--ease-out);
 }
 
 .composer__box:focus-within {
-  border-color: rgba(217, 164, 65, 0.55);
-  background: rgba(8, 11, 20, 0.72);
+  border-color: var(--accent);
   box-shadow:
-    0 0 0 3px rgba(217, 164, 65, 0.14),
-    0 0 30px -8px rgba(217, 164, 65, 0.55);
+    0 0 0 3px var(--accent-soft),
+    var(--shadow-md);
 }
 
 .composer__input {
   width: 100%;
-  min-height: 46px;
+  min-height: 48px;
   max-height: 168px;
-  padding: 12px 14px 4px;
+  padding: 13px 15px 6px;
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 13.5px;
-  line-height: 1.6;
+  font-size: var(--text-base);
+  line-height: 1.62;
   resize: none;
   outline: none;
 }
@@ -361,7 +364,7 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 6px 8px 8px 10px;
+  padding: 6px 10px 9px 11px;
 }
 
 .composer__left,
@@ -375,30 +378,28 @@ defineExpose({
 .composer__plus {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  border: 1px solid var(--glass-border);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-muted);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
   cursor: pointer;
   transition:
-    background var(--dur-1) var(--ease-soft),
+    background-color var(--dur-1) var(--ease-soft),
     color var(--dur-1) var(--ease-soft),
     border-color var(--dur-1) var(--ease-soft);
 }
 
 .composer__plus:hover {
-  border-color: rgba(217, 164, 65, 0.4);
-  background: rgba(217, 164, 65, 0.12);
-  color: var(--text);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .composer__hint {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
+  font-size: var(--text-xs);
   color: var(--warning);
 }
 
@@ -408,11 +409,11 @@ defineExpose({
   left: 0;
   z-index: var(--z-popover);
   min-width: 232px;
-  padding: 5px;
-  border: 1px solid var(--glass-border);
-  border-radius: 12px;
-  background: rgba(12, 15, 24, 0.97);
-  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(217, 164, 65, 0.08);
+  padding: 6px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg), var(--surface-edge);
 }
 
 .composer__menu-item {
@@ -422,16 +423,16 @@ defineExpose({
   width: 100%;
   padding: 8px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;
 }
 
 .composer__menu-item:hover {
-  background: rgba(217, 164, 65, 0.12);
+  background: var(--bg-hover);
   color: var(--text);
 }
 
@@ -439,24 +440,24 @@ defineExpose({
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border: 1px solid var(--glass-border);
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
 }
 
 .composer__mode-btn {
-  padding: 4px 9px;
+  padding: 4px 10px;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
   cursor: pointer;
   transition:
-    background var(--dur-1) var(--ease-soft),
-    color var(--dur-1) var(--ease-soft);
+    background-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft),
+    box-shadow var(--dur-1) var(--ease-soft);
 }
 
 .composer__mode-btn:hover {
@@ -464,9 +465,10 @@ defineExpose({
 }
 
 .composer__mode-btn--active {
-  background: rgba(217, 164, 65, 0.18);
-  color: #e6b659;
-  box-shadow: inset 0 0 0 1px rgba(217, 164, 65, 0.3);
+  background: var(--bg-paper);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs);
 }
 
 .hidden-input {
@@ -475,17 +477,17 @@ defineExpose({
 
 .skill-picker {
   position: absolute;
-  right: 16px;
-  bottom: 92px;
+  right: 0;
+  bottom: calc(100% + 8px);
   z-index: var(--z-popover);
   width: 380px;
   max-height: 360px;
   overflow-y: auto;
-  padding: 12px;
-  border: 1px solid var(--glass-border);
-  border-radius: 14px;
-  background: rgba(12, 15, 24, 0.98);
-  box-shadow: var(--shadow-lg);
+  padding: 14px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg), var(--surface-edge);
 }
 
 .skill-picker__head {
@@ -494,17 +496,15 @@ defineExpose({
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 6px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text);
 }
 
 .skill-picker__label {
-  margin: 0 0 8px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  color: var(--text-faint);
+  margin: 0 0 10px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 .skill-picker__list {
@@ -513,7 +513,7 @@ defineExpose({
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .skill-picker__row {
@@ -530,32 +530,33 @@ defineExpose({
   min-width: 0;
   padding: 8px 10px;
   border: 1px solid transparent;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.025);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
   text-align: left;
   color: inherit;
   cursor: pointer;
 }
 
 .skill-picker__pick:hover {
-  border-color: rgba(217, 164, 65, 0.3);
-  background: rgba(217, 164, 65, 0.09);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .skill-picker__pick--active {
-  border-color: rgba(217, 164, 65, 0.45);
-  background: rgba(217, 164, 65, 0.14);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .skill-picker__name {
-  font-size: 13px;
+  font-size: var(--text-sm);
+  font-weight: 500;
   color: var(--text);
 }
 
 .skill-picker__desc {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
-  color: var(--text-faint);
+  color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
