@@ -1,8 +1,9 @@
 /**
  * Minimal, dependency-free Markdown -> HTML renderer.
  * Output is always escaped before formatting, so raw user content can never
- * inject markup. Intentionally small: headings, fenced code, lists, quotes,
- * tables, inline code and bold. (Preview does not need full CommonMark.)
+ * inject markup. Intentionally small: headings, fenced code (with language &
+ * copy trigger), lists, grouped blockquotes, horizontal rules, tables,
+ * inline code, bold and italic. (Preview does not need full CommonMark.)
  */
 
 export function escapeHtml(input: string): string {
@@ -15,9 +16,20 @@ export function escapeHtml(input: string): string {
 }
 
 function renderInline(text: string): string {
-  return text
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
+  const codeSpans: string[] = []
+  const protectedText = text.replace(/`([^`]+)`/g, (_match, code: string) => {
+    const token = `\u0000CODE_${codeSpans.length}\u0000`
+    codeSpans.push(`<code>${code}</code>`)
+    return token
+  })
+
+  const formatted = protectedText
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
+
+  return formatted.replace(/\u0000CODE_(\d+)\u0000/g, (_match, idx: string) => {
+    return codeSpans[Number(idx)] ?? ''
+  })
 }
 
 function isTableRow(line: string): boolean {
@@ -37,13 +49,25 @@ function splitRow(line: string): string[] {
   return trimmed.split('|').map((cell) => cell.trim())
 }
 
+function buildCodeBlock(codeLines: string[], lang: string): string {
+  const label = lang || 'code'
+  return [
+    '<div class="md-code-block">',
+    `<div class="md-code-head"><span class="md-code-lang">${label}</span><button type="button" class="md-code-copy" data-copy-code>复制</button></div>`,
+    `<pre class="md-code"><code>${codeLines.join('\n')}</code></pre>`,
+    '</div>',
+  ].join('')
+}
+
 export function renderMarkdown(source: string): string {
   const escaped = escapeHtml(source.replace(/\r\n?/g, '\n'))
   const lines = escaped.split('\n')
   const out: string[] = []
   let inCode = false
+  let codeLang = ''
   let codeLines: string[] = []
   let listTag: 'ul' | 'ol' | null = null
+  let quoteLines: string[] = []
 
   const closeList = () => {
     if (listTag) {
@@ -52,23 +76,36 @@ export function renderMarkdown(source: string): string {
     }
   }
 
+  const closeQuote = () => {
+    if (quoteLines.length > 0) {
+      const inner = quoteLines.map((item) => renderInline(item)).join('<br />')
+      out.push(`<blockquote><p>${inner}</p></blockquote>`)
+      quoteLines = []
+    }
+  }
+
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]
+    const trimmed = line.trim()
 
-    if (line.trim().startsWith('```')) {
-      if (inCode) {
-        out.push(`<pre class="md-code"><code>${codeLines.join('\n')}</code></pre>`)
+    if (inCode) {
+      if (/^```\s*$/.test(trimmed)) {
+        out.push(buildCodeBlock(codeLines, codeLang))
         codeLines = []
+        codeLang = ''
         inCode = false
       } else {
-        closeList()
-        inCode = true
+        codeLines.push(line)
       }
       continue
     }
 
-    if (inCode) {
-      codeLines.push(line)
+    const fenceOpen = /^```([\w.+-]*)\s*$/.exec(trimmed)
+    if (fenceOpen) {
+      closeList()
+      closeQuote()
+      inCode = true
+      codeLang = fenceOpen[1] ?? ''
       continue
     }
 
@@ -79,6 +116,7 @@ export function renderMarkdown(source: string): string {
       isTableDivider(lines[index + 1])
     ) {
       closeList()
+      closeQuote()
       const header = splitRow(line)
       const rows: string[][] = []
       let cursor = index + 2
@@ -98,6 +136,21 @@ export function renderMarkdown(source: string): string {
       }
       out.push('</tbody></table></div>')
       index = cursor - 1
+      continue
+    }
+
+    const quote = /^\s*&gt;\s?(.*)$/.exec(line)
+    if (quote) {
+      closeList()
+      quoteLines.push(quote[1])
+      continue
+    }
+
+    closeQuote()
+
+    if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
+      closeList()
+      out.push('<hr />')
       continue
     }
 
@@ -131,14 +184,7 @@ export function renderMarkdown(source: string): string {
       continue
     }
 
-    const quote = /^\s*>\s?(.*)$/.exec(line)
-    if (quote) {
-      closeList()
-      out.push(`<blockquote>${renderInline(quote[1])}</blockquote>`)
-      continue
-    }
-
-    if (line.trim() === '') {
+    if (trimmed === '') {
       closeList()
       continue
     }
@@ -148,8 +194,9 @@ export function renderMarkdown(source: string): string {
   }
 
   if (inCode) {
-    out.push(`<pre class="md-code"><code>${codeLines.join('\n')}</code></pre>`)
+    out.push(buildCodeBlock(codeLines, codeLang))
   }
+  closeQuote()
   closeList()
   return out.join('\n')
 }

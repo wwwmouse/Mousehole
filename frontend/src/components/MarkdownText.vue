@@ -1,15 +1,50 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount } from 'vue'
 
 import { renderMarkdown } from '@/utils/markdown'
 
 const props = defineProps<{ text: string }>()
 
 const html = computed(() => renderMarkdown(props.text))
+const resetTimers = new WeakMap<HTMLElement, number>()
+
+async function handleClick(event: MouseEvent): Promise<void> {
+  const target = event.target as HTMLElement | null
+  const button = target?.closest<HTMLButtonElement>('button[data-copy-code]')
+  if (!button) return
+
+  const block = button.closest('.md-code-block')
+  const code = block?.querySelector('pre > code')
+  const content = code?.textContent ?? ''
+  if (!content) return
+
+  try {
+    await navigator.clipboard.writeText(content)
+    button.textContent = '已复制'
+    button.classList.add('md-code-copy--copied')
+    const prevTimer = resetTimers.get(button)
+    if (prevTimer) window.clearTimeout(prevTimer)
+    const timer = window.setTimeout(() => {
+      button.textContent = '复制'
+      button.classList.remove('md-code-copy--copied')
+      resetTimers.delete(button)
+    }, 1600)
+    resetTimers.set(button, timer)
+  } catch {
+    button.textContent = '复制失败'
+    window.setTimeout(() => {
+      button.textContent = '复制'
+    }, 1600)
+  }
+}
+
+onBeforeUnmount(() => {
+  /* WeakMap entries clean up with DOM nodes */
+})
 </script>
 
 <template>
-  <div class="md-content" v-html="html" />
+  <div class="md-content" @click="handleClick" v-html="html" />
 </template>
 
 <style scoped>
@@ -105,13 +140,63 @@ const html = computed(() => renderMarkdown(props.text))
   color: var(--code-inline-text);
 }
 
-.md-content :deep(pre.md-code) {
+.md-content :deep(.md-code-block) {
   margin: 0 0 16px;
-  padding: 14px 16px;
-  overflow-x: auto;
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   background: var(--code-block-bg);
+  overflow: hidden;
+}
+
+.md-content :deep(.md-code-head) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.md-content :deep(.md-code-lang) {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+  color: rgba(230, 235, 245, 0.56);
+}
+
+.md-content :deep(.md-code-copy) {
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: rgba(230, 235, 245, 0.72);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-soft),
+    border-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft);
+}
+
+.md-content :deep(.md-code-copy:hover) {
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.md-content :deep(.md-code-copy--copied) {
+  border-color: var(--tone-emerald-border);
+  background: rgba(14, 138, 100, 0.22);
+  color: #6ee7b7;
+}
+
+.md-content :deep(pre.md-code) {
+  margin: 0;
+  padding: 13px 16px;
+  overflow-x: auto;
   line-height: 1.65;
 }
 
@@ -127,6 +212,11 @@ const html = computed(() => renderMarkdown(props.text))
 .md-content :deep(strong) {
   color: var(--text);
   font-weight: 600;
+}
+
+.md-content :deep(em) {
+  font-style: italic;
+  color: var(--text);
 }
 
 .md-content :deep(hr) {
