@@ -77,6 +77,22 @@ async function confirmDeleteArtifact(): Promise<void> {
 
 const versions = computed(() => selected.value?.artifacts ?? [])
 
+const displayContent = computed(() => {
+  const artifact = selectedArtifact.value
+  const raw = artifact?.content ?? ''
+  if (!artifact || !raw) return ''
+  const trimmedTitle = artifact.title.trim()
+  if (!trimmedTitle) return raw
+  const lines = raw.replace(/\r\n?/g, '\n').split('\n')
+  const firstIdx = lines.findIndex((line) => line.trim() !== '')
+  if (firstIdx === -1) return raw
+  const headingMatch = /^#\s+(.+?)\s*$/.exec(lines[firstIdx])
+  if (headingMatch && headingMatch[1].trim() === trimmedTitle) {
+    return lines.slice(firstIdx + 1).join('\n').replace(/^\n+/, '')
+  }
+  return raw
+})
+
 async function loadSeries(): Promise<void> {
   loading.value = true
   error.value = null
@@ -168,7 +184,7 @@ onMounted(() => {
 
     <!-- Precision Reading Layout: vertical stacked selector + full-width editorial sheet -->
     <div v-else class="artifacts-stack">
-      <div class="artifacts-nav">
+      <div class="artifacts-nav" :class="{ 'artifacts-nav--single': seriesList.length === 1 }">
         <div class="artifacts-series-strip" role="tablist" aria-label="成果系列">
           <button
             v-for="series in seriesList"
@@ -186,7 +202,7 @@ onMounted(() => {
         </div>
 
         <div v-if="versions.length > 0" class="artifacts-version-bar">
-          <span class="artifacts-version-bar__label">版本</span>
+          <span v-if="seriesList.length > 1" class="artifacts-version-bar__label">版本</span>
           <div class="artifacts-versions" role="group" aria-label="版本列表">
             <button
               v-for="artifact in versions"
@@ -266,7 +282,7 @@ onMounted(() => {
         </header>
 
         <div class="artifacts-preview__body">
-          <MarkdownText :text="selectedArtifact.content ?? ''" />
+          <MarkdownText :text="displayContent" />
         </div>
       </article>
 
@@ -281,7 +297,7 @@ onMounted(() => {
       @close="zenOpen = false"
     >
       <div class="zen-reader">
-        <MarkdownText v-if="selectedArtifact" :text="selectedArtifact.content ?? ''" />
+        <MarkdownText v-if="selectedArtifact" :text="displayContent" />
       </div>
       <template #footer>
         <button type="button" class="btn btn--secondary btn--sm" @click="downloadCurrent">
@@ -363,6 +379,27 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.artifacts-nav--single {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.artifacts-nav--single .artifacts-series__head {
+  padding: 4px 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.artifacts-nav--single .artifacts-series__head--active {
+  border-color: var(--tone-emerald-border);
+  background: var(--tone-emerald-soft);
+  color: var(--tone-emerald);
 }
 
 .artifacts-series-strip {

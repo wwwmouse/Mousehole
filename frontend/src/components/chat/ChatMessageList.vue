@@ -37,6 +37,22 @@ const emit = defineEmits<{
 
 const listRef = ref<HTMLElement | null>(null)
 const highlightedMessageId = ref<string | null>(null)
+const copiedMessageId = ref<string | null>(null)
+let copyTimer: number | null = null
+
+async function copyMessage(message: ChatMessage): Promise<void> {
+  if (!message.content) return
+  try {
+    await navigator.clipboard.writeText(message.content)
+    copiedMessageId.value = message.id
+    if (copyTimer) window.clearTimeout(copyTimer)
+    copyTimer = window.setTimeout(() => {
+      if (copiedMessageId.value === message.id) copiedMessageId.value = null
+    }, 1600)
+  } catch {
+    emit('notify-info', '无法访问剪贴板')
+  }
+}
 
 async function scrollToBottom(): Promise<void> {
   await nextTick()
@@ -143,9 +159,22 @@ defineExpose({
 
           <header class="chat-message__head">
             <span class="chat-message__role">{{ message.role === 'user' ? 'You' : 'Assistant' }}</span>
-            <span v-if="usageLabel(message.usage)" class="chat-message__usage">
-              {{ usageLabel(message.usage) }}
-            </span>
+            <div class="chat-message__head-right">
+              <button
+                v-if="message.role === 'assistant' && message.content"
+                type="button"
+                class="chat-message__copy"
+                :class="{ 'chat-message__copy--copied': copiedMessageId === message.id }"
+                :aria-label="copiedMessageId === message.id ? '已复制回答' : '复制回答'"
+                @click="copyMessage(message)"
+              >
+                <AppIcon :name="copiedMessageId === message.id ? 'check' : 'copy'" :size="12" />
+                <span>{{ copiedMessageId === message.id ? '已复制' : '复制' }}</span>
+              </button>
+              <span v-if="usageLabel(message.usage)" class="chat-message__usage">
+                {{ usageLabel(message.usage) }}
+              </span>
+            </div>
           </header>
           <div
             v-if="
@@ -308,8 +337,16 @@ defineExpose({
 .chat-message__head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
   margin-bottom: 8px;
+}
+
+.chat-message__head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .chat-message__role {
@@ -325,8 +362,44 @@ defineExpose({
   color: var(--accent);
 }
 
+.chat-message__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity var(--dur-1) var(--ease-soft),
+    background-color var(--dur-1) var(--ease-soft),
+    border-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft);
+}
+
+.chat-message:hover .chat-message__copy,
+.chat-message__copy:focus-visible,
+.chat-message__copy--copied {
+  opacity: 1;
+}
+
+.chat-message__copy:hover {
+  border-color: var(--rule);
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.chat-message__copy--copied {
+  border-color: var(--success-border);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
 .chat-message__usage {
-  margin-left: auto;
   font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--text-faint);

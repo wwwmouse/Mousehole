@@ -538,6 +538,16 @@ onMounted(() => {
           <button
             type="button"
             class="bench-theme"
+            aria-label="打开命令面板"
+            title="打开命令面板 (Ctrl+K)"
+            @click="app.openCommandPalette()"
+          >
+            <AppIcon name="search" :size="14" />
+          </button>
+
+          <button
+            type="button"
+            class="bench-theme"
             :aria-label="app.theme === 'light' ? '切换到暗色主题' : '切换到浅色主题'"
             :title="app.theme === 'light' ? '切换暗色' : '切换浅色'"
             @click="app.toggleTheme()"

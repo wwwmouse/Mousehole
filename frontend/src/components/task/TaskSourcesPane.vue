@@ -75,6 +75,32 @@ function filterCount(
         </button>
       </header>
 
+      <div
+        v-if="projectCount + extraCount + excludedCount > 0"
+        class="sources-meter"
+        role="img"
+        aria-label="当前任务资料构成"
+      >
+        <span
+          v-if="projectCount > 0"
+          class="sources-meter__seg sources-meter__seg--project"
+          :style="{ flexGrow: projectCount }"
+          :title="`项目继承：${projectCount} 份`"
+        />
+        <span
+          v-if="extraCount > 0"
+          class="sources-meter__seg sources-meter__seg--extra"
+          :style="{ flexGrow: extraCount }"
+          :title="`任务引用：${extraCount} 份`"
+        />
+        <span
+          v-if="excludedCount > 0"
+          class="sources-meter__seg sources-meter__seg--excluded"
+          :style="{ flexGrow: excludedCount }"
+          :title="`已排除：${excludedCount} 份`"
+        />
+      </div>
+
       <div class="sources-filters" role="tablist" aria-label="资料筛选">
         <button
           v-for="item in filters"
@@ -235,6 +261,34 @@ function filterCount(
   font-weight: 600;
   color: var(--text-secondary);
   letter-spacing: 0.02em;
+}
+
+.sources-meter {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--rule);
+  overflow: hidden;
+}
+
+.sources-meter__seg {
+  min-width: 4px;
+  height: 100%;
+  transition: flex-grow var(--dur-2) var(--ease-out);
+}
+
+.sources-meter__seg--project {
+  background: var(--tone-teal);
+}
+
+.sources-meter__seg--extra {
+  background: var(--accent);
+}
+
+.sources-meter__seg--excluded {
+  background: var(--rule-hi);
 }
 
 .sources-filters {

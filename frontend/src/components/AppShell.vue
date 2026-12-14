@@ -30,7 +30,6 @@ const app = useAppStore()
 const route = useRoute()
 const router = useRouter()
 
-const paletteOpen = ref(false)
 const workspaceOpen = ref(false)
 const workspaceRef = ref<HTMLElement | null>(null)
 
@@ -79,7 +78,7 @@ function isActive(item: NavItem): boolean {
 function onGlobalKeydown(event: KeyboardEvent): void {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
-    paletteOpen.value = !paletteOpen.value
+    app.toggleCommandPalette()
   }
   if (event.key === 'Escape' && workspaceOpen.value) {
     workspaceOpen.value = false
@@ -260,7 +259,7 @@ onBeforeUnmount(() => {
             type="button"
             class="cmd-trigger"
             title="打开命令面板 (Ctrl+K)"
-            @click="paletteOpen = true"
+            @click="app.openCommandPalette()"
           >
             <AppIcon name="search" :size="13" />
             <span class="cmd-trigger__text">搜索或快速跳转…</span>
@@ -299,7 +298,7 @@ onBeforeUnmount(() => {
       </main>
     </div>
 
-    <CommandPalette :open="paletteOpen" @close="paletteOpen = false" />
+    <CommandPalette :open="app.commandPaletteOpen" @close="app.closeCommandPalette()" />
   </div>
 </template>
 

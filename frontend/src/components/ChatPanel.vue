@@ -305,28 +305,40 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="chat-panel">
-    <div v-if="taskUsage && taskUsage.total_tokens" class="chat-usage">
-      <span class="chat-usage__total">
-        本任务累计 <strong>{{ taskUsage.total_tokens }}</strong> tokens
-      </span>
-      <span class="chat-usage__detail">
-        prompt {{ taskUsage.prompt_tokens ?? 0 }} · completion {{ taskUsage.completion_tokens ?? 0 }}
-      </span>
+    <div
+      v-if="(taskUsage && taskUsage.total_tokens) || (messages.length && !contextCleared)"
+      class="chat-telemetry"
+    >
+      <div v-if="taskUsage && taskUsage.total_tokens" class="chat-usage">
+        <span class="chat-usage__total">
+          累计 <strong>{{ taskUsage.total_tokens }}</strong> tokens
+        </span>
+        <span class="chat-usage__detail">
+          ({{ taskUsage.prompt_tokens ?? 0 }} ↑ · {{ taskUsage.completion_tokens ?? 0 }} ↓)
+        </span>
+      </div>
+      <span v-else class="chat-telemetry__hint">已开启对话上下文</span>
+
+      <button
+        v-if="messages.length && !contextCleared"
+        type="button"
+        class="chat-telemetry__action"
+        :disabled="clearingContext"
+        title="清空上下文以减轻 token 压力；历史消息仍会保留"
+        @click="toggleContext"
+      >
+        {{ clearingContext ? '处理中…' : '清空上下文' }}
+      </button>
     </div>
 
     <RunProgress :task-id="taskId" :refresh-key="runRefreshKey" />
 
     <div
-      v-if="messages.length"
-      class="chat-context"
-      :class="{ 'chat-context--cleared': contextCleared }"
+      v-if="messages.length && contextCleared"
+      class="chat-context chat-context--cleared"
     >
       <span class="chat-context__text">
-        {{
-          contextCleared
-            ? '已清空上下文：模型不会读取此前的消息，历史仍可查看。'
-            : '模型会读取本任务的最近对话；消息较多时可清空上下文以减轻 token 压力。'
-        }}
+        已清空上下文：模型不会读取此前的消息，历史仍可查看。
       </span>
       <button
         type="button"
@@ -334,7 +346,7 @@ onBeforeUnmount(() => {
         :disabled="clearingContext"
         @click="toggleContext"
       >
-        {{ contextCleared ? '恢复完整上下文' : '清空上下文' }}
+        恢复完整上下文
       </button>
     </div>
 
@@ -417,16 +429,23 @@ onBeforeUnmount(() => {
   padding: 12px 20px 14px;
 }
 
-.chat-usage {
+.chat-telemetry {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   max-width: 780px;
   width: 100%;
+  min-height: 28px;
   margin: 0 auto;
-  padding: 0 2px 8px;
+  padding: 0 2px 6px;
   border-bottom: 1px solid var(--rule);
+}
+
+.chat-usage {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
   font-family: var(--font-mono);
 }
 
@@ -441,8 +460,36 @@ onBeforeUnmount(() => {
 }
 
 .chat-usage__detail {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-faint);
+}
+
+.chat-telemetry__hint {
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+.chat-telemetry__action {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft);
+}
+
+.chat-telemetry__action:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.chat-telemetry__action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .chat-context {
@@ -454,25 +501,15 @@ onBeforeUnmount(() => {
   width: 100%;
   margin: 0 auto;
   padding: 7px 10px 7px 12px;
-  border: 1px solid var(--rule);
-  border-left: 3px solid var(--accent);
+  border: 1px solid var(--warning-border);
+  border-left: 3px solid var(--warning);
   border-radius: var(--radius-sm);
-  background: var(--bg-paper);
+  background: var(--warning-soft);
 }
 
 .chat-context__text {
   font-size: var(--text-xs);
   line-height: 1.5;
-  color: var(--text-muted);
-}
-
-.chat-context--cleared {
-  border-color: var(--warning-border);
-  border-left-color: var(--warning);
-  background: var(--warning-soft);
-}
-
-.chat-context--cleared .chat-context__text {
   color: var(--text-secondary);
 }
 

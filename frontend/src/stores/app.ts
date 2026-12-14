@@ -63,6 +63,7 @@ export const useAppStore = defineStore('app', () => {
   const sidebarCollapsed = ref(readCollapsed())
   const theme = ref<ThemeMode>(readTheme())
   const aiActivity = ref(false)
+  const commandPaletteOpen = ref(false)
   const toasts = ref<Toast[]>([])
   let toastSeq = 0
 
@@ -122,6 +123,18 @@ export const useAppStore = defineStore('app', () => {
     aiActivity.value = active
   }
 
+  function openCommandPalette(): void {
+    commandPaletteOpen.value = true
+  }
+
+  function closeCommandPalette(): void {
+    commandPaletteOpen.value = false
+  }
+
+  function toggleCommandPalette(): void {
+    commandPaletteOpen.value = !commandPaletteOpen.value
+  }
+
   function dismissToast(id: number): void {
     toasts.value = toasts.value.filter((toast) => toast.id !== id)
   }
@@ -146,6 +159,7 @@ export const useAppStore = defineStore('app', () => {
     sidebarCollapsed,
     theme,
     aiActivity,
+    commandPaletteOpen,
     toasts,
     currentWorkspace,
     loadWorkspace,
@@ -154,6 +168,9 @@ export const useAppStore = defineStore('app', () => {
     setTheme,
     toggleTheme,
     setAiActivity,
+    openCommandPalette,
+    closeCommandPalette,
+    toggleCommandPalette,
     notify,
     notifyError,
     dismissToast,
