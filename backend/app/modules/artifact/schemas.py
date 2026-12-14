@@ -40,3 +40,18 @@ class ArtifactSeriesDetail(ArtifactSeriesRead):
 
 class SeriesUpdate(BaseModel):
     title: str = Field(min_length=1, max_length=300)
+
+
+class ArtifactIndexItem(BaseModel):
+    id: uuid.UUID
+    series_id: uuid.UUID
+    series_title: str
+    task_id: uuid.UUID
+    task_title: str
+    project_id: uuid.UUID | None
+    project_name: str | None
+    version: int
+    title: str
+    source_type: str
+    content_type: str
+    created_at: datetime

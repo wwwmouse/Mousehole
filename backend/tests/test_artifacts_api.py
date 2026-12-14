@@ -72,3 +72,19 @@ def test_export_artifact_with_empty_content_fails(
 def test_export_unknown_artifact_returns_404(client: TestClient) -> None:
     response = client.post(f"/api/v1/artifacts/{uuid.uuid4()}/to-library")
     assert response.status_code == 404
+
+
+def test_list_all_artifacts_returns_global_index(
+    client: TestClient, db_session
+) -> None:
+    task, artifact = _make_artifact(client, db_session, "# global index")
+    response = client.get("/api/v1/artifacts")
+    assert response.status_code == 200, response.text
+    items = response.json()
+    assert len(items) == 1
+    assert items[0]["id"] == str(artifact.id)
+    assert items[0]["task_id"] == str(task["id"])
+    assert items[0]["series_title"] == "导出系列"
+    assert items[0]["title"] == "导出报告"
+    assert items[0]["version"] == 1
+    assert items[0]["project_id"] is None

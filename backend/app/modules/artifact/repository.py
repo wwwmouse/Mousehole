@@ -124,3 +124,35 @@ def list_artifacts(session: Session, series_id: uuid.UUID) -> list[Artifact]:
         .order_by(Artifact.version.desc())
     )
     return list(session.scalars(stmt))
+
+
+def list_all_artifacts(
+    session: Session, *, limit: int = 200, offset: int = 0
+) -> list[dict]:
+    """只读全局成果索引：按创建时间倒序联查所属系列、任务与项目。"""
+    from app.modules.project.models import Project
+    from app.modules.task.models import Task
+
+    stmt = (
+        select(
+            Artifact.id,
+            Artifact.series_id,
+            ArtifactSeries.title.label("series_title"),
+            ArtifactSeries.task_id,
+            Task.title.label("task_title"),
+            Task.project_id,
+            Project.name.label("project_name"),
+            Artifact.version,
+            Artifact.title,
+            Artifact.source_type,
+            Artifact.content_type,
+            Artifact.created_at,
+        )
+        .join(ArtifactSeries, ArtifactSeries.id == Artifact.series_id)
+        .join(Task, Task.id == ArtifactSeries.task_id)
+        .outerjoin(Project, Project.id == Task.project_id)
+        .order_by(Artifact.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return [dict(row._mapping) for row in session.execute(stmt).all()]

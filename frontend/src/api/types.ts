@@ -304,6 +304,21 @@ export interface IndexJob {
   completed_at: string | null
 }
 
+export interface ArtifactIndexItem {
+  id: string
+  series_id: string
+  series_title: string
+  task_id: string
+  task_title: string
+  project_id: string | null
+  project_name: string | null
+  version: number
+  title: string
+  source_type: string
+  content_type: string
+  created_at: string
+}
+
 export interface FilePages {
   file_id: string
   total: number

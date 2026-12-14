@@ -1,6 +1,7 @@
 import { request } from './client'
 import type {
   Artifact,
+  ArtifactIndexItem,
   ArtifactSeries,
   ArtifactSeriesDetail,
   ChunkList,
@@ -281,6 +282,13 @@ export function cancelExecution(executionId: string): Promise<Execution> {
 }
 
 /* --------------------------------- artifacts ---------------------------------- */
+
+export function listAllArtifacts(params?: {
+  limit?: number
+  offset?: number
+}): Promise<ArtifactIndexItem[]> {
+  return request<ArtifactIndexItem[]>('/artifacts', { query: params })
+}
 
 export function listArtifactSeries(taskId: string): Promise<ArtifactSeries[]> {
   return request<ArtifactSeries[]>(

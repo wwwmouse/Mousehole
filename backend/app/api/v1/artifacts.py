@@ -5,11 +5,12 @@ from __future__ import annotations
 import uuid
 from urllib.parse import quote
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 
 from app.api.deps import DbSession
 from app.modules.artifact import service as artifact_service
 from app.modules.artifact.schemas import (
+    ArtifactIndexItem,
     ArtifactRead,
     ArtifactSeriesDetail,
     ArtifactSeriesRead,
@@ -72,6 +73,19 @@ def rename_series(
     # 事务由 Service 负责提交；API 只做 DTO 转换。
     updated = artifact_service.rename_series(db, series, payload.title)
     return ArtifactSeriesRead.model_validate(updated)
+
+
+@router.get("/artifacts", response_model=list[ArtifactIndexItem])
+def list_all_artifacts(
+    db: DbSession,
+    limit: int = Query(default=200, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+) -> list[ArtifactIndexItem]:
+    """全局成果索引（只读，按创建时间倒序）。"""
+    return [
+        ArtifactIndexItem.model_validate(item)
+        for item in artifact_service.list_all_artifacts(db, limit=limit, offset=offset)
+    ]
 
 
 @router.get("/artifacts/{artifact_id}", response_model=ArtifactRead)

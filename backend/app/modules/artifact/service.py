@@ -119,6 +119,12 @@ def list_project_series(session: Session, project_id: uuid.UUID) -> list[Artifac
     return repository.list_by_project(session, project_id)
 
 
+def list_all_artifacts(
+    session: Session, *, limit: int = 200, offset: int = 0
+) -> list[dict]:
+    return repository.list_all_artifacts(session, limit=limit, offset=offset)
+
+
 def get_series(session: Session, series_id: uuid.UUID) -> ArtifactSeries:
     series = repository.get_series(session, series_id)
     if series is None:
