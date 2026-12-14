@@ -1,94 +1,58 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import ActivityCenter from '@/components/ActivityCenter.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import CommandPalette from '@/components/CommandPalette.vue'
 import { useAppStore } from '@/stores/app'
 
 interface NavItem {
   label: string
   to: string
   icon: string
+  tone?: 'accent' | 'teal' | 'emerald' | 'violet'
 }
 
-const navItems: NavItem[] = [
-  { label: 'Home', to: '/', icon: 'home' },
-  { label: 'All Tasks', to: '/tasks', icon: 'flag' },
-  { label: 'Projects', to: '/projects', icon: 'folder' },
-  { label: 'Library', to: '/library', icon: 'library' },
-  { label: 'Skills', to: '/skills', icon: 'sparkles' },
-  { label: 'Settings', to: '/settings', icon: 'settings' },
+const workNav: NavItem[] = [
+  { label: '今日', to: '/', icon: 'home', tone: 'accent' },
+  { label: '全部任务', to: '/tasks', icon: 'flag', tone: 'accent' },
+  { label: '项目', to: '/projects', icon: 'folder', tone: 'violet' },
+]
+
+const assetNav: NavItem[] = [
+  { label: '资料库', to: '/library', icon: 'library', tone: 'teal' },
+  { label: '成果', to: '/artifacts', icon: 'layers', tone: 'emerald' },
+  { label: '技能库', to: '/skills', icon: 'sparkles', tone: 'violet' },
 ]
 
 const app = useAppStore()
 const route = useRoute()
 const router = useRouter()
 
-/* ---- workspace capsule -> panel fluid morph ----------------------------- */
-
+const paletteOpen = ref(false)
 const workspaceOpen = ref(false)
-const workspacePanel = ref<HTMLElement | null>(null)
-const workspacePanelHeight = ref(0)
-let panelObserver: ResizeObserver | null = null
+const workspaceRef = ref<HTMLElement | null>(null)
 
-const workspaceStyle = computed(() => ({
-  '--ws-panel-h': `${workspacePanelHeight.value}px`,
-}))
+const isTaskRoute = computed(() => route.name === 'task')
 
-function measurePanel(): void {
-  if (workspacePanel.value) workspacePanelHeight.value = workspacePanel.value.offsetHeight
-}
-
-async function toggleWorkspacePanel(): Promise<void> {
-  if (app.sidebarCollapsed) {
-    app.toggleSidebar()
-    await nextTick()
-  }
-  workspaceOpen.value = !workspaceOpen.value
-  if (!workspaceOpen.value) return
-  await nextTick()
-  measurePanel()
-}
-
-function closeWorkspacePanel(): void {
-  workspaceOpen.value = false
-}
-
-function onWorkspaceNavigate(): void {
-  closeWorkspacePanel()
-}
-
-function onDocumentPointerDown(event: PointerEvent): void {
-  if (!workspaceOpen.value) return
-  const target = event.target as Node | null
-  if (target && workspacePanel.value?.closest('.ws-morph')?.contains(target)) return
-  closeWorkspacePanel()
-}
-
-function onDocumentKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') closeWorkspacePanel()
-}
-
-watch(workspaceOpen, (open) => {
-  if (open) {
-    document.addEventListener('pointerdown', onDocumentPointerDown)
-    document.addEventListener('keydown', onDocumentKeydown)
-  } else {
-    document.removeEventListener('pointerdown', onDocumentPointerDown)
-    document.removeEventListener('keydown', onDocumentKeydown)
-  }
-})
-
-watch(
-  () => route.fullPath,
-  () => closeWorkspacePanel(),
+/**
+ * In Task Workbench mode, collapse the global sidebar to a slim icon rail
+ * by default unless the user toggles it during the session — avoids nested
+ * dual-sidebar claustrophobia.
+ */
+const taskRailExpanded = ref(false)
+const effectiveCollapsed = computed(() =>
+  isTaskRoute.value ? !taskRailExpanded.value : app.sidebarCollapsed,
 )
 
-onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', onDocumentPointerDown)
-  document.removeEventListener('keydown', onDocumentKeydown)
-  panelObserver?.disconnect()
-})
+function handleSidebarToggle(): void {
+  if (isTaskRoute.value) {
+    taskRailExpanded.value = !taskRailExpanded.value
+  } else {
+    app.toggleSidebar()
+  }
+}
 
 const pageTitle = computed(() => {
   const title = route.meta.title
@@ -101,17 +65,6 @@ const workspaceLabel = computed(() => {
   return app.currentWorkspace?.name ?? '未命名工作空间'
 })
 
-const workspaceTitle = computed(() => {
-  if (app.workspaceState === 'error') return app.workspaceError ?? '工作空间不可用'
-  return workspaceLabel.value
-})
-
-const workspaceLinks: NavItem[] = [
-  { label: 'All Tasks', to: '/tasks', icon: 'flag' },
-  { label: 'Projects', to: '/projects', icon: 'folder' },
-  { label: 'Library', to: '/library', icon: 'library' },
-]
-
 const workspaceStateLabel = computed(() => {
   if (app.workspaceState === 'loading') return '连接中'
   if (app.workspaceState === 'error') return '不可用'
@@ -123,151 +76,175 @@ function isActive(item: NavItem): boolean {
   return route.path.startsWith(item.to)
 }
 
+function onGlobalKeydown(event: KeyboardEvent): void {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    paletteOpen.value = !paletteOpen.value
+  }
+  if (event.key === 'Escape' && workspaceOpen.value) {
+    workspaceOpen.value = false
+  }
+}
+
+function onPointerDown(event: PointerEvent): void {
+  if (!workspaceOpen.value) return
+  const target = event.target as Node | null
+  if (target && workspaceRef.value?.contains(target)) return
+  workspaceOpen.value = false
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    workspaceOpen.value = false
+  },
+)
+
 onMounted(() => {
   void app.loadWorkspace()
-  if (workspacePanel.value && 'ResizeObserver' in window) {
-    panelObserver = new ResizeObserver(measurePanel)
-    panelObserver.observe(workspacePanel.value)
-  }
-  measurePanel()
+  window.addEventListener('keydown', onGlobalKeydown)
+  document.addEventListener('pointerdown', onPointerDown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onGlobalKeydown)
+  document.removeEventListener('pointerdown', onPointerDown)
 })
 </script>
 
 <template>
-  <div class="app-shell" :class="{ 'app-shell--collapsed': app.sidebarCollapsed }">
-    <div class="live-line" aria-hidden="true" />
+  <div
+    class="app-shell"
+    :class="{
+      'app-shell--collapsed': effectiveCollapsed,
+      'app-shell--task': isTaskRoute,
+    }"
+  >
     <aside class="sidebar">
       <div class="sidebar-brand">
         <RouterLink to="/" class="brand-link" aria-label="mousehole 首页">
           <span class="brand-badge">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-              <circle cx="12" cy="13.2" r="4" fill="none" stroke="currentColor" stroke-width="1.7" />
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
               <path
-                d="M6.6 8.2c1.7-1.5 3.5-2.2 5.4-2.2s3.7.7 5.4 2.2"
+                d="M6 19v-7a6 6 0 0 1 12 0v7"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="1.4"
+                stroke-width="2"
                 stroke-linecap="round"
-                opacity="0.75"
               />
+              <circle cx="12" cy="14" r="2.6" fill="var(--accent)" />
             </svg>
           </span>
           <span class="brand-copy">
-            <span class="brand-name">mousehole</span>
-            <span class="brand-sub">local ai workspace</span>
+            <span class="brand-name font-display">mousehole</span>
+            <span class="brand-sub">local studio</span>
           </span>
         </RouterLink>
         <button
           type="button"
           class="sidebar-collapse"
-          :aria-label="app.sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'"
-          :title="app.sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'"
-          @click="app.toggleSidebar()"
+          :aria-label="effectiveCollapsed ? '展开侧边栏' : '折叠侧边栏'"
+          :title="effectiveCollapsed ? '展开侧边栏' : '折叠侧边栏'"
+          @click="handleSidebarToggle"
         >
           <AppIcon name="panel" :size="15" />
         </button>
       </div>
 
-      <div class="sidebar-nav-label">Workspace</div>
-
       <nav class="sidebar-nav" aria-label="主导航">
-        <RouterLink
-          v-for="item in navItems"
-          :key="item.to"
-          :to="item.to"
-          class="nav-item"
-          :class="{ 'nav-item--active': isActive(item) }"
-          :title="app.sidebarCollapsed ? item.label : undefined"
-        >
-          <span class="nav-item__icon"><AppIcon :name="item.icon" :size="17" /></span>
-          <span class="nav-item__label">{{ item.label }}</span>
-        </RouterLink>
+        <div class="nav-group">
+          <div class="nav-group__label">工作台</div>
+          <RouterLink
+            v-for="item in workNav"
+            :key="item.to"
+            :to="item.to"
+            class="nav-item"
+            :class="[
+              { 'nav-item--active': isActive(item) },
+              item.tone ? `nav-item--${item.tone}` : '',
+            ]"
+            :title="effectiveCollapsed ? item.label : undefined"
+          >
+            <span class="nav-item__icon"><AppIcon :name="item.icon" :size="16" /></span>
+            <span class="nav-item__label">{{ item.label }}</span>
+          </RouterLink>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group__label">知识资产</div>
+          <RouterLink
+            v-for="item in assetNav"
+            :key="item.to"
+            :to="item.to"
+            class="nav-item"
+            :class="[
+              { 'nav-item--active': isActive(item) },
+              item.tone ? `nav-item--${item.tone}` : '',
+            ]"
+            :title="effectiveCollapsed ? item.label : undefined"
+          >
+            <span class="nav-item__icon"><AppIcon :name="item.icon" :size="16" /></span>
+            <span class="nav-item__label">{{ item.label }}</span>
+          </RouterLink>
+        </div>
       </nav>
 
       <div class="sidebar-footer">
-        <div
-          class="ws-morph"
-          :class="{ 'ws-morph--open': workspaceOpen }"
-          :style="workspaceStyle"
+        <RouterLink
+          to="/settings"
+          class="nav-item"
+          :class="{ 'nav-item--active': route.path.startsWith('/settings') }"
+          :title="effectiveCollapsed ? '设置' : undefined"
         >
-          <div
-            ref="workspacePanel"
-            class="ws-panel"
-            role="dialog"
-            aria-label="Workspace 面板"
-            :aria-hidden="!workspaceOpen"
-          >
-            <div class="ws-panel__head">
-              <span class="ws-panel__eyebrow">Workspace</span>
-              <span class="ws-panel__state" :data-state="app.workspaceState">
-                <span class="ws-panel__state-dot" aria-hidden="true" />
-                {{ workspaceStateLabel }}
-              </span>
-            </div>
-            <p class="ws-panel__name">{{ workspaceLabel }}</p>
-            <p class="ws-panel__meta">
-              {{ app.currentWorkspace?.id ? 'Local · 单用户' : '未连接工作空间' }}
-            </p>
+          <span class="nav-item__icon"><AppIcon name="settings" :size="16" /></span>
+          <span class="nav-item__label">设置</span>
+        </RouterLink>
 
-            <div class="ws-panel__rule" />
-
-            <nav class="ws-panel__nav" aria-label="工作空间快捷入口">
-              <RouterLink
-                v-for="item in workspaceLinks"
-                :key="item.to"
-                :to="item.to"
-                class="ws-panel__link"
-                @click="onWorkspaceNavigate"
+        <div ref="workspaceRef" class="ws-box">
+          <Transition name="pop">
+            <div v-if="workspaceOpen" class="ws-popover" role="dialog" aria-label="工作空间信息">
+              <div class="ws-popover__head">
+                <span class="ws-popover__eyebrow">工作空间</span>
+                <span class="ws-popover__state" :data-state="app.workspaceState">
+                  <span class="ws-dot" :data-state="app.workspaceState" />
+                  {{ workspaceStateLabel }}
+                </span>
+              </div>
+              <p class="ws-popover__name">{{ workspaceLabel }}</p>
+              <p class="ws-popover__meta">Local-first · 单用户隐私存储</p>
+              <button
+                type="button"
+                class="ws-popover__btn"
+                @click="router.push('/settings'); workspaceOpen = false"
               >
-                <AppIcon :name="item.icon" :size="14" />
-                <span>{{ item.label }}</span>
-                <AppIcon name="chevron-right" :size="11" class="ws-panel__chevron" />
-              </RouterLink>
-            </nav>
-
-            <button
-              type="button"
-              class="ws-panel__open-settings"
-              @click="router.push('/settings'); onWorkspaceNavigate()"
-            >
-              管理 Provider 与工作空间
-              <AppIcon name="chevron-right" :size="12" />
-            </button>
-          </div>
+                管理 Provider 与工作空间
+                <AppIcon name="chevron-right" :size="13" />
+              </button>
+            </div>
+          </Transition>
 
           <button
             type="button"
             class="ws-chip"
             :aria-expanded="workspaceOpen"
-            aria-haspopup="dialog"
-            :title="workspaceTitle"
-            @click="toggleWorkspacePanel"
+            :title="workspaceLabel"
+            @click="workspaceOpen = !workspaceOpen"
           >
-            <span
-              class="workspace-chip__dot"
-              :data-state="app.workspaceState"
-              aria-hidden="true"
-            />
-            <span class="ws-chip__body">
-              <span class="ws-chip__label">Active workspace</span>
-              <span class="ws-chip__name">{{ workspaceLabel }}</span>
-            </span>
-            <span class="ws-chip__toggle" aria-hidden="true">
-              <AppIcon name="plus" :size="13" />
-            </span>
+            <span class="ws-dot" :data-state="app.workspaceState" aria-hidden="true" />
+            <span class="ws-chip__name">{{ workspaceLabel }}</span>
           </button>
         </div>
       </div>
     </aside>
 
     <div class="app-main">
-      <header class="topbar">
+      <header v-if="!isTaskRoute" class="topbar">
         <div class="topbar-left">
           <button
             type="button"
             class="topbar-toggle"
-            :aria-label="app.sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'"
-            @click="app.toggleSidebar()"
+            :aria-label="effectiveCollapsed ? '展开侧边栏' : '折叠侧边栏'"
+            @click="handleSidebarToggle"
           >
             <AppIcon name="panel" :size="15" />
           </button>
@@ -277,19 +254,52 @@ onMounted(() => {
             <span class="topbar-title">{{ pageTitle }}</span>
           </nav>
         </div>
+
         <div class="topbar-right">
-          <span class="topbar-badge">
-            <span class="topbar-badge__dot" aria-hidden="true" />
-            Local
-          </span>
-          <span class="topbar-version">v0.5.0</span>
+          <button
+            type="button"
+            class="cmd-trigger"
+            title="打开命令面板 (Ctrl+K)"
+            @click="paletteOpen = true"
+          >
+            <AppIcon name="search" :size="13" />
+            <span class="cmd-trigger__text">搜索或快速跳转…</span>
+            <kbd class="cmd-trigger__kbd">Ctrl K</kbd>
+          </button>
+
+          <ActivityCenter />
+
+          <button
+            type="button"
+            class="theme-toggle"
+            :aria-label="app.theme === 'light' ? '切换到暗色主题' : '切换到浅色主题'"
+            :title="app.theme === 'light' ? '切换 Obsidian Slate 暗色' : '切换 Alabaster Studio 浅色'"
+            @click="app.toggleTheme()"
+          >
+            <Transition name="theme-icon" mode="out-in">
+              <AppIcon
+                v-if="app.theme === 'light'"
+                key="moon"
+                name="moon"
+                :size="15"
+              />
+              <AppIcon
+                v-else
+                key="sun"
+                name="sun"
+                :size="15"
+              />
+            </Transition>
+          </button>
         </div>
       </header>
 
-      <main class="app-content" :class="{ 'app-content--task': route.name === 'task' }">
+      <main class="app-content" :class="{ 'app-content--task': isTaskRoute }">
         <slot />
       </main>
     </div>
+
+    <CommandPalette :open="paletteOpen" @close="paletteOpen = false" />
   </div>
 </template>
 
@@ -297,65 +307,23 @@ onMounted(() => {
 .app-shell {
   display: flex;
   min-height: 100vh;
-  background: transparent;
-}
-
-/* --------------------------- live status line ------------------------------ */
-
-.live-line {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  z-index: calc(var(--z-topbar) + 1);
-  background: var(--gradient-accent);
-  opacity: 0.7;
-}
-
-.live-line::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(46, 230, 212, 0.9), transparent);
-  background-size: 220% 100%;
-  animation: live-sweep 6s linear infinite;
-}
-
-@keyframes live-sweep {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .live-line::after {
-    animation: none;
-  }
 }
 
 /* ------------------------------- sidebar --------------------------------- */
 
 .sidebar {
   position: sticky;
-  top: 12px;
+  top: 0;
   display: flex;
   flex-direction: column;
   width: var(--sidebar-width);
-  height: calc(100vh - 24px);
-  margin: 12px 0 12px 12px;
+  height: 100vh;
   flex-shrink: 0;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-xl);
-  background: var(--glass-bg);
-  box-shadow: var(--glass-inner), var(--shadow-md);
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  overflow: hidden;
-  transition: width var(--dur-2) var(--ease-soft);
+  border-right: 1px solid var(--rule);
+  background: var(--bg-sunken);
+  transition:
+    width 240ms var(--ease-out),
+    background-color var(--dur-2) var(--ease-soft);
   z-index: var(--z-sticky);
 }
 
@@ -368,8 +336,9 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 16px 16px 12px 16px;
-  min-width: 0;
+  height: var(--topbar-height);
+  padding: 0 12px 0 14px;
+  border-bottom: 1px solid var(--rule);
 }
 
 .brand-link {
@@ -377,60 +346,63 @@ onMounted(() => {
   align-items: center;
   gap: 10px;
   min-width: 0;
-  overflow: hidden;
 }
 
 .brand-badge {
-  position: relative;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
-  border-radius: 8px;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
+  border: 1px solid var(--rule-strong);
+  border-radius: 9px;
+  background: var(--bg-paper);
+  color: var(--text);
+  box-shadow: var(--shadow-xs);
+  transition:
+    transform var(--dur-2) var(--ease-spring),
+    border-color var(--dur-1) var(--ease-soft);
 }
+
+.brand-link:hover .brand-badge {
+  transform: scale(1.06);
+  border-color: var(--accent-border);
+}
+
 .brand-copy {
   display: flex;
   flex-direction: column;
-  gap: 0;
   min-width: 0;
 }
 
 .brand-name {
-  font-family: var(--font-sans);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  white-space: nowrap;
+  font-size: 20px;
+  line-height: 1;
   color: var(--text);
 }
 
 .brand-sub {
+  margin-top: 2px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.01em;
-  color: var(--text-faint);
-  white-space: nowrap;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  line-height: 1;
 }
 
 .sidebar-collapse {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 1px solid transparent;
+  width: 28px;
+  height: 28px;
+  border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  flex-shrink: 0;
   transition:
-    background var(--dur-1) var(--ease-soft),
+    background-color var(--dur-1) var(--ease-soft),
     color var(--dur-1) var(--ease-soft);
 }
 
@@ -439,33 +411,43 @@ onMounted(() => {
   color: var(--text);
 }
 
-.app-shell--collapsed .sidebar-brand {
-  justify-content: center;
-  padding: 12px 8px;
-}
-
 .app-shell--collapsed .brand-copy,
 .app-shell--collapsed .sidebar-collapse,
-.app-shell--collapsed .sidebar-nav-label {
+.app-shell--collapsed .nav-group__label,
+.app-shell--collapsed .nav-item__label,
+.app-shell--collapsed .ws-chip__name {
   display: none;
 }
 
-.sidebar-nav-label {
-  padding: 2px 16px 8px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.01em;
-  color: var(--text-faint);
+.app-shell--collapsed .sidebar-brand {
+  justify-content: center;
+  padding: 0;
 }
 
+/* ------------------------------- nav ------------------------------------- */
+
 .sidebar-nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 10px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 0 12px 12px;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  gap: 22px;
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.nav-group__label {
+  padding: 0 10px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
 }
 
 .nav-item {
@@ -473,25 +455,22 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid transparent;
-  border-radius: 10px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
-  font-size: 13px;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
+  font-size: var(--text-sm);
+  font-weight: 500;
   transition:
-    background var(--dur-2) var(--ease-soft),
-    border-color var(--dur-2) var(--ease-soft),
-    color var(--dur-2) var(--ease-soft);
+    background-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft),
+    box-shadow var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-spring);
 }
 
-.nav-item__icon {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  color: var(--text-muted);
-  transition: color var(--dur-2) var(--ease-soft);
+.app-shell--collapsed .nav-item {
+  justify-content: center;
+  padding: 0;
 }
 
 .nav-item:hover {
@@ -499,68 +478,80 @@ onMounted(() => {
   color: var(--text);
 }
 
-.nav-item:hover .nav-item__icon {
-  color: var(--accent);
+.nav-item:active {
+  transform: scale(0.98);
 }
 
 .nav-item--active {
+  background: var(--bg-paper);
   color: var(--text);
-  border-color: var(--border-strong);
-  background: var(--bg-active);
-  box-shadow: inset 2px 0 0 var(--accent);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs), 0 0 0 1px var(--rule);
+}
+
+.nav-item--active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+
+.nav-item--active.nav-item--emerald::before {
+  background: var(--tone-emerald);
+}
+
+.nav-item--active.nav-item--teal::before {
+  background: var(--tone-teal);
+}
+
+.nav-item--active.nav-item--violet::before {
+  background: var(--tone-violet);
+}
+
+.nav-item__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: color var(--dur-1) var(--ease-soft);
+}
+
+.nav-item:hover .nav-item__icon {
+  color: var(--text);
 }
 
 .nav-item--active .nav-item__icon {
   color: var(--accent);
 }
 
-.app-shell--collapsed .nav-item {
-  justify-content: center;
-  padding: 10px 0;
+.nav-item--active.nav-item--emerald .nav-item__icon {
+  color: var(--tone-emerald);
 }
 
-.app-shell--collapsed .nav-item__label {
-  display: none;
+.nav-item--active.nav-item--teal .nav-item__icon {
+  color: var(--tone-teal);
+}
+
+.nav-item--active.nav-item--violet .nav-item__icon {
+  color: var(--tone-violet);
 }
 
 /* ------------------------------- footer ---------------------------------- */
 
 .sidebar-footer {
-  padding: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-/* capsule that morphs into a panel: height + radius share the fluid curve */
-.ws-morph {
-  --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
-  position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  height: 46px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.035);
-  transition:
-    height 620ms var(--ease-fluid),
-    border-radius 620ms var(--ease-fluid),
-    background 420ms var(--ease-soft),
-    border-color 420ms var(--ease-soft),
-    box-shadow 520ms var(--ease-soft);
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid var(--rule);
 }
 
-.ws-morph:hover {
-  border-color: var(--accent-border);
-  background: var(--accent-soft));
-}
-
-.ws-morph--open {
-  height: calc(46px + var(--ws-panel-h, 240px));
-  border-color: var(--border-strong);
-  border-radius: 16px;
-  background: var(--bg-raised);
-  box-shadow: var(--shadow-md);
+.ws-box {
+  position: relative;
 }
 
 .ws-chip {
@@ -568,247 +559,21 @@ onMounted(() => {
   align-items: center;
   gap: 9px;
   width: 100%;
-  height: 46px;
-  flex-shrink: 0;
-  padding: 0 12px;
-  border: 0;
-  background: transparent;
-  color: inherit;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
-}
-
-.workspace-chip__dot {
-  width: 7px;
-  height: 7px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--text-faint);
-  transition: background var(--dur-2) linear;
-}
-
-.workspace-chip__dot[data-state='ready'] {
-  background: var(--success);
-}
-
-.workspace-chip__dot[data-state='error'] {
-  background: var(--danger);
-}
-
-.workspace-chip__dot[data-state='loading'] {
-  background: var(--warning);
-  animation: dot-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes dot-pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-.ws-chip__body {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-
-.ws-chip__label {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.01em;
-  color: var(--text-faint);
-  line-height: 1.5;
-}
-
-.ws-chip__name {
-  font-size: 12px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.4;
-}
-
-.ws-chip__toggle {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 50%;
-  color: var(--text-muted);
+  box-shadow: var(--shadow-xs);
   transition:
-    transform 520ms var(--ease-fluid),
-    color var(--dur-2) var(--ease-soft),
-    border-color var(--dur-2) var(--ease-soft);
-}
-
-.ws-morph:hover .ws-chip__toggle {
-  border-color: var(--accent-border);
-  color: var(--text);
-}
-
-.ws-morph--open .ws-chip__toggle {
-  transform: rotate(45deg);
-  border-color: var(--accent-border);
-  color: var(--aqua);
-}
-
-/* panel content lives under the capsule and is clipped while collapsed */
-.ws-panel {
-  flex-shrink: 0;
-  padding: 6px 12px 10px;
-  opacity: 0;
-  transform: translateY(10px);
-  transition:
-    opacity 260ms var(--ease-soft) 60ms,
-    transform 420ms var(--ease-fluid) 40ms;
-}
-
-.ws-morph--open .ws-panel {
-  opacity: 1;
-  transform: none;
-}
-
-.ws-panel__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 4px;
-}
-
-.ws-panel__eyebrow {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.01em;
-  color: var(--text-faint);
-}
-
-.ws-panel__state {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.01em;
-  color: var(--text-muted);
-}
-
-.ws-panel__state-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--text-faint);
-}
-
-.ws-panel__state[data-state='ready'] .ws-panel__state-dot {
-  background: var(--success);
-  box-shadow: 0 0 8px 1px rgba(74, 222, 128, 0.6);
-}
-
-.ws-panel__state[data-state='error'] .ws-panel__state-dot {
-  background: var(--danger);
-}
-
-.ws-panel__state[data-state='loading'] .ws-panel__state-dot {
-  background: var(--warning);
-}
-
-.ws-panel__name {
-  margin: 8px 0 2px;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ws-panel__meta {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.01em;
-  color: var(--text-faint);
-}
-
-.ws-panel__rule {
-  height: 1px;
-  margin: 12px 0 10px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.12), transparent);
-}
-
-.ws-panel__nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.ws-panel__link {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 7px 8px;
-  border-radius: 8px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  transition:
-    background var(--dur-1) var(--ease-soft),
-    color var(--dur-1) var(--ease-soft);
-}
-
-.ws-panel__link svg {
-  color: var(--text-muted);
-}
-
-.ws-panel__link:hover {
-  background: var(--accent-soft));
-  color: var(--text);
-}
-
-.ws-panel__link:hover svg {
-  color: var(--aqua);
-}
-
-.ws-panel__chevron {
-  margin-left: auto;
-  opacity: 0.45;
-}
-
-.ws-panel__open-settings {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  width: 100%;
-  margin-top: 10px;
-  padding: 8px 9px;
-  border: 1px solid var(--accent-soft));
-  border-radius: 9px;
-  background: var(--accent-soft));
-  color: var(--accent-hover);
-  font-size: 12px;
-  cursor: pointer;
-  transition:
-    background var(--dur-1) var(--ease-soft),
-    border-color var(--dur-1) var(--ease-soft);
-}
-
-.ws-panel__open-settings:hover {
-  border-color: rgba(217, 164, 65, 0.45);
-  background: var(--accent-soft));
-}
-
-.app-shell--collapsed .sidebar-footer {
-  padding: 8px;
-}
-
-.app-shell--collapsed .ws-morph {
-  border-radius: 999px;
+    border-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft),
+    box-shadow var(--dur-1) var(--ease-soft);
 }
 
 .app-shell--collapsed .ws-chip {
@@ -816,23 +581,106 @@ onMounted(() => {
   padding: 0;
 }
 
-.app-shell--collapsed .ws-chip__body,
-.app-shell--collapsed .ws-chip__toggle,
-.app-shell--collapsed .ws-panel {
-  display: none;
+.ws-chip:hover {
+  border-color: var(--rule-strong);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ws-morph {
-    transition: none;
-  }
-
-  .ws-panel,
-  .ws-chip__toggle {
-    transition: none;
-  }
+.ws-chip__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+.ws-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+
+.ws-dot[data-state='loading'] {
+  background: var(--warning);
+  box-shadow: 0 0 0 3px var(--warning-soft);
+  animation: pulse-soft 1.4s ease-in-out infinite;
+}
+
+.ws-dot[data-state='error'] {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+.ws-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  width: 236px;
+  padding: 14px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg), var(--surface-edge);
+  z-index: var(--z-popover);
+}
+
+.ws-popover__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.ws-popover__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.ws-popover__name {
+  margin: 8px 0 2px;
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ws-popover__meta {
+  margin: 0 0 12px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.ws-popover__btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-soft),
+    border-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft);
+}
+
+.ws-popover__btn:hover {
+  border-color: var(--rule-strong);
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* ------------------------------- main / topbar --------------------------- */
 
 .app-main {
   flex: 1;
@@ -848,19 +696,20 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
   height: var(--topbar-height);
   padding: 0 var(--gutter);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  background: linear-gradient(180deg, rgba(5, 6, 11, 0.76), rgba(5, 6, 11, 0.42));
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border-bottom: 1px solid var(--rule);
+  background: var(--bg-glass);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
 }
 
-.topbar-left {
+.topbar-left,
+.topbar-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -869,16 +718,23 @@ onMounted(() => {
   place-items: center;
   width: 30px;
   height: 30px;
-  padding: 0;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-xs);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
   color: var(--text-muted);
   cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease-soft),
+    border-color var(--dur-1) var(--ease-soft);
+}
+
+.app-shell--collapsed .topbar-toggle {
+  display: grid;
 }
 
 .topbar-toggle:hover {
   color: var(--text);
+  border-color: var(--rule-strong);
 }
 
 .topbar-crumbs {
@@ -886,17 +742,12 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.01em;
+  font-size: var(--text-sm);
 }
 
 .topbar-workspace {
   color: var(--text-muted);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 220px;
 }
 
 .topbar-sep {
@@ -906,89 +757,110 @@ onMounted(() => {
 .topbar-title {
   color: var(--text);
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.topbar-badge {
+.cmd-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 10px;
-  border: 1px solid rgba(74, 222, 128, 0.28);
-  border-radius: 999px;
-  background: rgba(74, 222, 128, 0.08);
+  gap: 8px;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-paper);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition:
+    border-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft),
+    box-shadow var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-spring);
+}
+
+.cmd-trigger:hover {
+  border-color: var(--accent-border);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.cmd-trigger:active {
+  transform: scale(0.98);
+}
+
+.cmd-trigger__kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
   font-family: var(--font-mono);
   font-size: 10.5px;
-  letter-spacing: 0.01em;
-  color: #a7f3c4;
+  color: var(--text-muted);
 }
 
-.topbar-badge__dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--success);
-  box-shadow: 0 0 8px 2px rgba(74, 222, 128, 0.6);
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-paper);
+  color: var(--text-secondary);
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition:
+    border-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft),
+    transform var(--dur-2) var(--ease-spring),
+    box-shadow var(--dur-1) var(--ease-soft);
 }
 
-.topbar-version {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.01em;
-  color: var(--text-faint);
+.theme-toggle:hover {
+  border-color: var(--accent-border);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
 }
 
-/* ------------------------------- content --------------------------------- */
+.theme-toggle:active {
+  transform: scale(0.92);
+}
+
+.theme-icon-enter-active,
+.theme-icon-leave-active {
+  transition:
+    opacity 150ms var(--ease-soft),
+    transform 200ms var(--ease-spring);
+}
+
+.theme-icon-enter-from {
+  opacity: 0;
+  transform: rotate(-35deg) scale(0.75);
+}
+
+.theme-icon-leave-to {
+  opacity: 0;
+  transform: rotate(35deg) scale(0.75);
+}
 
 .app-content {
   flex: 1;
   width: 100%;
   max-width: var(--content-max);
-  padding: 32px var(--gutter) 96px;
   margin: 0 auto;
+  padding: var(--space-8) var(--gutter) var(--space-12);
 }
 
 .app-content--task {
   max-width: none;
-  padding: 24px 24px 64px 16px;
-}
-
-.app-shell--collapsed .topbar-toggle {
-  display: grid;
-}
-
-@media (max-width: 1100px) {
-  :root {
-    --gutter: 24px;
-  }
-}
-
-@media (max-width: 900px) {
-  .app-content {
-    padding: 24px 18px 56px;
-  }
-
-  .topbar {
-    padding: 0 18px;
-  }
-
-  .sidebar {
-    width: var(--sidebar-collapsed-width);
-  }
-
-  .brand-copy,
-  .sidebar-nav-label,
-  .nav-item__label,
-  .workspace-chip__body {
-    display: none;
-  }
+  padding: 0;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 </style>

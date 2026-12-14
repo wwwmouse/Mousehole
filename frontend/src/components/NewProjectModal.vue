@@ -55,7 +55,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <Modal :open="open" title="新建 Project" width="520px" :dismissible="!submitting" @close="emit('close')">
+  <Modal :open="open" title="新建项目" width="520px" :dismissible="!submitting" @close="emit('close')">
     <form class="form" @submit.prevent="submit">
       <label class="field">
         <span class="field__label">项目名称</span>
@@ -107,37 +107,20 @@ async function submit(): Promise<void> {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--text-secondary);
-  transition: color var(--dur-2) var(--ease-soft);
+  transition: color var(--dur-1) var(--ease-soft);
 }
 
 .field__hint {
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   font-weight: 400;
-  letter-spacing: 0.04em;
-  text-transform: none;
-  color: var(--text-faint);
-}
-
-.field:hover .field__label {
-  color: var(--text);
+  color: var(--text-muted);
 }
 
 .field:focus-within .field__label {
-  color: var(--accent-hover);
-}
-
-/* stay on top of the global .input / .textarea primitives */
-.field .input,
-.field .textarea {
-  border-color: var(--glass-border);
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.32);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  color: var(--accent);
 }
 
 .field .input {
@@ -149,36 +132,16 @@ async function submit(): Promise<void> {
   line-height: 1.65;
 }
 
-.field .input:hover,
-.field .textarea:hover {
-  border-color: var(--border-strong);
-}
-
-.field .input:focus,
-.field .textarea:focus {
-  border-color: var(--accent-border);
-  background: rgba(217, 164, 65, 0.06);
-  box-shadow:
-    0 0 0 3px rgba(217, 164, 65, 0.16),
-    0 0 22px -6px rgba(217, 164, 65, 0.5);
-}
-
 .form-error {
   margin: 0;
   padding: 9px 12px;
-  border: 1px solid rgba(251, 113, 133, 0.3);
-  border-left: 2px solid var(--danger);
-  border-radius: 10px;
+  border: 1px solid var(--danger-border);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius-sm);
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.6;
   overflow-wrap: anywhere;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .field__label {
-    transition: none;
-  }
 }
 </style>

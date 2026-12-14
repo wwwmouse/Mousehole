@@ -204,10 +204,6 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped>
-/* EntityMenu — Aurora Glass
-   Ghost icon trigger, dark glass popover teleported to body, hairline
-   separator above the tinted danger item. */
-
 .entity-menu {
   position: relative;
   display: inline-flex;
@@ -221,30 +217,26 @@ onBeforeUnmount(() => {
   height: 28px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
   transition:
-    background var(--dur-1) var(--ease-soft),
+    background-color var(--dur-1) var(--ease-soft),
     border-color var(--dur-1) var(--ease-soft),
-    color var(--dur-1) var(--ease-soft),
-    box-shadow var(--dur-2) var(--ease-soft);
+    color var(--dur-1) var(--ease-soft);
 }
 
 .entity-menu__trigger:hover {
-  border-color: rgba(255, 255, 255, 0.09);
-  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--rule);
+  background: var(--bg-hover);
   color: var(--text);
 }
 
 .entity-menu__trigger--active {
   border-color: var(--accent-border);
-  background: rgba(217, 164, 65, 0.14);
-  color: var(--accent-hover);
-  box-shadow:
-    0 0 0 1px rgba(217, 164, 65, 0.1),
-    0 0 20px -10px rgba(217, 164, 65, 0.9);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .entity-menu__trigger:disabled {
@@ -252,37 +244,18 @@ onBeforeUnmount(() => {
   cursor: not-allowed;
 }
 
-.entity-menu__trigger:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* -------------------------------- popover -------------------------------- */
-
 .entity-menu__pop {
   position: fixed;
-  z-index: 200;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  min-width: 180px;
+  gap: 2px;
+  min-width: 176px;
   padding: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-radius: 12px;
-  background:
-    linear-gradient(
-      160deg,
-      rgba(255, 255, 255, 0.07) 0%,
-      rgba(255, 255, 255, 0.02) 52%,
-      rgba(255, 255, 255, 0.008) 100%
-    ),
-    rgba(11, 14, 23, 0.95);
-  box-shadow:
-    var(--shadow-lg),
-    0 0 0 1px rgba(217, 164, 65, 0.07),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg), var(--surface-edge);
 }
 
 .entity-menu__item {
@@ -293,41 +266,33 @@ onBeforeUnmount(() => {
   width: 100%;
   padding: 8px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;
   transition:
-    background var(--dur-1) var(--ease-soft),
+    background-color var(--dur-1) var(--ease-soft),
     color var(--dur-1) var(--ease-soft);
 }
 
 .entity-menu__item svg {
   flex-shrink: 0;
-  color: var(--text-faint);
-  transition: color var(--dur-1) var(--ease-soft);
+  color: var(--text-muted);
 }
 
 .entity-menu__item:hover {
-  background: rgba(217, 164, 65, 0.12);
+  background: var(--bg-hover);
   color: var(--text);
 }
 
 .entity-menu__item:hover svg {
-  color: var(--accent-hover);
+  color: var(--accent);
 }
 
-.entity-menu__item:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-  border-radius: 7px;
-}
-
-/* hairline separator above the destructive action */
 .entity-menu__item--danger {
-  margin-top: 4px;
+  margin-top: 5px;
   color: var(--danger);
 }
 
@@ -338,24 +303,18 @@ onBeforeUnmount(() => {
   left: 8px;
   right: 8px;
   height: 1px;
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--rule);
   pointer-events: none;
 }
 
 .entity-menu__item--danger svg {
-  color: rgba(251, 113, 133, 0.75);
+  color: var(--danger);
 }
 
 .entity-menu__item--danger:hover {
-  background: rgba(251, 113, 133, 0.14);
+  background: var(--danger-soft);
   color: var(--danger);
 }
-
-.entity-menu__item--danger:hover svg {
-  color: var(--danger);
-}
-
-/* --------------------------------- forms --------------------------------- */
 
 .entity-menu__form {
   display: flex;
@@ -370,40 +329,32 @@ onBeforeUnmount(() => {
 }
 
 .field__label {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   font-weight: 500;
-  letter-spacing: 0.16em;
-  color: var(--text-faint);
+  color: var(--text-secondary);
 }
 
 .form-error {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
+  font-size: var(--text-xs);
   color: var(--danger);
 }
 
-/* -------------------------------- motion --------------------------------- */
+.entity-menu-enter-active {
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 200ms var(--ease-spring);
+}
 
-.entity-menu-enter-active,
 .entity-menu-leave-active {
   transition:
-    opacity var(--dur-2) var(--ease-soft),
-    transform var(--dur-2) var(--ease-soft);
+    opacity 120ms var(--ease-soft),
+    transform 120ms var(--ease-soft);
 }
 
 .entity-menu-enter-from,
 .entity-menu-leave-to {
   opacity: 0;
-  transform: translateY(-4px) scale(0.985);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .entity-menu-enter-active,
-  .entity-menu-leave-active {
-    transition: none;
-  }
+  transform: translateY(-5px) scale(0.96);
 }
 </style>

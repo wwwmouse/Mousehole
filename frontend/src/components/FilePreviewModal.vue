@@ -534,18 +534,15 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* FilePreviewModal — Aurora Glass
-   Modal content only (the shell belongs to Modal.vue). */
+/* Precision Reading Register for File & Chunk Inspection */
 
 .preview-loading {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   padding: 28px 2px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
-  color: var(--text-faint);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 
 .preview-meta {
@@ -553,26 +550,23 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin-bottom: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
   font-family: var(--font-mono);
-  font-size: 13px;
-  letter-spacing: 0.07em;
-  color: var(--text-faint);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 .preview-meta .chip {
-  height: 19px;
-  padding: 0 8px;
-  border-color: rgba(217, 164, 65, 0.26);
-  border-radius: 999px;
-  background: rgba(217, 164, 65, 0.09);
-  color: var(--accent-hover);
+  height: 22px;
+  padding: 0 9px;
+  border-color: var(--tone-teal-border);
+  background: var(--tone-teal-soft);
+  color: var(--tone-teal);
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .ocr-bar {
@@ -583,14 +577,14 @@ onBeforeUnmount(() => {
   gap: 9px 12px;
   margin-top: 12px;
   margin-bottom: 12px;
-  padding: 10px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-left: 2px solid rgba(217, 164, 65, 0.5);
-  border-radius: 10px;
-  background: rgba(217, 164, 65, 0.05);
-  font-size: 13px;
+  padding: 11px 14px;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  font-size: var(--text-sm);
   line-height: 1.6;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .ocr-bar__text {
@@ -607,15 +601,13 @@ onBeforeUnmount(() => {
 
 .ocr-bar__progress {
   padding: 2px 9px;
-  border: 1px solid rgba(230, 182, 89, 0.28);
-  border-radius: 999px;
-  background: rgba(217, 164, 65, 0.08);
-  color: var(--aqua);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 0 18px -9px rgba(217, 164, 65, 0.9);
 }
 
 .preview-topbar {
@@ -624,6 +616,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   margin-top: 10px;
+  margin-bottom: 8px;
 }
 
 .preview-topbar .preview-note {
@@ -637,13 +630,13 @@ onBeforeUnmount(() => {
 }
 
 .preview-toggle__item {
-  padding: 4px 10px 5px;
+  padding: 5px 10px 6px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   cursor: pointer;
   transition: color var(--dur-1) var(--ease-soft), border-color var(--dur-1) var(--ease-soft);
 }
@@ -657,30 +650,29 @@ onBeforeUnmount(() => {
 .preview-body {
   max-height: 64vh;
   overflow-y: auto;
-  padding: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 12px;
-  background: rgba(0, 0, 0, 0.28);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
 }
 
 .preview-pdf {
   display: block;
   width: 100%;
   height: 56vh;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  background: var(--text);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
 }
 
 .preview-text {
   margin: 0;
-  padding: 14px 16px;
-  border: 1px solid rgba(255, 255, 255, 0.055);
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.22);
+  padding: 16px 18px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.75;
   color: var(--text-secondary);
   white-space: pre-wrap;
@@ -688,58 +680,62 @@ onBeforeUnmount(() => {
 }
 
 .preview-body :deep(.md-content) {
-  padding: 2px 4px 4px;
-  font-size: 13px;
-  line-height: 1.75;
+  padding: 16px 20px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
 }
 
 .preview-empty {
   margin: 0;
-  padding: 20px 4px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  color: var(--text-faint);
+  padding: 24px 4px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 
 .view-switcher {
   display: flex;
   gap: 4px;
-  margin-top: 16px;
+  margin-top: 14px;
+  margin-bottom: 12px;
   padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg-subtle);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
 }
 
 .view-switcher__item {
   flex: 1;
   padding: 8px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
+  font-weight: 500;
   cursor: pointer;
-  transition: background var(--dur-1) var(--ease-soft);
+  transition:
+    background-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft),
+    box-shadow var(--dur-1) var(--ease-soft);
 }
 
 .view-switcher__item--active {
-  background: var(--bg-raised);
+  background: var(--bg-paper);
   color: var(--text);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px var(--border-strong);
+  box-shadow: var(--shadow-xs);
 }
 
 .view-switcher__count {
-  margin-left: 4px;
-  font-size: 12px;
-  color: var(--text-faint);
+  margin-left: 5px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
 }
 
 .preview-note {
   margin: 10px 0 0;
-  font-size: 13px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
 }
 </style>

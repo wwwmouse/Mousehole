@@ -173,20 +173,17 @@ function onClose(): void {
   </Modal>
 </template>
 <style scoped>
-/* FilePickerModal · Aurora Glass
-   File list inside the modal: dense, mono metadata, selection glow. */
-
 .picker {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 12px;
 }
 
 .picker-desc {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.65;
-  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--text-muted);
 }
 
 .picker-toolbar {
@@ -202,26 +199,18 @@ function onClose(): void {
   flex: 1;
   min-width: 0;
   padding: 0 11px;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--rule-strong);
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-faint);
+  background: var(--bg-paper);
+  color: var(--text-muted);
   transition:
-    border-color var(--dur-2) var(--ease-soft),
-    background var(--dur-2) var(--ease-soft),
-    box-shadow var(--dur-2) var(--ease-soft);
-}
-
-.search-box:hover {
-  border-color: var(--border-strong);
+    border-color var(--dur-1) var(--ease-soft),
+    box-shadow var(--dur-1) var(--ease-soft);
 }
 
 .search-box:focus-within {
-  border-color: var(--accent-border);
-  background: rgba(217, 164, 65, 0.06);
-  box-shadow:
-    0 0 0 3px rgba(217, 164, 65, 0.16),
-    0 0 20px -8px rgba(217, 164, 65, 0.5);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .search-box__input {
@@ -231,7 +220,7 @@ function onClose(): void {
   border: none;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--text-sm);
   outline: none;
 }
 
@@ -239,18 +228,13 @@ function onClose(): void {
   color: var(--text-faint);
 }
 
-/* ------------------------------- list ------------------------------------ */
-
 .picker-list {
   max-height: 46vh;
-  min-height: 148px;
+  min-height: 156px;
   overflow-y: auto;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--rule);
   border-radius: var(--radius);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0) 120px),
-    rgba(6, 8, 14, 0.55);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background: var(--bg-subtle);
 }
 
 .picker-error {
@@ -260,7 +244,7 @@ function onClose(): void {
   gap: 12px;
   padding: 14px 16px;
   color: var(--danger);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .picker-error p {
@@ -271,9 +255,9 @@ function onClose(): void {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   margin: 0;
-  padding: 5px;
+  padding: 6px;
 }
 
 .file-row {
@@ -283,67 +267,51 @@ function onClose(): void {
   gap: 10px;
   padding: 8px 10px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition:
-    background var(--dur-2) var(--ease-soft),
-    border-color var(--dur-2) var(--ease-soft);
+    background-color var(--dur-1) var(--ease-soft),
+    border-color var(--dur-1) var(--ease-soft);
 }
 
 .file-row:hover {
-  background: rgba(255, 255, 255, 0.035);
-  border-color: rgba(255, 255, 255, 0.07);
+  background: var(--bg-hover);
 }
 
 .file-row.file-row--selected {
-  border-color: rgba(217, 164, 65, 0.32);
-  background: linear-gradient(100deg, rgba(217, 164, 65, 0.22), rgba(217, 164, 65, 0.07));
-  box-shadow:
-    inset 2px 0 0 var(--accent),
-    0 6px 20px -14px rgba(217, 164, 65, 0.9);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .checkbox {
   appearance: none;
   -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   margin: 0;
   flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--rule-hi);
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--bg-paper);
   cursor: pointer;
-  transition:
-    border-color var(--dur-1) var(--ease-soft),
-    background var(--dur-1) var(--ease-soft),
-    box-shadow var(--dur-2) var(--ease-soft);
-}
-
-.file-row:hover .checkbox {
-  border-color: rgba(217, 164, 65, 0.5);
 }
 
 .checkbox:checked {
-  border-color: transparent;
-  background: var(--gradient-accent);
-  box-shadow:
-    0 0 12px -3px rgba(217, 164, 65, 0.9),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  border-color: var(--accent);
+  background: var(--accent);
 }
 
-/* tick, drawn with ::before so the row background keeps ::after */
 .file-row:has(.checkbox:checked)::before {
   content: '';
   position: absolute;
   top: 50%;
-  left: 15px;
+  left: 15.5px;
   z-index: 2;
   width: 4px;
   height: 7.5px;
   margin-top: -4.5px;
   border: solid var(--accent-ink);
-  border-width: 0 1.5px 1.5px 0;
+  border-width: 0 1.6px 1.6px 0;
   transform: rotate(45deg);
   pointer-events: none;
 }
@@ -354,17 +322,16 @@ function onClose(): void {
   width: 28px;
   height: 28px;
   flex-shrink: 0;
-  border: 1px solid rgba(217, 164, 65, 0.18);
-  border-radius: 8px;
-  background: linear-gradient(150deg, rgba(217, 164, 65, 0.18), rgba(217, 164, 65, 0.05));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  color: var(--accent-hover);
+  border: 1px solid var(--tone-teal-border);
+  border-radius: var(--radius-xs);
+  background: var(--tone-teal-soft);
+  color: var(--tone-teal);
 }
 
 .file-row__main {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -372,7 +339,8 @@ function onClose(): void {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--text-sm);
+  font-weight: 500;
   color: var(--text);
 }
 
@@ -381,17 +349,15 @@ function onClose(): void {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  color: var(--text-faint);
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 .picker-count {
   margin-right: auto;
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  color: var(--text-faint);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 </style>
