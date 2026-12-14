@@ -2,7 +2,7 @@
 
 > 面向个人用户的 **Local-first AI Workspace**：把资料、任务、执行过程和成果沉淀在同一个持续存在的工作空间里。
 
-**状态：v0.5.1 已交付（Phase 7「知识库与数据治理」）：Word/Excel 接入、Markdown 结构分块、可恢复队列、切片 HITL；补丁：向量 + 词法混合召回、RRF k 可配置、前端组件拆分。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)。
+**状态：v0.6.0 已交付（Phase 8「正式版 UI」）：Alabaster Studio / Obsidian Slate 双主题工作室、双动效语域、全局命令面板（`Ctrl+K`）、后台任务中心、三栏任务工作台、全局成果馆与 PDF 解析构成可视化。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)。
 
 ## 核心闭环
 
@@ -106,33 +106,34 @@ docker compose up -d
 ```powershell
 # 后端（SQLite 快测 + 可选 Postgres 集成）
 cd backend
-.\.venv\Scripts\python.exe -m pytest tests -q -m "not postgres"   # 当前 232 passed
+.\.venv\Scripts\python.exe -m pytest tests -q -m "not postgres"   # 当前 233 passed
 $env:TEST_DATABASE_URL="postgresql+pg8000://mousehole:mousehole@localhost:5433/mousehole_test"
 .\.venv\Scripts\python.exe -m pytest tests -q -m postgres          # 当前 62 passed
 
 # 前端构建与单测
 cd ..\frontend
 npm run build
-npm run test:unit                                     # 当前 88 passed
+npm run test:unit                                     # 当前 98 passed
 
-# Playwright E2E（需 Docker 8090 运行；Mock API，不调用真实模型）
-npm run test:e2e                                      # 当前 3 passed（1 skipped: real-model）
+# Playwright E2E（Mock API，不调用真实模型；支持启动本地 vite preview 后指定 PLAYWRIGHT_BASE_URL）
+npm run test:e2e                                      # 核心闭环 2 passed
 ```
 
 E2E 默认使用系统 Edge（`channel: 'msedge'`）；无 Edge 时执行 `npx playwright install chromium` 并调整 `playwright.config.ts`。
 
 ## 主要能力
 
+- **Atelier UI 2.0 双主题工作台**：浅色默认 **Alabaster Studio** + 暗色 **Obsidian Slate**，支持一键切换；展示面温和灵动，阅读与成果检查面严格冷静零干扰；自托管字体与 `lucide-vue-next` 图标。
+- **高效全局导航**：`Ctrl+K` / `Cmd+K` 全局命令面板（任务/项目/资料跨页直达）、顶栏后台任务中心（`ActivityCenter`）、`Projects` / `All Tasks` / `Library` / `Artifacts` / `Skills` 差异化索引与档案视图。
 - Project / Task / File 管理，支持 PDF / Word / Excel / Markdown / TXT / JSON / YAML / CSV / HTML / CSS；
 - 知识库：文档统一转 Markdown，结构优先分块（标题/表格/代码/公式原子保护），PDF 文本/OCR 分流；混合召回（向量 + 词法 RRF）；
-- 知识库任务：PostgreSQL SKIP LOCKED 队列、worker 心跳与失联回收、页级进度与 text/OCR 分流、失败原因 + 重试建议；
+- 知识库任务：PostgreSQL SKIP LOCKED 队列、worker 心跳与失联回收、页级进度与 `文本层 / OCR` 构成可视化、失败原因 + 重试建议；
 - 切片治理：切片列表/编辑重嵌入、QA 补丁、重索引保留人工结果；QA 召回加权；
-- All Tasks 全局索引：按 Global Workspace / Project 分组，支持置顶、筛选、三点菜单；
 - Skill Library：名称必填，描述/指令/System Prompt 可选；创建时可直接上传文件或文件夹；
-- Task Chat：SSE 流式输出、临时文件单轮引用、Skill 引用、受控工具调用；
+- 三栏 Task 工作台：左侧可用资料与比例构成条 + 快捷任务切换，中间 SSE 流式对话与 Markdown 代码块复制，右侧可拖拽成果检查器（支持全屏禅模式阅读）；
 - Execution：确定性 Pipeline、状态/阶段进度、取消、文件快照、失败显式；
-- Artifact：独立版本化成果，支持下载与删除；
-- Home 统计（7 天柱状图）、Project Overview、Library 搜索/筛选/排序；
+- Artifact：独立版本化成果与全局成果馆（`/artifacts`），支持导出至资料库、下载 Markdown 与删除；
+- Home 今日工作室（7 天活跃/Token 切换柱状图）、Project 档案时间线、Library 拖放上传与筛选排序；
 - Docker 生产/开发交付、数据持久化、备份恢复、Playwright E2E。
 
 ## 文档
@@ -141,7 +142,7 @@ E2E 默认使用系统 Edge（`channel: 'msedge'`）；无 Edge 时执行 `npx p
 - [架构](docs/ARCHITECTURE.md) · [数据模型](docs/DATA_MODEL.md)
 - [架构决策（ADR）](docs/adr/README.md)
 - [工程约束](AGENTS.md)
-- 阶段归档：[Phase 1–4](docs/archive/phase-1-4/README.md) · [Phase 5](docs/archive/phase-5/README.md) · [Phase 6](docs/archive/phase-6/README.md) · [Phase 7](docs/archive/phase-7/README.md) · [MVP 原始文档](docs/archive/mvp/INDEX.md)
+- 阶段归档：[Phase 1–4](docs/archive/phase-1-4/README.md) · [Phase 5](docs/archive/phase-5/README.md) · [Phase 6](docs/archive/phase-6/README.md) · [Phase 7](docs/archive/phase-7/README.md) · [Phase 8](docs/archive/phase-8/README.md) · [MVP 原始文档](docs/archive/mvp/INDEX.md)
 
 > 现行规范以 `ROADMAP.md` + `ARCHITECTURE` / `DATA_MODEL` + `ADR` 为准；阶段归档已冻结，仅供参考。
 

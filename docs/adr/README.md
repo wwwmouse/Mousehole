@@ -30,8 +30,9 @@
 | [0010](0010-rag-evaluation.md) | RAG 评测：15 条固定集与召回指标 | Phase 6 | 2026-11-29 | 已接受 |
 | [0011](0011-knowledge-queue.md) | 知识库队列：SKIP LOCKED + worker 心跳 | Phase 7 | 2026-12-01 | 已接受 |
 | [0012](0012-sse-streaming.md) | 聊天流式用 SSE，不用 WebSocket | Phase 2 | 2026-11-22 | 已接受 |
-| [0013](0013-transitional-ui.md) | 过渡期 UI 不维护设计文档 | Phase 7 后续 | 2026-12-10 | 已接受 |
+| [0013](0013-transitional-ui.md) | 过渡期 UI 不维护设计文档 | Phase 7 后续 | 2026-12-10 | 已被 ADR-0015 取代 |
 | [0014](0014-rag-lexical-channel.md) | RAG 混合召回：独立词法通道（精确 token + 中文 bigram） | Phase 7（v0.5.1） | 2026-12-13 | 已接受 |
+| [0015](0015-atelier-ui-system.md) | 正式版 UI 设计系统（Atelier 双主题 · 双动效语域 · 自托管字体） | Phase 8（v0.6.0） | 2026-12-14 | 已接受 |
 
 ## 怎么读
 

@@ -3,6 +3,39 @@
 > 本文件记录每个版本的用户可见变更。版本号以 [docs/ROADMAP.md](ROADMAP.md) 的版本表为准；v1.0.0 前不打 Git tag。
 > 格式参考 Keep a Changelog；每个阶段的完整规格见 [docs/archive/phase-N/](archive/)。
 
+## [0.6.0] - 2026-12-14
+
+> Phase 8「正式版 UI（Atelier UI 2.0）」：Alabaster Studio 浅色 + Obsidian Slate 暗色双主题 · 双动效语域 · 三栏工作台。
+
+### Added
+
+- 设计系统决策 [ADR-0015](adr/0015-atelier-ui-system.md)（取代 [ADR-0013](adr/0013-transitional-ui.md)）与阶段归档 [archive/phase-8](archive/phase-8/README.md)；不单独维护厚重 `DESIGN.md`，令牌以 [`frontend/src/styles/main.css`](../frontend/src/styles/main.css) 为唯一事实源。
+- 基础 UI 原语库 `frontend/src/components/ui/`（`UiButton / UiBadge / UiTabs / UiField / UiEmpty / UiTable / UiSplitPane`）及单元测试 `frontend/tests/unit/ui.spec.ts`。
+- 全局命令面板（`Ctrl+K` / `Cmd+K`，顶栏与三栏任务工作台直达）与顶栏后台任务中心（`ActivityCenter`）。
+- 全局成果馆 `/artifacts` 及后端只读接口 `GET /api/v1/artifacts`（含 `backend/tests/test_artifacts_api.py`，不改动数据库表结构）。
+- 自托管字体（`@fontsource-variable/inter`、`@fontsource/instrument-serif`、`@fontsource-variable/jetbrains-mono`）与 `lucide-vue-next` 矢量图标；Markdown 围栏代码块语言标与一键复制（含 `frontend/tests/unit/markdown.spec.ts`）、Assistant 回答悬停复制、成果禅模式阅读弹窗及任务资料上下文构成条。
+
+### Changed
+
+- 全站重构为 Alabaster Studio（暖白纸面浅色默认）+ Obsidian Slate（深空石墨暗色）双主题与深钴蓝 + 实体语义色体系；实施展示面富表现力 / 阅读面零干扰的双动效语域。
+- 页面重构为差异化原型：去方框开放式今日工作室桌面（`HomeView`）、三栏沉浸任务工作台（`TaskView` + `TaskSourcesPane` / `TaskInspectorPane`）、项目档案页（`ProjectDetailView`）、高密度索引页（`Tasks / Projects / Library / Artifacts`）、分栏技能库（`SkillsView`）、分节与视觉主题切换设置页（`SettingsView`）与 404 页面（`NotFoundView`）。
+- 重构文件预览中的 `FileIndexCard`：采用无框横向双区（4 阶段管线、PDF 文本层/OCR/失败比例构成条与切片密度遥测），移除生硬白框算式与硬编码色值。
+- 优化工作台信息密度：合并对话顶部 Token 与上下文状态条、单系列成果头合并并自动剔除重复正文首行 `# Title`、`UiTable` 支持选中行高亮、全站去除冗余英文小标并统一双声部排版。
+- 应用版本号（`backend/app/main.py`、`frontend/package.json`、`SettingsView.vue`）、全套项目文档与 README 展示截图统一更新至 `v0.6.0`。
+
+### Fixed
+
+- 修复 `frontend/src/utils/markdown.ts` 中 `escapeHtml` 先转义 `>` 导致引用块（`blockquote`）无法渲染的缺陷，并补齐分割线与斜体解析。
+- 修复暗色主题作用域 CSS 误作用透明度、新建成果后检查器未自动刷新以及项目档案创建时间中文折行问题。
+
+### Removed
+
+- 删除零引用的历史遗留组件：`TiltCard.vue`、`PageHeader.vue`、`KnowledgeProgressDock.vue`。
+
+### Verification
+
+- 后端 SQLite：`233 passed`（`pytest -m "not postgres"`）；前端单测：`98 passed`（Vitest）；`vue-tsc` + `vite build` 通过；Playwright E2E 核心闭环 `2 passed` 并完成浅/暗双主题视觉核验。
+
 ## [0.5.1] - 2026-12-13
 
 > Phase 7「知识库与数据治理」的补丁版本；主题不变。
@@ -124,3 +157,5 @@
 | v0.3.0（tag `v0.3.0-mvp`） | 2026-11-24 | `ba4fdcf` |
 | v0.4.0 | 2026-11-29 | `9792096` |
 | v0.5.0 | 2026-12-01 | `50415ac` |
+| v0.5.1 | 2026-12-13 | `3b5cd56` |
+| v0.6.0 | 2026-12-14 | `b17e4bc` |

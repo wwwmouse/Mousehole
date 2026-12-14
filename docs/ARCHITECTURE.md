@@ -1,8 +1,8 @@
 # ARCHITECTURE.md — mousehole 系统架构
 
-**文档版本：** v0.5.1（Phase 7：知识库与数据治理）
+**文档版本：** v0.6.0（Phase 8：正式版 UI）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-13
+**最后更新：** 2026-12-14
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）、`AGENTS.md`（工程约束）。
 
@@ -102,12 +102,17 @@ mousehole/
 frontend/src/
 ├── api/            HTTP/SSE 客户端与 DTO（client/chat/endpoints/types）
 ├── composables/    Chat 流、Execution 进度
-├── components/     ChatPanel + chat/{ChatComposer, ChatMessageList}；
+├── components/     AppShell / CommandPalette / ActivityCenter / AmbientBackground；
+│                   ui/{UiButton, UiBadge, UiTabs, UiField, UiEmpty, UiTable, UiSplitPane}；
+│                   task/{TaskSourcesPane, TaskInspectorPane}；
+│                   ChatPanel + chat/{ChatComposer, ChatMessageList}；
 │                   FilePreviewModal + file-preview/{FileIndexCard, FileChunksPanel}；
-│                   TaskArtifacts / RunProgress / KnowledgeProgressDock
-├── views/          TaskView / LibraryView / ProjectDetailView
-├── stores/         app.ts、knowledge.ts（活跃知识库任务轮询）
-└── utils/          sse.ts
+│                   TaskArtifacts / RunProgress
+├── views/          HomeView / TasksView / ProjectsView / ProjectDetailView / TaskView /
+│                   LibraryView / ArtifactsView / SkillsView / SettingsView
+├── stores/         app.ts（工作空间/主题/命令面板/通知）、knowledge.ts（后台知识库任务轮询）
+├── styles/         main.css（Atelier 浅/暗双主题设计令牌与全局基础样式）
+└── utils/          sse.ts / markdown.ts / ui.ts / format.ts / taskFiles.ts / taskNav.ts
 ```
 
 ### 3.3 后端 API 核心路由
@@ -121,7 +126,7 @@ backend/app/api/v1/
 ├── tasks.py         Task CRUD
 ├── task_files.py    Task 可用文件
 ├── projects.py      Project / 项目文件
-├── artifacts.py     成果系列/版本/导出
+├── artifacts.py     成果系列/版本/导出/全局只读索引（GET /api/v1/artifacts）
 ├── rag.py           知识库任务 / 切片治理
 └── supporting       skills / providers / models / stats / health
 ```
@@ -158,7 +163,8 @@ backend/app/modules/
 | 路由 | Vue Router 4 | 页面导航 |
 | 跨页状态 | Pinia 2 | 用户偏好、共享状态 |
 | HTTP / SSE | 原生 `fetch` + 自定义 SSE 解析 | Chat、Execution、OCR/RAG 进度 |
-| 样式 | 原生 CSS 变量 | 暗色单主题、桌面优先 |
+| 样式 | 原生 CSS 变量 | 浅/暗双主题（Alabaster Studio / Obsidian Slate）、双动效语域、桌面优先 |
+| 字体与图标 | `@fontsource` + `lucide-vue-next` | 自托管展示衬线/正文/技术等宽字体与统一线性图标 |
 | 测试 | Vitest 5 + Playwright | 单元测试与 E2E |
 
 ```text
@@ -563,10 +569,10 @@ api/v1
 
 ### 8.6 基线测试
 
-- SQLite：**232 passed**（`pytest -m "not postgres"`）。
-- Postgres：**62 passed**（需要一次性测试库；`scripts/test.ps1 -Postgres`）。
-- 前端：单元测试 **88 passed**、E2E **3 passed（1 skipped real-model）**。
-- 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py` 是示例。
+- SQLite：**233 passed**（`pytest -m "not postgres"`）。
+- Postgres：**62 passed**（需要一次性测试库；`scripts/test.ps1 -Postgres`，Phase 7 收口记录）。
+- 前端：单元测试 **98 passed**（Vitest）、Playwright E2E 核心闭环通过（Mock API）。
+- 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期、UI 原语与 Markdown 渲染）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py`、`tests/unit/ui.spec.ts`、`tests/unit/markdown.spec.ts` 是示例。
 
 ---
 

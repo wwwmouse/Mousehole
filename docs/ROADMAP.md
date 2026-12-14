@@ -1,7 +1,7 @@
 # ROADMAP.md — mousehole 演进路线
 
-**文档版本：** v0.5.1（Phase 7：知识库与数据治理）
-**状态：** Phase 7（v0.5.1）知识库与数据治理已交付（含补丁：RAG 混合召回、前端拆分）；15 条固定评测 Recall@20 86.7%、context recall 93.3%
+**文档版本：** v0.6.0（Phase 8：正式版 UI）
+**状态：** Phase 8（v0.6.0）正式版 UI（Atelier UI 2.0）已交付；浅/暗双主题、双动效语域、三栏工作台、命令面板、后台任务中心、成果馆与 PDF 解析构成可视化已收口；15 条固定评测 Recall@20 86.7%、context recall 93.3%（v0.5.1 基线）
 **定位：** 只写「接下来做什么」与「已交付阶段的一句话结果」。完整阶段规格见 `docs/archive/phase-N/`，决策理由见 `docs/adr/`，每版变更见 `docs/CHANGELOG.md`。
 
 ---
@@ -32,8 +32,9 @@ mousehole 是面向个人用户的 **Local-first AI Workspace**：让资料、�
 | `v0.4.0` | Phase 6 | 长文档与 RAG | PDF 页级 OCR；Citation（编号 / 校验 / 跳转）；RAG 完整链路（分片 / 索引 / 召回 / 重排 / 生成）；15 条评测基线 | `9792096` | 已完成（MVP 基线） |
 | `v0.5.0` | Phase 7 | 知识库与数据治理 | 首发：Word/Excel 接入；Markdown 统一表示与结构分块；可恢复队列与页级进度；切片 HITL；QA 补丁与重索引保留人工结果 | `50415ac` | 已完成 |
 | `v0.5.1` | Phase 7 | 知识库与数据治理 | 补丁：向量 + 词法混合召回（RRF）、RRF k 可配、ChatPanel/FilePreviewModal 拆分、Docker 上传上限对齐 | `3b5cd56` | 已完成 |
-| `v0.6.0` | Phase 8 | 集成与自动化（候选） | Office 导出、只读 MCP、GitHub/仓库分析、IDE/CLI 导出、外部 Agent 接入 | — | 未排期 |
-| `v0.7.0` | Phase 9 | 能力体系（候选） | Skill 版本/组合、轻量 Workflow 模板、Mini Eval、成本报表、`save_skill` 自动化 | — | 未排期 |
+| `v0.6.0` | Phase 8 | 正式版 UI（Atelier UI 2.0） | Alabaster Studio / Obsidian Slate 双主题、双动效语域、自托管字体与 `lucide-vue-next` 图标、UI 原语库、命令面板（`Ctrl+K`）、后台任务中心、三栏工作台、全局成果馆（`GET /api/v1/artifacts`）、PDF 解析构成可视化与 Markdown 增强 | `b17e4bc` | 已完成 |
+| `v0.7.0` | Phase 9 | 集成与自动化（候选） | Office 导出、只读 MCP、GitHub/仓库分析、IDE/CLI 导出、外部 Agent 接入 | — | 未排期 |
+| `v0.8.0` | Phase 10 | 能力体系（候选） | Skill 版本/组合、轻量 Workflow 模板、Mini Eval、成本报表、`save_skill` 自动化 | — | 未排期 |
 
 > v0.5.1 是 Phase 7 的补丁版本，主题仍为「知识库与数据治理」；补丁明细见 [CHANGELOG](CHANGELOG.md)。
 
@@ -47,6 +48,7 @@ mousehole 是面向个人用户的 **Local-first AI Workspace**：让资料、�
 | Phase 5 | v0.3.0 | 复用与效率：Artifact → Library、上下文清空/分界、流程沉淀 Skill、工程硬化 | [archive/phase-5](archive/phase-5/README.md) |
 | Phase 6 | v0.4.0 | 长文档与 RAG：PDF OCR、Citation、RAG 全链路、15 条评测 | [archive/phase-6](archive/phase-6/README.md) |
 | Phase 7 | v0.5.0 | 知识库与数据治理：Word/Excel、Markdown 结构分块、可恢复队列、切片 HITL | [archive/phase-7](archive/phase-7/README.md) |
+| Phase 8 | v0.6.0 | 正式版 UI（Atelier UI 2.0）：双主题、双动效语域、三栏工作台、命令面板、成果馆、PDF 解析构成可视化 | [archive/phase-8](archive/phase-8/README.md) |
 
 > v0.5.1 为 Phase 7 的补丁版本（主题不变），明细见 [CHANGELOG](CHANGELOG.md#051---2026-12-13)。
 
@@ -54,9 +56,9 @@ mousehole 是面向个人用户的 **Local-first AI Workspace**：让资料、�
 
 ## 4. 后续阶段候选
 
-- **Phase 8 集成与自动化（v0.6.0）**：Office 导出、只读 MCP、GitHub/仓库分析、IDE/CLI 导出、外部 Agent 接入（先有权限与审批模型）。
-- **Phase 9 能力体系（v0.7.0）**：Skill 版本/组合、轻量 Workflow 模板、Mini Eval、成本报表、`save_skill` 自动化。
-- **Phase 7 后续增强**：重排模型、query rewrite、DOCX/PDF 导出、pgvector 评估、OCR 文本基线复核。正式版 UI 重做单独处理（当前为过渡期 UI）。
+- **Phase 9 集成与自动化（v0.7.0）**：Office 导出、只读 MCP、GitHub/仓库分析、IDE/CLI 导出、外部 Agent 接入（先有权限与审批模型）。
+- **Phase 10 能力体系（v0.8.0）**：Skill 版本/组合、轻量 Workflow 模板、Mini Eval、成本报表、`save_skill` 自动化。
+- **Phase 7 后续增强**：重排模型、query rewrite、DOCX/PDF 导出、pgvector 评估、OCR 文本基线复核。
 
 均不承诺时间；触发条件满足后按阶段重新写“问题 / 手段 / 结果”三节。
 

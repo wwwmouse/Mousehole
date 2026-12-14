@@ -434,7 +434,7 @@ onMounted(() => {
           <dl class="about-dl">
             <div>
               <dt>界面版本</dt>
-              <dd class="num">v0.6.0 · Burrow UI 1.0</dd>
+              <dd class="num">v0.6.0 · Atelier UI 2.0</dd>
             </div>
             <div>
               <dt>核心骨架</dt>

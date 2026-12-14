@@ -1,6 +1,6 @@
 # ADR-0013: 过渡期 UI 不维护设计文档
 
-- **状态：** 已接受（Accepted）
+- **状态：** 已被取代（Superseded by [ADR-0015](0015-atelier-ui-system.md)）
 - **日期：** 2026-12-10
 - **阶段：** Phase 7 后续
 - **相关：** AGENTS.md §5、ARCHITECTURE.md §3.2
@@ -27,3 +27,7 @@ UI 经历多轮重做，仍会继续调整；维护独立设计文档容易与�
 
 - AGENTS.md §5 UI 说明
 - ARCHITECTURE.md §3.2 前端核心模块
+
+## 修订记录（2026-12-14）
+
+- Phase 8（v0.6.0）正式版 UI（Atelier UI 2.0）交付，本决策被 [ADR-0015](0015-atelier-ui-system.md) 取代。
