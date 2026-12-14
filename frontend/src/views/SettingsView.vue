@@ -207,7 +207,6 @@ onMounted(() => {
   <section class="settings-page">
     <header class="index-head">
       <div>
-        <span class="index-head__eyebrow">PREFERENCES</span>
         <h1 class="index-head__title font-display">设置</h1>
         <p class="index-head__desc">管理模型供应商、外观主题、默认推理参数与本地工作空间。</p>
       </div>
@@ -641,15 +640,6 @@ onMounted(() => {
 .about-dl dd {
   margin: 0;
   color: var(--text);
-}
-
-.index-head__eyebrow {
-  display: block;
-  margin-bottom: 4px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: var(--accent);
 }
 
 .theme-cards {

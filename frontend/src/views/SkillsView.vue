@@ -261,7 +261,6 @@ onMounted(() => void load())
   <section class="skills-page">
     <header class="index-head">
       <div>
-        <span class="index-head__eyebrow">CAPABILITY WORKSHOP</span>
         <h1 class="index-head__title font-display">技能库</h1>
         <p class="index-head__desc">可复用的分析指令、System Prompt 与参考资料包，可在任意任务中按需引用。</p>
       </div>
@@ -491,15 +490,6 @@ onMounted(() => void load())
   gap: var(--space-4);
   padding-bottom: var(--space-5);
   border-bottom: 1px solid var(--rule);
-}
-
-.index-head__eyebrow {
-  display: block;
-  margin-bottom: 4px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: var(--tone-violet);
 }
 
 .index-head__title {

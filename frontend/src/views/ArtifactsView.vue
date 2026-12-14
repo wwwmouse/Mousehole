@@ -118,7 +118,6 @@ onMounted(() => void load())
   <section class="artifacts-page">
     <header class="index-head">
       <div>
-        <span class="index-head__eyebrow">ARTIFACT ARCHIVE</span>
         <h1 class="index-head__title font-display">成果馆</h1>
         <p class="index-head__desc">全工作空间沉淀下来的独立版本化成果，可专注阅读、下载或导出回资料库复用。</p>
       </div>
@@ -191,6 +190,7 @@ onMounted(() => void load())
           :rows="visibleItems"
           :sort-key="sortKey"
           :sort-dir="sortDir"
+          :selected-key="selectedMeta?.id ?? null"
           clickable
           empty-text="没有匹配的成果"
           @sort="onSort"
@@ -305,15 +305,6 @@ onMounted(() => void load())
   gap: var(--space-4);
   padding-bottom: var(--space-5);
   border-bottom: 1px solid var(--rule);
-}
-
-.index-head__eyebrow {
-  display: block;
-  margin-bottom: 4px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: var(--tone-emerald);
 }
 
 .index-head__title {
@@ -510,7 +501,7 @@ onMounted(() => void load())
   gap: 6px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--rule);
-  background: var(--bg-sunken);
+  background: var(--bg-subtle);
 }
 
 .drawer-body {

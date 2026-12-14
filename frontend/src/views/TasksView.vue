@@ -179,7 +179,6 @@ onMounted(() => {
   <section class="index-page">
     <header class="index-head">
       <div>
-        <span class="index-head__eyebrow">TASK WORKBENCHES</span>
         <h1 class="index-head__title font-display">全部任务</h1>
         <p class="index-head__desc">全局与项目内的全部任务索引，按状态、项目与最近活动快速检索。</p>
       </div>
@@ -322,15 +321,6 @@ onMounted(() => {
   gap: var(--space-4);
   padding-bottom: var(--space-5);
   border-bottom: 1px solid var(--rule);
-}
-
-.index-head__eyebrow {
-  display: block;
-  margin-bottom: 4px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: var(--accent);
 }
 
 .index-head__title {

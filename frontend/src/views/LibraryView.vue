@@ -230,7 +230,6 @@ onBeforeUnmount(() => {
 
     <header class="index-head">
       <div>
-        <span class="index-head__eyebrow">KNOWLEDGE VAULT</span>
         <h1 class="index-head__title font-display">资料库</h1>
         <p class="index-head__desc">全工作空间共享的原始资料，内容寻址单份存储，支持拖放上传、页级 OCR 与切片治理。</p>
       </div>
@@ -467,15 +466,6 @@ onBeforeUnmount(() => {
   gap: var(--space-4);
   padding-bottom: var(--space-5);
   border-bottom: 1px solid var(--rule);
-}
-
-.index-head__eyebrow {
-  display: block;
-  margin-bottom: 4px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: var(--tone-teal);
 }
 
 .index-head__title {

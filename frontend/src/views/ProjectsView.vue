@@ -124,7 +124,6 @@ onMounted(() => {
   <section class="index-page">
     <header class="index-head">
       <div>
-        <span class="index-head__eyebrow">PROJECT DOSSIERS</span>
         <h1 class="index-head__title font-display">项目档案</h1>
         <p class="index-head__desc">长期研究主题的容器：自动共享资料上下文，沉淀所有任务与版本成果。</p>
       </div>
@@ -343,15 +342,6 @@ onMounted(() => {
   gap: var(--space-4);
   padding-bottom: var(--space-5);
   border-bottom: 1px solid var(--rule);
-}
-
-.index-head__eyebrow {
-  display: block;
-  margin-bottom: 4px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: var(--tone-violet);
 }
 
 .index-head__title {

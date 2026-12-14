@@ -17,6 +17,7 @@ const props = withDefaults(
     rowKey?: string | ((row: T) => string)
     sortKey?: string | null
     sortDir?: SortDirection
+    selectedKey?: string | null
     clickable?: boolean
     dense?: boolean
     emptyText?: string
@@ -25,6 +26,7 @@ const props = withDefaults(
     rowKey: 'id',
     sortKey: null,
     sortDir: 'asc',
+    selectedKey: null,
     clickable: false,
     dense: false,
     emptyText: '暂无数据',
@@ -96,7 +98,11 @@ function toggleSort(col: UiTableColumn): void {
         <tr
           v-for="(row, index) in rows"
           :key="resolveKey(row, index)"
-          :class="{ 'ui-table__row--clickable': clickable }"
+          :class="{
+            'ui-table__row--clickable': clickable,
+            'ui-table__row--selected':
+              selectedKey !== null && resolveKey(row, index) === selectedKey,
+          }"
           @click="clickable ? emit('row-click', row) : undefined"
         >
           <td
@@ -178,6 +184,19 @@ function toggleSort(col: UiTableColumn): void {
 
 .ui-table__row--clickable {
   cursor: pointer;
+}
+
+.ui-table tbody tr.ui-table__row--selected td {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.ui-table tbody tr.ui-table__row--selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.ui-table tbody tr.ui-table__row--selected:hover td {
+  background: var(--accent-soft);
 }
 
 .ui-table__align-left {

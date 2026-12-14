@@ -35,8 +35,8 @@ import { SUPPORTED_FILE_ACCEPT } from '@/utils/fileTypes'
 import {
   fileTypeLabel,
   formatBytes,
-  formatDate,
   formatRelative,
+  formatShortDate,
 } from '@/utils/format'
 
 type TabKey = 'timeline' | 'tasks' | 'files' | 'artifacts'
@@ -387,7 +387,9 @@ onMounted(() => void load())
 
         <div class="dossier-status">
           <StatusBadge :status="project.status" kind="project" />
-          <span class="dossier-date num">创建于 {{ formatDate(project.created_at) }}</span>
+          <span class="dossier-date">
+            创建于 <span class="num">{{ formatShortDate(project.created_at) }}</span>
+          </span>
         </div>
 
         <p v-if="project.description" class="dossier-desc">{{ project.description }}</p>
@@ -681,13 +683,15 @@ onMounted(() => void load())
 
 .dossier-status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
 }
 
 .dossier-date {
   font-size: var(--text-xs);
   color: var(--text-faint);
+  white-space: nowrap;
 }
 
 .dossier-desc {

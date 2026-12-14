@@ -14,6 +14,12 @@ const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
   weekday: 'long',
 })
 
+const shortDateFormatter = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
 const relativeFormatter = new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto' })
 
 export function parseDate(value: string | null | undefined): Date | null {
@@ -30,6 +36,11 @@ export function formatDateTime(value: string | null | undefined): string {
 export function formatDate(value: string | Date | null | undefined): string {
   const date = value instanceof Date ? value : parseDate(value)
   return date ? dateFormatter.format(date) : '—'
+}
+
+export function formatShortDate(value: string | Date | null | undefined): string {
+  const date = value instanceof Date ? value : parseDate(value)
+  return date ? shortDateFormatter.format(date) : '—'
 }
 
 export function formatRelative(value: string | null | undefined): string {
