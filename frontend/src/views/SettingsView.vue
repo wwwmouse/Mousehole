@@ -2,9 +2,10 @@
 import { computed, onMounted, ref, watch } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
-import EmptyState from '@/components/EmptyState.vue'
 import LoadingState from '@/components/LoadingState.vue'
-import PageHeader from '@/components/PageHeader.vue'
+import UiBadge from '@/components/ui/UiBadge.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiField from '@/components/ui/UiField.vue'
 import {
   listProviders,
   testProvider,
@@ -16,7 +17,10 @@ import { useAppStore } from '@/stores/app'
 import { errorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
 
+type SectionKey = 'appearance' | 'providers' | 'defaults' | 'workspace' | 'about'
+
 const app = useAppStore()
+const activeSection = ref<SectionKey>('providers')
 
 const workspaceName = ref('')
 const saving = ref(false)
@@ -35,23 +39,24 @@ const baseUrlDraft = ref<Record<string, string>>({})
 const savingProvider = ref<string | null>(null)
 const testingProvider = ref<string | null>(null)
 const testResults = ref<Record<string, ProviderTestResult | null>>({})
-const expanded = ref<Record<string, boolean>>({})
 
-function toggleProvider(name: string): void {
-  expanded.value[name] = !expanded.value[name]
-}
-
+const workspace = computed(() => app.currentWorkspace)
 const configuredCount = computed(
   () => providers.value.filter((item) => item.configured).length,
 )
-
-const workspace = computed(() => app.currentWorkspace)
-
 const canSave = computed(() => {
   const name = workspaceName.value.trim()
   if (!workspace.value) return false
   return name.length > 0 && name !== workspace.value.name && !saving.value
 })
+
+const sections: { id: SectionKey; label: string }[] = [
+  { id: 'providers', label: '模型 Provider' },
+  { id: 'appearance', label: '外观主题' },
+  { id: 'defaults', label: '默认推理参数' },
+  { id: 'workspace', label: '工作空间' },
+  { id: 'about', label: '关于' },
+]
 
 watch(
   () => app.currentWorkspace?.id,
@@ -97,28 +102,16 @@ async function saveDefaults(): Promise<void> {
   const current = app.currentWorkspace
   if (!current) return
   const temperature =
-    defaultTemperatureDraft.value.trim() === ''
-      ? null
-      : Number(defaultTemperatureDraft.value)
+    defaultTemperatureDraft.value.trim() === '' ? null : Number(defaultTemperatureDraft.value)
   const maxTokens =
-    defaultMaxTokensDraft.value.trim() === ''
-      ? null
-      : Number(defaultMaxTokensDraft.value)
+    defaultMaxTokensDraft.value.trim() === '' ? null : Number(defaultMaxTokensDraft.value)
   const contextBudget =
-    contextBudgetDraft.value.trim() === ''
-      ? null
-      : Number(contextBudgetDraft.value)
-  if (
-    temperature !== null &&
-    (Number.isNaN(temperature) || temperature < 0 || temperature > 2)
-  ) {
+    contextBudgetDraft.value.trim() === '' ? null : Number(contextBudgetDraft.value)
+  if (temperature !== null && (Number.isNaN(temperature) || temperature < 0 || temperature > 2)) {
     app.notify('error', 'Temperature 需在 0 到 2 之间')
     return
   }
-  if (
-    maxTokens !== null &&
-    (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 32000)
-  ) {
+  if (maxTokens !== null && (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 32000)) {
     app.notify('error', 'Max tokens 需为 1 到 32000 的整数')
     return
   }
@@ -137,7 +130,7 @@ async function saveDefaults(): Promise<void> {
       context_budget_tokens: contextBudget,
     })
     await app.loadWorkspace(true)
-    app.notify('success', '模型默认参数已保存')
+    app.notify('success', '默认参数已保存')
   } catch (error) {
     app.notifyError(error)
   } finally {
@@ -180,11 +173,10 @@ async function saveProvider(name: string): Promise<void> {
   try {
     const updated = await updateProvider(name, payload)
     keyDraft.value[name] = ''
-    if (updated.kind === 'openai' && !updated.configured) {
-      app.notify('info', `${name} 配置已保存，但尚未填写 API Key`)
-    } else {
-      app.notify('success', `${name} 配置已保存`)
-    }
+    app.notify(
+      updated.configured ? 'success' : 'info',
+      updated.configured ? `${name} 配置已保存` : `${name} 已保存，尚未填写 API Key`,
+    )
     await loadProviders()
   } catch (error) {
     app.notifyError(error)
@@ -212,785 +204,597 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="settings-page">
-    <PageHeader
-      title="Settings"
-      description="应用级设置与当前工作空间信息。"
-    />
-
-    <LoadingState v-if="app.workspaceState === 'loading'" label="正在加载工作空间…" />
-
-    <div v-else-if="app.workspaceState === 'error'" class="panel panel--error">
-      <AppIcon name="alert" :size="16" />
+  <section class="settings-page">
+    <header class="index-head">
       <div>
-        <p class="panel--error__title">工作空间加载失败</p>
-        <p class="panel--error__desc">{{ app.workspaceError }}</p>
+        <span class="index-head__eyebrow">PREFERENCES</span>
+        <h1 class="index-head__title font-display">设置</h1>
+        <p class="index-head__desc">管理模型供应商、外观主题、默认推理参数与本地工作空间。</p>
       </div>
-      <button type="button" class="btn btn--ghost btn--sm" @click="reloadWorkspace">重试</button>
-    </div>
+    </header>
 
-    <EmptyState
-      v-else-if="!workspace"
-      icon="database"
-      title="没有可用的工作空间"
-      description="后端尚未返回任何 Workspace。请确认后端服务与数据库迁移已就绪。"
-    >
-      <button type="button" class="btn btn--ghost" @click="reloadWorkspace">重新加载</button>
-    </EmptyState>
+    <div class="settings-layout">
+      <nav class="settings-nav" aria-label="设置分区">
+        <button
+          v-for="sec in sections"
+          :key="sec.id"
+          type="button"
+          class="settings-nav__item"
+          :class="{ 'settings-nav__item--active': activeSection === sec.id }"
+          @click="activeSection = sec.id"
+        >
+          <span>{{ sec.label }}</span>
+          <UiBadge v-if="sec.id === 'providers'" tone="accent" mono>
+            {{ configuredCount }}/{{ providers.length }}
+          </UiBadge>
+        </button>
+      </nav>
 
-    <template v-else>
-      <section class="card settings-card">
-        <header class="settings-card__head">
-          <div>
-            <h2 class="settings-card__title">Workspace</h2>
-            <p class="settings-card__desc">当前工作空间的基础信息与显示名称。</p>
-          </div>
-          <span class="chip chip--muted">Global Workspace</span>
-        </header>
-        <div class="settings-card__body">
-          <label class="field">
-            <span class="field__label">工作空间名称</span>
-            <div class="inline-field">
-              <input
-                v-model="workspaceName"
-                class="input"
-                type="text"
-                maxlength="200"
-                placeholder="工作空间名称"
-                :disabled="saving"
-                @keyup.enter="canSave && saveWorkspace()"
-              />
-              <button
-                type="button"
-                class="btn btn--primary"
-                :disabled="!canSave"
-                @click="saveWorkspace"
-              >
-                <span v-if="saving" class="spinner spinner--sm" aria-hidden="true" />
-                {{ saving ? '保存中…' : '保存' }}
-              </button>
-            </div>
-            <span class="field__hint">名称会显示在首页问候与侧边栏工作空间区域。</span>
-            <span v-if="saveError" class="field__error">{{ saveError }}</span>
-          </label>
-
-          <dl class="kv">
-            <div class="kv__row">
-              <dt>Workspace ID</dt>
-              <dd class="kv__mono">{{ workspace.id }}</dd>
-            </div>
-            <div class="kv__row">
-              <dt>创建时间</dt>
-              <dd>{{ formatDateTime(workspace.created_at) }}</dd>
-            </div>
-            <div class="kv__row">
-              <dt>更新时间</dt>
-              <dd>{{ formatDateTime(workspace.updated_at) }}</dd>
-            </div>
-            <div class="kv__row">
-              <dt>描述</dt>
-              <dd>{{ workspace.description || '—' }}</dd>
-            </div>
-          </dl>
-        </div>
-      </section>
-
-      <section class="card settings-card">
-        <header class="settings-card__head">
-          <div>
-            <h2 class="settings-card__title">模型 Provider</h2>
-            <p class="settings-card__desc">
-              配置云端模型密钥或本地 Ollama；密钥只保存在本机，接口只返回掩码。
+      <div class="settings-main">
+        <!-- Appearance Theme Switcher -->
+        <section v-if="activeSection === 'appearance'" class="settings-section">
+          <div class="section-intro">
+            <h2 class="section-title">外观主题</h2>
+            <p class="section-desc">
+              在温润明亮的纸本工作室与精密冷调石墨暗色之间自由切换，实时生效并自动保存在本机。
             </p>
           </div>
-          <span class="chip chip--muted">{{ configuredCount }} / {{ providers.length }} 已配置</span>
-        </header>
-        <div class="settings-card__body">
+
+          <div class="theme-cards">
+            <button
+              type="button"
+              class="theme-card"
+              :class="{ 'theme-card--active': app.theme === 'light' }"
+              @click="app.setTheme('light')"
+            >
+              <div class="theme-preview theme-preview--light" aria-hidden="true">
+                <div class="theme-preview__rail" />
+                <div class="theme-preview__canvas">
+                  <div class="theme-preview__bar" />
+                  <div class="theme-preview__cards">
+                    <span class="theme-preview__dot" />
+                    <span class="theme-preview__line" />
+                  </div>
+                </div>
+              </div>
+              <div class="theme-card__meta">
+                <strong>Alabaster Studio · 晨雾浅色</strong>
+                <span>石膏纸面 + 深钴墨蓝 · 适合日间深度阅读与长文写作</span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              class="theme-card"
+              :class="{ 'theme-card--active': app.theme === 'dark' }"
+              @click="app.setTheme('dark')"
+            >
+              <div class="theme-preview theme-preview--dark" aria-hidden="true">
+                <div class="theme-preview__rail" />
+                <div class="theme-preview__canvas">
+                  <div class="theme-preview__bar" />
+                  <div class="theme-preview__cards">
+                    <span class="theme-preview__dot" />
+                    <span class="theme-preview__line" />
+                  </div>
+                </div>
+              </div>
+              <div class="theme-card__meta">
+                <strong>Obsidian Slate · 精密石墨暗色</strong>
+                <span>中性冷石墨阶梯 + 冰川蓝光 · 适合夜间专注工作</span>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        <!-- Providers -->
+        <section v-else-if="activeSection === 'providers'" class="settings-section">
+          <div class="section-intro">
+            <h2 class="section-title">模型 Provider</h2>
+            <p class="section-desc">
+              API Key 仅保存在本机 <code>data/provider_config.json</code>，接口只返回掩码。
+            </p>
+          </div>
+
           <LoadingState v-if="loadingProviders" compact label="正在加载 Provider…" />
 
           <div v-else-if="providerError" class="panel panel--error">
             <AppIcon name="alert" :size="16" />
             <div>
-              <p class="panel--error__title">Provider 加载失败</p>
+              <p class="panel--error__title">加载失败</p>
               <p class="panel--error__desc">{{ providerError }}</p>
             </div>
-            <button type="button" class="btn btn--ghost btn--sm" @click="loadProviders">重试</button>
+            <UiButton variant="ghost" size="sm" @click="loadProviders">重试</UiButton>
           </div>
 
           <div v-else class="provider-list">
-            <article
-              v-for="provider in providers"
-              :key="provider.name"
-              class="provider-card"
-              :class="{
-                'provider-card--configured': provider.configured,
-                'provider-card--open': expanded[provider.name],
-              }"
-            >
-              <header
-                class="provider-card__head"
-                role="button"
-                tabindex="0"
-                :aria-expanded="Boolean(expanded[provider.name])"
-                @click="toggleProvider(provider.name)"
-                @keydown.enter.prevent="toggleProvider(provider.name)"
-                @keydown.space.prevent="toggleProvider(provider.name)"
-              >
-                <div class="provider-card__title">
-                  <AppIcon
-                    :name="expanded[provider.name] ? 'chevron-down' : 'chevron-right'"
-                    :size="14"
-                  />
+            <div v-for="provider in providers" :key="provider.name" class="provider-block">
+              <div class="provider-block__head">
+                <div class="provider-block__title">
                   <strong>{{ provider.name }}</strong>
-                  <span class="chip chip--muted">{{ provider.kind }}</span>
+                  <UiBadge :tone="provider.configured ? 'success' : 'neutral'" dot>
+                    {{ provider.configured ? '已配置' : '未配置' }}
+                  </UiBadge>
                 </div>
-                <span
-                  class="chip provider-card__status"
-                  :class="provider.configured ? 'provider-card__status--ok' : 'chip--muted'"
-                >
-                  {{ provider.configured ? '已配置' : '未配置' }}
+                <span class="provider-block__models num">
+                  {{ provider.models.join(' · ') || '默认模型' }}
                 </span>
-              </header>
+              </div>
 
-              <div v-if="expanded[provider.name]" class="provider-card__body">
-                <label v-if="provider.kind === 'openai'" class="field">
-                  <span class="field__label">API Key</span>
+              <div class="provider-grid">
+                <UiField label="Base URL">
+                  <input v-model="baseUrlDraft[provider.name]" type="text" class="input num" />
+                </UiField>
+                <UiField
+                  v-if="provider.kind !== 'ollama'"
+                  label="API Key"
+                  :hint="provider.masked_key ? `当前已保存：${provider.masked_key}` : '留空保持原值'"
+                >
                   <input
                     v-model="keyDraft[provider.name]"
-                    class="input"
                     type="password"
+                    class="input num"
+                    placeholder="输入新 API Key…"
                     autocomplete="off"
-                    :placeholder="provider.masked_key || '尚未配置'"
                   />
-                  <span class="field__hint">保存后只返回掩码；不会写入日志。</span>
-                </label>
-
-                <label class="field">
-                  <span class="field__label">Base URL</span>
-                  <input v-model="baseUrlDraft[provider.name]" class="input" type="text" />
-                  <span class="field__hint">
-                    Ollama 保存后即视为启用；请确认本机 Ollama 正在运行。
-                  </span>
-                </label>
-
-                <div v-if="provider.models.length" class="provider-card__models">
-                  <span class="field__label">可用模型</span>
-                  <div class="chip-row">
-                    <span v-for="model in provider.models" :key="model" class="chip chip--muted">
-                      {{ model }}
-                    </span>
-                  </div>
-                </div>
-
-                <div class="provider-card__actions">
-                  <button
-                    type="button"
-                    class="btn btn--primary btn--sm"
-                    :disabled="savingProvider === provider.name"
-                    @click="saveProvider(provider.name)"
-                  >
-                    <span
-                      v-if="savingProvider === provider.name"
-                      class="spinner spinner--sm"
-                      aria-hidden="true"
-                    />
-                    保存
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn--ghost btn--sm"
-                    :disabled="testingProvider === provider.name"
-                    @click="runTest(provider.name)"
-                  >
-                    测试连接
-                  </button>
-                  <span
-                    v-if="testResults[provider.name]"
-                    class="provider-test"
-                    :class="testResults[provider.name]?.ok ? 'provider-test--ok' : 'provider-test--fail'"
-                  >
-                    {{ testResults[provider.name]?.message }}
-                  </span>
-                </div>
+                </UiField>
               </div>
-            </article>
+
+              <div class="provider-actions">
+                <UiButton
+                  variant="primary"
+                  size="sm"
+                  :loading="savingProvider === provider.name"
+                  @click="saveProvider(provider.name)"
+                >
+                  保存配置
+                </UiButton>
+                <UiButton
+                  variant="secondary"
+                  size="sm"
+                  :loading="testingProvider === provider.name"
+                  @click="runTest(provider.name)"
+                >
+                  测试连接
+                </UiButton>
+                <span
+                  v-if="testResults[provider.name]"
+                  class="test-result"
+                  :class="testResults[provider.name]?.ok ? 'test-result--ok' : 'test-result--fail'"
+                >
+                  {{ testResults[provider.name]?.message }}
+                </span>
+              </div>
+            </div>
           </div>
-        </div>
-      </section>
-    </template>
-  </div>
+        </section>
+
+        <!-- Defaults -->
+        <section v-else-if="activeSection === 'defaults'" class="settings-section">
+          <div class="section-intro">
+            <h2 class="section-title">默认推理参数</h2>
+            <p class="section-desc">当任务未单独覆盖时，对话与正式执行都会使用这组默认值。</p>
+          </div>
+
+          <div class="defaults-grid">
+            <UiField label="Default Temperature" hint="范围 0 ~ 2，留空使用系统默认">
+              <input v-model="defaultTemperatureDraft" type="number" step="0.1" min="0" max="2" class="input num" />
+            </UiField>
+            <UiField label="Default Max Tokens" hint="范围 1 ~ 32000">
+              <input v-model="defaultMaxTokensDraft" type="number" step="256" min="1" max="32000" class="input num" />
+            </UiField>
+            <UiField label="上下文预算（Tokens）" hint="范围 2000 ~ 1000000，控制单次请求的资料预算">
+              <input v-model="contextBudgetDraft" type="number" step="1024" min="2000" max="1000000" class="input num" />
+            </UiField>
+          </div>
+
+          <div class="section-actions">
+            <UiButton variant="primary" size="sm" :loading="savingDefaults" @click="saveDefaults">
+              保存默认参数
+            </UiButton>
+          </div>
+        </section>
+
+        <!-- Workspace -->
+        <section v-else-if="activeSection === 'workspace'" class="settings-section">
+          <div class="section-intro">
+            <h2 class="section-title">工作空间</h2>
+            <p class="section-desc">本地单用户工作空间的基本信息。</p>
+          </div>
+
+          <div v-if="workspace" class="ws-form">
+            <UiField label="工作空间名称" :error="saveError">
+              <div class="ws-form__row">
+                <input v-model="workspaceName" type="text" class="input" />
+                <UiButton variant="primary" size="sm" :disabled="!canSave" :loading="saving" @click="saveWorkspace">
+                  保存名称
+                </UiButton>
+              </div>
+            </UiField>
+
+            <dl class="about-dl">
+              <div>
+                <dt>Workspace ID</dt>
+                <dd class="num">{{ workspace.id }}</dd>
+              </div>
+              <div>
+                <dt>创建时间</dt>
+                <dd class="num">{{ formatDateTime(workspace.created_at) }}</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        <!-- About -->
+        <section v-else class="settings-section">
+          <div class="section-intro">
+            <h2 class="section-title">关于 mousehole</h2>
+            <p class="section-desc">面向个人用户的 Local-first AI Workspace。</p>
+          </div>
+
+          <dl class="about-dl">
+            <div>
+              <dt>界面版本</dt>
+              <dd class="num">v0.6.0 · Burrow UI 1.0</dd>
+            </div>
+            <div>
+              <dt>核心骨架</dt>
+              <dd>Workspace → Project → Task → Execution → Artifact</dd>
+            </div>
+            <div>
+              <dt>数据位置</dt>
+              <dd class="num">PostgreSQL · storage/ · data/provider_config.json</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+    </div>
+  </section>
 </template>
 
 <style scoped>
-/* Settings · Aurora Glass — instrument-panel cards on a deep-space base. */
-
 .settings-page {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  max-width: 880px;
+  gap: var(--space-4);
 }
 
-/* ------------------------------- sections -------------------------------- */
-
-.settings-card {
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  border-radius: var(--radius-lg);
-  background: var(--glass-solid);
-  box-shadow: var(--glass-depth);
+.index-head {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--rule);
 }
 
-.settings-card__head {
-  position: relative;
+.index-head__title {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+.index-head__desc {
+  margin: 4px 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: start;
+}
+
+.settings-nav {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 18px 20px 15px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
-  background: linear-gradient(180deg, rgba(217, 164, 65, 0.05), rgba(255, 255, 255, 0) 82%);
+  flex-direction: column;
+  gap: 2px;
+  padding-right: var(--space-4);
+  border-right: 1px solid var(--rule);
 }
 
-/* accent tick on the section hairline */
-.settings-card__head::after {
-  content: '';
-  position: absolute;
-  left: 20px;
-  right: 20px;
-  bottom: -1px;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    rgba(217, 164, 65, 0.45),
-    rgba(230, 182, 89, 0.16) 26%,
-    rgba(255, 255, 255, 0) 62%
-  );
-  pointer-events: none;
-}
-
-.settings-card__title {
+.settings-nav__item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.022em;
-  line-height: 1.3;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-nav__item:hover {
+  background: var(--bg-hover);
   color: var(--text);
 }
 
-.settings-card__title::before {
-  content: '';
-  width: 3px;
-  height: 15px;
-  flex-shrink: 0;
-  border-radius: 2px;
-  background: var(--gradient-accent);
-  box-shadow: 0 0 10px rgba(217, 164, 65, 0.55);
+.settings-nav__item--active {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 500;
 }
 
-.settings-card__desc {
-  margin: 6px 0 0;
-  max-width: 580px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-muted);
+.settings-main {
+  max-width: 720px;
 }
 
-/* section counters read like panel readouts */
-.settings-card__head .chip {
-  flex-shrink: 0;
-  height: 21px;
-  padding: 0 9px;
-  border-color: rgba(255, 255, 255, 0.075);
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-}
-
-.settings-card__body {
+.settings-section {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 20px;
 }
 
-/* -------------------------------- fields --------------------------------- */
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
+.section-intro {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
 }
 
-.field__label {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  color: var(--text-faint);
-}
-
-.field__hint {
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--text-faint);
-}
-
-.field__error {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.03em;
-  color: var(--danger);
-}
-
-.field__error::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--danger);
-  box-shadow: 0 0 9px rgba(251, 113, 133, 0.75);
-}
-
-.inline-field {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.inline-field .input {
-  flex: 1;
-}
-
-.inline-field:focus-within .btn--primary {
-  box-shadow: 0 10px 28px -10px rgba(217, 164, 65, 1), 0 0 0 1px rgba(230, 182, 89, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
-
-.default-params {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.default-params .field {
-  min-width: 160px;
-}
-
-/* ------------------------------ key / value ------------------------------ */
-
-.kv {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
+.section-title {
   margin: 0;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.018);
-  overflow: hidden;
+  font-size: var(--text-lg);
 }
 
-.kv__row {
-  display: grid;
-  grid-template-columns: 152px minmax(0, 1fr);
-  gap: 14px;
-  align-items: baseline;
-  padding: 10px 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
-  font-size: 13px;
-  transition: background var(--dur-2) var(--ease-soft);
-}
-
-.kv__row:last-child {
-  border-bottom: 0;
-}
-
-.kv__row:hover {
-  background: rgba(255, 255, 255, 0.026);
-}
-
-.kv dt {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
-  color: var(--text-faint);
-}
-
-.kv dd {
-  margin: 0;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.kv__mono {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  color: var(--accent-hover);
-}
-
-/* left-over classes kept for parity with the template */
-.disabled-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  opacity: 0.55;
-}
-
-.settings-card__note {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  margin: 0;
-  padding: 11px 13px;
-  border: 1px dashed rgba(255, 255, 255, 0.14);
-  border-radius: var(--radius-sm);
-  font-size: 12px;
-  line-height: 1.6;
+.section-desc {
+  margin: 4px 0 0;
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
-
-.settings-card__note :deep(svg) {
-  flex-shrink: 0;
-  margin-top: 1px;
-  color: var(--text-faint);
-}
-
-/* --------------------------- provider panels ----------------------------- */
 
 .provider-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 
-.provider-card {
-  position: relative;
+.provider-block {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--rule);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.065);
-  border-radius: var(--radius);
-  background: linear-gradient(
-      160deg,
-      rgba(255, 255, 255, 0.042) 0%,
-      rgba(255, 255, 255, 0.01) 62%,
-      rgba(255, 255, 255, 0.004) 100%
-    ),
-    rgba(5, 7, 13, 0.55);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  transition:
-    border-color var(--dur-2) var(--ease-soft),
-    box-shadow var(--dur-2) var(--ease-soft),
-    background var(--dur-2) var(--ease-soft);
+  gap: 12px;
 }
 
-.provider-card:hover {
-  border-color: rgba(255, 255, 255, 0.12);
+.provider-block:first-child {
+  padding-top: 0;
 }
 
-.provider-card--configured {
-  border-color: rgba(217, 164, 65, 0.22);
-  box-shadow:
-    inset 2px 0 0 rgba(217, 164, 65, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-
-.provider-card--open {
-  border-color: rgba(217, 164, 65, 0.34);
-  background: linear-gradient(
-      160deg,
-      rgba(217, 164, 65, 0.075) 0%,
-      rgba(255, 255, 255, 0.014) 58%,
-      rgba(255, 255, 255, 0.004) 100%
-    ),
-    rgba(6, 9, 17, 0.62);
-  box-shadow:
-    inset 2px 0 0 rgba(217, 164, 65, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 14px 34px -30px rgba(217, 164, 65, 0.6);
-}
-
-.provider-card__head {
+.provider-block__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+}
+
+.provider-block__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-base);
+  text-transform: capitalize;
+}
+
+.provider-block__models {
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+.provider-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
-  padding: 11px 14px;
-  cursor: pointer;
-  user-select: none;
-  transition: background var(--dur-2) var(--ease-soft);
 }
 
-.provider-card__head:hover {
-  background: rgba(255, 255, 255, 0.035);
-}
-
-.provider-card__head:focus-visible {
-  outline: 2px solid var(--accent-border);
-  outline-offset: -2px;
-  border-radius: calc(var(--radius) - 1px);
-}
-
-.provider-card--open .provider-card__head {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
-}
-
-.provider-card__title {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  font-size: 13px;
-}
-
-.provider-card__title svg {
-  flex-shrink: 0;
-  color: var(--text-faint);
-  transition: color var(--dur-2) var(--ease-soft);
-}
-
-.provider-card__head:hover .provider-card__title strong {
-  color: var(--accent-hover);
-}
-
-.provider-card--open .provider-card__title svg {
-  color: var(--accent);
-}
-
-.provider-card__title strong {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  color: var(--text);
-  transition: color var(--dur-2) var(--ease-soft);
-}
-
-.provider-card__title .chip {
-  height: 18px;
-  padding: 0 7px;
-  border-color: rgba(255, 255, 255, 0.07);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.025);
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-}
-
-/* mono status read-out */
-.provider-card__head .provider-card__status {
-  flex-shrink: 0;
-  gap: 6px;
-  height: 20px;
-  padding: 0 9px;
-  border-color: rgba(255, 255, 255, 0.08);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.025);
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
-}
-
-.provider-card__head .provider-card__status::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.6;
-}
-
-.provider-card__head .provider-card__status--ok {
-  border-color: rgba(74, 222, 128, 0.3);
-  background: var(--success-soft);
-  color: var(--success);
-  box-shadow: 0 0 18px -9px rgba(74, 222, 128, 0.9);
-}
-
-.provider-card__head .provider-card__status--ok::before {
-  opacity: 1;
-  box-shadow: 0 0 8px rgba(74, 222, 128, 0.85);
-}
-
-/* expanded body */
-.provider-card__body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 14px 14px 15px;
-  animation: provider-open var(--dur-3) var(--ease-out) both;
-}
-
-@keyframes provider-open {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
-
-.provider-card__body .input {
-  height: 36px;
-  border-color: rgba(255, 255, 255, 0.075);
-  border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.3);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  letter-spacing: 0.02em;
-}
-
-.provider-card__body .input:hover {
-  border-color: rgba(255, 255, 255, 0.16);
-}
-
-.provider-card__body .input:focus {
-  outline: none;
-  border-color: var(--accent-border);
-  background: rgba(217, 164, 65, 0.08);
-  box-shadow: 0 0 0 3px rgba(217, 164, 65, 0.16), 0 0 22px -6px rgba(217, 164, 65, 0.5);
-}
-
-.provider-card__body .input[type='password'] {
-  letter-spacing: 0.2em;
-}
-
-.provider-card__body .input::placeholder {
-  letter-spacing: 0.04em;
-  color: var(--text-faint);
-}
-
-.provider-card__models {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.chip-row .chip {
-  height: 20px;
-  padding: 0 8px;
-  border-color: rgba(255, 255, 255, 0.07);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  transition:
-    border-color var(--dur-1) var(--ease-soft),
-    background var(--dur-1) var(--ease-soft),
-    color var(--dur-1) var(--ease-soft);
-}
-
-.chip-row .chip:hover {
-  border-color: rgba(217, 164, 65, 0.26);
-  background: rgba(217, 164, 65, 0.08);
-  color: var(--accent-hover);
-}
-
-.provider-card__actions {
+.provider-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
-  padding-top: 13px;
-  border-top: 1px solid rgba(255, 255, 255, 0.055);
 }
 
-.provider-card__actions .btn--ghost:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.09);
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--text-secondary);
+.test-result {
+  font-size: var(--text-xs);
 }
 
-.provider-card__actions .btn--ghost:not(:disabled):hover {
-  border-color: rgba(230, 182, 89, 0.34);
-  background: rgba(217, 164, 65, 0.07);
-  color: var(--aqua);
-  box-shadow: 0 0 0 1px rgba(230, 182, 89, 0.1), 0 0 20px -10px rgba(217, 164, 65, 0.85);
-}
-
-.provider-card__actions .btn:disabled {
-  opacity: 0.5;
-}
-
-.provider-card__actions .btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.provider-test {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  padding: 4px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.03em;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.provider-test::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.provider-test--ok {
-  border-color: rgba(74, 222, 128, 0.3);
-  background: var(--success-soft);
+.test-result--ok {
   color: var(--success);
 }
 
-.provider-test--fail {
-  border-color: rgba(251, 113, 133, 0.32);
-  background: var(--danger-soft);
+.test-result--fail {
   color: var(--danger);
 }
 
-@media (max-width: 720px) {
-  .settings-card__head {
-    flex-direction: column;
-    gap: 10px;
-  }
+.defaults-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
 
-  .disabled-form {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.ws-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
 
-  .kv__row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
-  }
+.ws-form__row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.about-dl {
+  margin: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.about-dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--text-sm);
+}
+
+.about-dl dt {
+  color: var(--text-muted);
+}
+
+.about-dl dd {
+  margin: 0;
+  color: var(--text);
+}
+
+.index-head__eyebrow {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+}
+
+.theme-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.theme-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-paper);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    transform var(--dur-2) var(--ease-spring);
+}
+
+.theme-card:hover {
+  border-color: var(--accent-border);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.theme-card--active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.theme-preview {
+  display: flex;
+  height: 108px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--rule);
+}
+
+.theme-preview--light {
+  background: #f6f5f1;
+}
+
+.theme-preview--light .theme-preview__rail {
+  width: 26%;
+  background: #eeece5;
+  border-right: 1px solid rgba(20, 22, 28, 0.08);
+}
+
+.theme-preview--light .theme-preview__bar {
+  background: #ffffff;
+  border-bottom: 1px solid rgba(20, 22, 28, 0.08);
+}
+
+.theme-preview--light .theme-preview__cards {
+  background: #ffffff;
+  border: 1px solid rgba(20, 22, 28, 0.08);
+}
+
+.theme-preview--light .theme-preview__dot {
+  background: #2554ff;
+}
+
+.theme-preview--light .theme-preview__line {
+  background: rgba(20, 22, 28, 0.14);
+}
+
+.theme-preview--dark {
+  background: #0e1117;
+}
+
+.theme-preview--dark .theme-preview__rail {
+  width: 26%;
+  background: #0a0c11;
+  border-right: 1px solid rgba(226, 235, 255, 0.09);
+}
+
+.theme-preview--dark .theme-preview__bar {
+  background: #151923;
+  border-bottom: 1px solid rgba(226, 235, 255, 0.09);
+}
+
+.theme-preview--dark .theme-preview__cards {
+  background: #151923;
+  border: 1px solid rgba(226, 235, 255, 0.1);
+}
+
+.theme-preview--dark .theme-preview__dot {
+  background: #5e86ff;
+}
+
+.theme-preview--dark .theme-preview__line {
+  background: rgba(226, 235, 255, 0.18);
+}
+
+.theme-preview__canvas {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.theme-preview__bar {
+  height: 18px;
+}
+
+.theme-preview__cards {
+  margin: 0 12px;
+  padding: 12px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-preview__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.theme-preview__line {
+  flex: 1;
+  height: 6px;
+  border-radius: 99px;
+}
+
+.theme-card__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.theme-card__meta strong {
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.theme-card__meta span {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  line-height: 1.5;
 }
 </style>

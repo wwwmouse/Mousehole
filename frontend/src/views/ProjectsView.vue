@@ -1,31 +1,47 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
-import EmptyState from '@/components/EmptyState.vue'
 import EntityMenu from '@/components/EntityMenu.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import NewProjectModal from '@/components/NewProjectModal.vue'
-import PageHeader from '@/components/PageHeader.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiTable, { type UiTableColumn } from '@/components/ui/UiTable.vue'
 import { deleteProject, listProjects, updateProject } from '@/api/endpoints'
 import type { Project } from '@/api/types'
 import { useAppStore } from '@/stores/app'
 import { errorMessage } from '@/utils/errors'
 import { formatRelative } from '@/utils/format'
+import { sortRows, type SortDirection } from '@/utils/ui'
 
+const router = useRouter()
 const app = useAppStore()
 
 const projects = ref<Project[]>([])
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const search = ref('')
-const statusFilter = ref<string>('all')
+const statusFilter = ref<'all' | 'active' | 'archived'>('all')
+const viewMode = ref<'grid' | 'table'>('grid')
+const sortKey = ref<string>('updated_at')
+const sortDir = ref<SortDirection>('desc')
 const newProjectOpen = ref(false)
+
+const columns: UiTableColumn[] = [
+  { key: 'name', label: '项目', sortable: true },
+  { key: 'status', label: '状态', width: '104px', sortable: true },
+  { key: 'task_count', label: '任务', width: '84px', align: 'right', sortable: true, mono: true },
+  { key: 'file_count', label: '资料', width: '84px', align: 'right', sortable: true, mono: true },
+  { key: 'updated_at', label: '最近更新', width: '128px', align: 'right', sortable: true, mono: true },
+  { key: 'actions', label: '', width: '48px', align: 'right' },
+]
 
 const filteredProjects = computed(() => {
   const keyword = search.value.trim().toLowerCase()
-  return projects.value.filter((project) => {
+  const list = projects.value.filter((project) => {
     const matchesStatus = statusFilter.value === 'all' || project.status === statusFilter.value
     const matchesKeyword =
       keyword.length === 0 ||
@@ -33,9 +49,21 @@ const filteredProjects = computed(() => {
       (project.description ?? '').toLowerCase().includes(keyword)
     return matchesStatus && matchesKeyword
   })
+  return sortRows(list, sortKey.value, sortDir.value)
 })
 
-const hasFilters = computed(() => search.value.trim().length > 0 || statusFilter.value !== 'all')
+function onSort(payload: { key: string; dir: SortDirection }): void {
+  sortKey.value = payload.key
+  sortDir.value = payload.dir
+}
+
+function trackSpotlight(event: PointerEvent): void {
+  const el = event.currentTarget as HTMLElement | null
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  el.style.setProperty('--mx', `${event.clientX - rect.left}px`)
+  el.style.setProperty('--my', `${event.clientY - rect.top}px`)
+}
 
 async function load(): Promise<void> {
   loading.value = true
@@ -79,7 +107,7 @@ async function toggleProjectArchive(project: Project): Promise<void> {
 async function removeProject(project: Project): Promise<void> {
   try {
     await deleteProject(project.id)
-    app.notify('success', '项目「' + project.name + '」已删除')
+    app.notify('success', `项目「${project.name}」已删除`)
     await load()
   } catch (error) {
     app.notifyError(error)
@@ -93,36 +121,87 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="projects-page">
-    <PageHeader title="Projects" description="长期项目及其资料、任务的组织单元。">
-      <template #actions>
-        <button type="button" class="btn btn--ghost btn--icon" title="刷新" @click="load">
-          <AppIcon name="refresh" :size="16" />
-        </button>
-        <button type="button" class="btn btn--primary" @click="newProjectOpen = true">
-          <AppIcon name="plus" :size="16" />
-          新建 Project
-        </button>
-      </template>
-    </PageHeader>
+  <section class="index-page">
+    <header class="index-head">
+      <div>
+        <span class="index-head__eyebrow">PROJECT DOSSIERS</span>
+        <h1 class="index-head__title font-display">项目档案</h1>
+        <p class="index-head__desc">长期研究主题的容器：自动共享资料上下文，沉淀所有任务与版本成果。</p>
+      </div>
+      <div class="index-head__actions">
+        <UiButton variant="ghost" size="sm" icon-only title="刷新" @click="load">
+          <AppIcon name="refresh" :size="15" />
+        </UiButton>
+        <UiButton variant="primary" size="sm" @click="newProjectOpen = true">
+          <AppIcon name="plus" :size="14" />
+          新建项目
+        </UiButton>
+      </div>
+    </header>
 
-    <div class="toolbar">
-      <div class="search-box">
-        <AppIcon name="search" :size="15" />
+    <div class="index-bar">
+      <div class="index-search">
+        <AppIcon name="search" :size="14" class="index-search__icon" />
         <input
           v-model="search"
           type="search"
-          class="search-box__input"
+          class="index-search__input"
           placeholder="搜索项目名称或描述…"
           aria-label="搜索项目"
         />
       </div>
-      <select v-model="statusFilter" class="select select--compact" aria-label="按状态筛选">
-        <option value="all">全部状态</option>
-        <option value="active">进行中</option>
-        <option value="archived">已归档</option>
-      </select>
-      <span class="toolbar__count">{{ filteredProjects.length }} / {{ projects.length }} 个项目</span>
+
+      <div class="index-seg" role="group" aria-label="按状态筛选">
+        <button
+          type="button"
+          class="index-seg__btn"
+          :class="{ 'index-seg__btn--active': statusFilter === 'all' }"
+          @click="statusFilter = 'all'"
+        >
+          全部
+        </button>
+        <button
+          type="button"
+          class="index-seg__btn"
+          :class="{ 'index-seg__btn--active': statusFilter === 'active' }"
+          @click="statusFilter = 'active'"
+        >
+          进行中
+        </button>
+        <button
+          type="button"
+          class="index-seg__btn"
+          :class="{ 'index-seg__btn--active': statusFilter === 'archived' }"
+          @click="statusFilter = 'archived'"
+        >
+          已归档
+        </button>
+      </div>
+
+      <span class="index-bar__count num">
+        {{ filteredProjects.length }} / {{ projects.length }}
+      </span>
+
+      <div class="index-seg" role="group" aria-label="切换视图">
+        <button
+          type="button"
+          class="index-seg__btn"
+          :class="{ 'index-seg__btn--active': viewMode === 'grid' }"
+          title="档案卡片视图"
+          @click="viewMode = 'grid'"
+        >
+          <AppIcon name="grid" :size="13" />
+        </button>
+        <button
+          type="button"
+          class="index-seg__btn"
+          :class="{ 'index-seg__btn--active': viewMode === 'table' }"
+          title="紧凑表格视图"
+          @click="viewMode = 'table'"
+        >
+          <AppIcon name="list" :size="13" />
+        </button>
+      </div>
     </div>
 
     <LoadingState v-if="loading" label="正在加载项目…" />
@@ -133,371 +212,393 @@ onMounted(() => {
         <p class="panel--error__title">项目加载失败</p>
         <p class="panel--error__desc">{{ loadError }}</p>
       </div>
-      <button type="button" class="btn btn--ghost btn--sm" @click="load">重试</button>
+      <UiButton variant="ghost" size="sm" @click="load">重试</UiButton>
     </div>
 
-    <EmptyState
+    <UiEmpty
       v-else-if="projects.length === 0"
       icon="folder"
-      title="还没有 Project"
-      description="创建一个 Project，把长期跟进的工作和资料沉淀下来。"
+      title="还没有项目"
+      description="创建一个项目，把长期跟进的资料、任务和成果归档在一起。"
     >
-      <button type="button" class="btn btn--primary" @click="newProjectOpen = true">
-        <AppIcon name="plus" :size="16" />
-        新建 Project
-      </button>
-    </EmptyState>
+      <template #actions>
+        <UiButton variant="primary" size="sm" @click="newProjectOpen = true">
+          <AppIcon name="plus" :size="14" />
+          新建项目
+        </UiButton>
+      </template>
+    </UiEmpty>
 
-    <EmptyState
-      v-else-if="filteredProjects.length === 0"
-      icon="search"
-      title="没有匹配的项目"
-      description="尝试调整搜索关键词或状态筛选。"
-    />
-
-    <ul v-else class="project-list" v-stagger>
-      <li v-for="project in filteredProjects" :key="project.id" class="project-row-item">
-        <RouterLink :to="`/projects/${project.id}`" class="project-row">
-          <span class="project-row__icon"><AppIcon name="folder" :size="16" /></span>
-          <span class="project-row__main">
-            <span class="project-card__name">{{ project.name }}</span>
-            <span class="project-row__desc">{{ project.description || '暂无描述' }}</span>
+    <!-- Editorial Dossier Card Gallery -->
+    <div v-else-if="viewMode === 'grid'" v-stagger class="dossier-grid">
+      <article
+        v-for="project in filteredProjects"
+        :key="project.id"
+        class="dossier-card spotlight-surface"
+        @pointermove="trackSpotlight"
+        @click="router.push(`/projects/${project.id}`)"
+      >
+        <div class="dossier-card__top">
+          <span class="dossier-card__icon">
+            <AppIcon name="folder" :size="16" />
           </span>
-          <span class="project-row__stats">
-            {{ project.task_count }} {{ project.task_count === 1 ? 'Task' : 'Tasks' }} ·
-            {{ project.file_count }} 个文件
-          </span>
-          <span class="project-row__updated">更新于 {{ formatRelative(project.updated_at) }}</span>
           <StatusBadge :status="project.status" kind="project" />
-          <AppIcon name="chevron-right" :size="14" class="project-row__chevron" />
-        </RouterLink>
-        <EntityMenu
-          kind="project"
-          :name="project.name"
-          :archived="project.status === 'archived'"
-          @rename="(name) => renameProject(project, name)"
-          @toggle-archive="toggleProjectArchive(project)"
-          @remove="removeProject(project)"
-        />
-      </li>
-    </ul>
+          <div class="dossier-card__menu" @click.stop>
+            <EntityMenu
+              :name="project.name"
+              kind="project"
+              :archived="project.status === 'archived'"
+              @rename="renameProject(project, $event)"
+              @toggle-archive="toggleProjectArchive(project)"
+              @remove="removeProject(project)"
+            />
+          </div>
+        </div>
 
-    <NewProjectModal :open="newProjectOpen" @close="newProjectOpen = false" @created="onCreated" />
-  </div>
+        <h2 class="project-card__name dossier-card__title">{{ project.name }}</h2>
+        <p class="dossier-card__desc">
+          {{ project.description || '长期研究档案 · 资料自动对项目内全部任务生效。' }}
+        </p>
+
+        <footer class="dossier-card__foot num">
+          <span class="dossier-card__stat">
+            <AppIcon name="flag" :size="12" />
+            {{ project.task_count }} 任务
+          </span>
+          <span class="dossier-card__stat">
+            <AppIcon name="file" :size="12" />
+            {{ project.file_count }} 资料
+          </span>
+          <span class="dossier-card__time">{{ formatRelative(project.updated_at) }}</span>
+        </footer>
+      </article>
+
+      <div v-if="filteredProjects.length === 0" class="dossier-grid__empty">
+        没有匹配的项目
+      </div>
+    </div>
+
+    <UiTable
+      v-else
+      :columns="columns"
+      :rows="filteredProjects"
+      :sort-key="sortKey"
+      :sort-dir="sortDir"
+      clickable
+      empty-text="没有匹配的项目"
+      @sort="onSort"
+      @row-click="router.push(`/projects/${$event.id}`)"
+    >
+      <template #cell-name="{ row }">
+        <div class="cell-primary">
+          <AppIcon name="folder" :size="15" class="cell-primary__icon" />
+          <div class="cell-primary__text">
+            <span class="project-card__name cell-primary__title">{{ row.name }}</span>
+            <span v-if="row.description" class="cell-primary__sub">{{ row.description }}</span>
+          </div>
+        </div>
+      </template>
+
+      <template #cell-status="{ row }">
+        <StatusBadge :status="row.status" kind="project" />
+      </template>
+
+      <template #cell-updated_at="{ row }">
+        <span class="cell-muted">{{ formatRelative(row.updated_at) }}</span>
+      </template>
+
+      <template #cell-actions="{ row }">
+        <div @click.stop>
+          <EntityMenu
+            :name="row.name"
+            kind="project"
+            :archived="row.status === 'archived'"
+            @rename="renameProject(row, $event)"
+            @toggle-archive="toggleProjectArchive(row)"
+            @remove="removeProject(row)"
+          />
+        </div>
+      </template>
+    </UiTable>
+
+    <NewProjectModal
+      :open="newProjectOpen"
+      @close="newProjectOpen = false"
+      @created="onCreated"
+    />
+  </section>
 </template>
+
 <style scoped>
-.projects-page {
+.index-page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-5);
 }
 
-/* PageHeader is shared and already carries its own rhythm; the flex gap owns
-   the space below it so the toolbar does not drift away from the title. */
-.projects-page .page-header {
-  margin-bottom: 0;
-}
-
-/* -------------------------------- toolbar -------------------------------- */
-
-.toolbar {
+.index-head {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 10px 7px 7px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 13px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.008));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--rule);
 }
 
-.search-box {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: min(380px, 100%);
-  height: 34px;
-  padding: 0 11px;
-  border: 1px solid var(--glass-border);
-  border-radius: 9px;
-  background: rgba(0, 0, 0, 0.3);
-  color: var(--text-faint);
-  transition:
-    border-color var(--dur-2) var(--ease-soft),
-    background var(--dur-2) var(--ease-soft),
-    box-shadow var(--dur-2) var(--ease-soft);
-}
-
-.search-box svg {
-  flex-shrink: 0;
-  color: var(--text-faint);
-  transition: color var(--dur-2) var(--ease-soft);
-}
-
-.search-box:hover {
-  border-color: var(--border-strong);
-}
-
-.search-box:focus-within {
-  border-color: var(--accent-border);
-  background: rgba(217, 164, 65, 0.06);
-  box-shadow:
-    0 0 0 3px rgba(217, 164, 65, 0.16),
-    0 0 22px -6px rgba(217, 164, 65, 0.5);
-}
-
-.search-box:focus-within svg {
-  color: var(--accent-hover);
-}
-
-.search-box__input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  outline: none;
-}
-
-.search-box__input::placeholder {
-  color: var(--text-faint);
-}
-
-/* the global .select stays the base; nudge it to match the tool strip */
-.toolbar .select {
-  flex-shrink: 0;
-  width: auto;
-  min-width: 132px;
-  height: 34px;
-  border-color: var(--glass-border);
-  border-radius: 9px;
-  background-color: rgba(0, 0, 0, 0.3);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  color: var(--text-secondary);
-}
-
-.toolbar__count {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  padding-right: 3px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
-  color: var(--text-faint);
-  white-space: nowrap;
-}
-
-.toolbar__count::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--aqua);
-  box-shadow: 0 0 10px 1px rgba(217, 164, 65, 0.5);
-}
-
-/* empty states read as part of the ledger surface, not loose text */
-.projects-page > .empty-state {
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  border-radius: var(--radius-lg);
-  background: var(--glass-solid);
-  box-shadow: var(--glass-depth);
-}
-
-/* ------------------------------ ledger card ------------------------------ */
-
-.project-list {
-  list-style: none;
-  margin: 0;
-  padding: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  border-radius: var(--radius-lg);
-  background: var(--glass-solid);
-  box-shadow: var(--glass-depth);
-}
-
-.project-row-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  transition:
-    background var(--dur-2) var(--ease-soft),
-    border-color var(--dur-2) var(--ease-soft);
-}
-
-/* hairline between ledger rows, inset so it never touches the row radius */
-.project-row-item + .project-row-item::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  left: 12px;
-  right: 12px;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.055);
-  pointer-events: none;
-  transition: opacity var(--dur-2) var(--ease-soft);
-}
-
-.project-row-item:hover {
-  background: rgba(255, 255, 255, 0.035);
-  border-color: rgba(255, 255, 255, 0.07);
-}
-
-.project-row-item:hover::before,
-.project-row-item:hover + .project-row-item::before {
-  opacity: 0;
-}
-
-.project-row {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) 148px 122px 82px 14px;
-  align-items: center;
-  gap: 14px;
-  flex: 1;
-  min-width: 0;
-  min-height: 58px;
-  padding: 10px 8px 10px 10px;
-  border-radius: 10px;
-  color: inherit;
-}
-
-.project-row__icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid rgba(217, 164, 65, 0.18);
-  border-radius: 9px;
-  background: linear-gradient(150deg, rgba(217, 164, 65, 0.2), rgba(217, 164, 65, 0.06));
-  color: var(--accent-hover);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  transition:
-    border-color var(--dur-2) var(--ease-soft),
-    box-shadow var(--dur-2) var(--ease-soft),
-    color var(--dur-2) var(--ease-soft);
-}
-
-.project-row:hover .project-row__icon {
-  border-color: rgba(217, 164, 65, 0.38);
-  color: var(--aqua);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 0 18px -6px rgba(217, 164, 65, 0.9);
-}
-
-.project-row__main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.project-card__name {
+.index-head__eyebrow {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  line-height: 1.35;
-  color: var(--text);
+  margin-bottom: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--tone-violet);
 }
 
-.project-row__desc {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  letter-spacing: 0.005em;
-  line-height: 1.4;
+.index-head__title {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.1;
+}
+
+.index-head__desc {
+  margin: 6px 0 0;
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
-.project-row__stats {
+.index-head__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.index-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.index-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 260px;
+  max-width: 360px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
+  box-shadow: var(--shadow-xs);
+  transition: border-color var(--dur-1) var(--ease-soft), box-shadow var(--dur-2) var(--ease-out);
+}
+
+.index-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.index-search__icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.index-search__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-sm);
+  outline: none;
+}
+
+.index-search__input::placeholder {
+  color: var(--text-faint);
+}
+
+.index-seg {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+}
+
+.index-seg__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft),
+    box-shadow var(--dur-1) var(--ease-soft);
+}
+
+.index-seg__btn:hover {
+  color: var(--text);
+}
+
+.index-seg__btn--active {
+  background: var(--bg-paper);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs);
+}
+
+.index-bar__count {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* --------------------- Editorial Project Grid ---------------------------- */
+
+.dossier-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.dossier-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--bg-paper);
+  box-shadow: var(--shadow-xs), var(--surface-edge);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    transform var(--dur-2) var(--ease-spring);
+}
+
+.dossier-card:hover {
+  border-color: var(--tone-violet-border);
+  box-shadow: var(--shadow-md), var(--surface-edge);
+  transform: translateY(-3px);
+}
+
+.dossier-card__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dossier-card__icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--tone-violet-soft);
+  color: var(--tone-violet);
+}
+
+.dossier-card__menu {
+  margin-left: auto;
+}
+
+.dossier-card__title {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.project-row__updated {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
+.dossier-card__desc {
+  margin: 0;
+  flex: 1;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dossier-card__foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.dossier-card__stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dossier-card__time {
+  margin-left: auto;
   color: var(--text-faint);
+}
+
+.dossier-grid__empty {
+  grid-column: 1 / -1;
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.cell-primary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cell-primary__icon {
+  color: var(--tone-violet);
+  flex-shrink: 0;
+}
+
+.cell-primary__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cell-primary__title {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* StatusBadge renders its own root here: only the column alignment is ours */
-.project-row > .status-badge {
-  justify-self: end;
+.cell-primary__sub {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.project-row__chevron {
-  justify-self: end;
-  color: var(--text-faint);
-  opacity: 0.55;
-  transition:
-    color var(--dur-2) var(--ease-soft),
-    opacity var(--dur-2) var(--ease-soft),
-    transform var(--dur-2) var(--ease-soft);
-}
-
-.project-row:hover .project-row__chevron {
-  color: var(--accent-hover);
-  opacity: 1;
-  transform: translateX(2px);
-}
-
-.project-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-  border-radius: 10px;
-}
-
-/* ------------------------------- responsive ------------------------------ */
-
-@media (max-width: 1080px) {
-  .project-row {
-    grid-template-columns: 30px minmax(0, 1fr) 132px auto 78px 14px;
-  }
-}
-
-@media (max-width: 900px) {
-  .project-row {
-    grid-template-columns: 30px minmax(0, 1fr) auto 14px;
-  }
-
-  .project-row__stats,
-  .project-row__updated {
-    display: none;
-  }
-}
-
-@media (max-width: 760px) {
-  .toolbar {
-    flex-wrap: wrap;
-  }
-
-  .toolbar__count {
-    margin-left: 0;
-  }
+.cell-muted {
+  color: var(--text-muted);
 }
 </style>

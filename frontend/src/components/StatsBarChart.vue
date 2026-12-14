@@ -28,9 +28,8 @@ function compact(value: number): string {
 }
 
 function barHeight(value: number): string {
-  // 14% headroom keeps the highest day from touching the top rule.
   const ratio = value / maxValue.value
-  return `${Math.max(1.5, Math.round(ratio * 100))}%`
+  return `${Math.max(4, Math.round(ratio * 100))}%`
 }
 
 function isPeak(value: number): boolean {
@@ -40,7 +39,7 @@ function isPeak(value: number): boolean {
 
 <template>
   <div class="bar-chart" role="img" aria-label="近 7 天统计柱状图">
-    <div class="bar-chart__axis" aria-hidden="true">
+    <div class="bar-chart__axis num" aria-hidden="true">
       <span>{{ compact(maxValue) }}</span>
       <span>{{ compact(midValue) }}</span>
       <span>0</span>
@@ -59,19 +58,17 @@ function isPeak(value: number): boolean {
           class="bar-chart__item"
           tabindex="0"
         >
-          <span class="bar-chart__tooltip">
+          <span class="bar-chart__tooltip num">
             {{ labels[index] }} · {{ format(value) }}
           </span>
           <div class="bar-chart__track">
             <div
               class="bar-chart__bar"
               :class="{ 'bar-chart__bar--peak': isPeak(value) }"
-              :style="{ height: barHeight(value) }"
-            >
-              <span class="bar-chart__cap" aria-hidden="true" />
-            </div>
+              :style="{ height: barHeight(value), '--bar-i': index }"
+            />
           </div>
-          <span class="bar-chart__label">{{ labels[index] }}</span>
+          <span class="bar-chart__label num">{{ labels[index] }}</span>
         </div>
       </div>
     </div>
@@ -83,19 +80,17 @@ function isPeak(value: number): boolean {
   display: flex;
   flex: 1;
   gap: 12px;
-  min-height: 210px;
-  padding-top: 4px;
+  min-height: 172px;
+  padding-top: 8px;
 }
 
 .bar-chart__axis {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  width: 34px;
-  padding-bottom: 22px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
+  width: 36px;
+  padding-bottom: 24px;
+  font-size: 11px;
   line-height: 1;
   color: var(--text-faint);
   text-align: right;
@@ -111,7 +106,7 @@ function isPeak(value: number): boolean {
 
 .bar-chart__grid {
   position: absolute;
-  inset: 0 0 22px;
+  inset: 0 0 24px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -120,14 +115,14 @@ function isPeak(value: number): boolean {
 
 .bar-chart__grid span {
   width: 100%;
-  border-top: 1px dashed rgba(255, 255, 255, 0.07);
+  border-top: 1px dashed var(--rule);
 }
 
 .bar-chart__bars {
   display: flex;
   flex: 1;
   align-items: stretch;
-  gap: 6px;
+  gap: 10px;
   min-height: 0;
 }
 
@@ -138,31 +133,36 @@ function isPeak(value: number): boolean {
   flex-direction: column;
   min-width: 0;
   height: 100%;
+  border-radius: var(--radius-sm);
   outline: none;
+  transition: background-color var(--dur-1) var(--ease-soft);
+}
+
+.bar-chart__item:hover {
+  background: var(--bg-subtle);
 }
 
 .bar-chart__tooltip {
   position: absolute;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + 6px);
   left: 50%;
   z-index: var(--z-popover);
-  padding: 6px 9px;
-  border: 1px solid var(--accent-border);
-  border-radius: 8px;
-  background: rgba(10, 13, 22, 0.94);
+  padding: 5px 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
   color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.02em;
+  font-size: 11.5px;
+  font-weight: 500;
   white-space: nowrap;
-  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.9), 0 0 20px -8px rgba(217, 164, 65, 0.8);
+  box-shadow: var(--shadow-md);
   opacity: 0;
   visibility: hidden;
-  transform: translate(-50%, 4px);
+  transform: translate(-50%, 6px) scale(0.95);
   transition:
-    opacity var(--dur-2) var(--ease-soft),
-    transform var(--dur-2) var(--ease-soft),
-    visibility var(--dur-2);
+    opacity 160ms var(--ease-out),
+    transform 210ms var(--ease-spring),
+    visibility 160ms;
   pointer-events: none;
 }
 
@@ -170,7 +170,7 @@ function isPeak(value: number): boolean {
 .bar-chart__item:focus-visible .bar-chart__tooltip {
   opacity: 1;
   visibility: visible;
-  transform: translate(-50%, 0);
+  transform: translate(-50%, 0) scale(1);
 }
 
 .bar-chart__track {
@@ -180,67 +180,57 @@ function isPeak(value: number): boolean {
   align-items: flex-end;
   width: 100%;
   min-height: 0;
+  padding: 0 2px;
 }
 
 .bar-chart__bar {
-  position: relative;
-  width: 64%;
-  max-width: 44px;
-  min-height: 3px;
-  border-radius: 5px 5px 2px 2px;
+  width: 62%;
+  max-width: 38px;
+  min-height: 4px;
+  border-radius: 7px 7px 2px 2px;
   background: linear-gradient(
     180deg,
-    rgba(217, 164, 65, 0.95) 0%,
-    rgba(217, 164, 65, 0.55) 55%,
-    rgba(217, 164, 65, 0.18) 100%
+    rgba(var(--accent-rgb), 0.42) 0%,
+    rgba(var(--accent-rgb), 0.18) 100%
   );
-  box-shadow:
-    0 0 18px -6px rgba(217, 164, 65, 0.9),
-    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transform-origin: bottom center;
+  animation: bar-grow 520ms var(--ease-spring) both;
+  animation-delay: calc(var(--bar-i, 0) * 55ms);
   transition:
-    height 380ms var(--ease-out),
-    filter var(--dur-2) var(--ease-soft),
-    box-shadow var(--dur-2) var(--ease-soft);
-}
-
-.bar-chart__cap {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 2px;
-  border-radius: 5px 5px 0 0;
-  background: rgba(220, 235, 255, 0.9);
-  box-shadow: 0 0 12px rgba(160, 200, 255, 0.9);
+    height 340ms var(--ease-out),
+    background 160ms var(--ease-soft),
+    transform 180ms var(--ease-spring),
+    box-shadow 180ms var(--ease-soft);
 }
 
 .bar-chart__bar--peak {
-  background: linear-gradient(
-    180deg,
-    #9fd6ff 0%,
-    rgba(96, 170, 255, 0.85) 45%,
-    rgba(217, 164, 65, 0.3) 100%
-  );
-  box-shadow:
-    0 0 26px -4px rgba(230, 182, 89, 0.75),
-    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  background: linear-gradient(180deg, var(--accent) 0%, var(--tone-violet) 100%);
+  box-shadow: 0 6px 18px -6px rgba(var(--accent-rgb), 0.55);
 }
 
 .bar-chart__item:hover .bar-chart__bar {
-  filter: brightness(1.18) saturate(1.1);
+  background: linear-gradient(180deg, var(--accent-hover) 0%, var(--accent) 100%);
+  transform: scaleX(1.06);
 }
 
 .bar-chart__label {
-  height: 22px;
-  padding-top: 7px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.02em;
+  height: 24px;
+  padding-top: 8px;
+  font-size: 11px;
+  line-height: 1;
   color: var(--text-muted);
   text-align: center;
   white-space: nowrap;
-  transition: color var(--dur-2) var(--ease-soft);
 }
 
-.bar-chart__item:hover .bar-chart__label {
-  color: var(--text);
+@keyframes bar-grow {
+  from {
+    opacity: 0;
+    transform: scaleY(0.15);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
 }
 </style>

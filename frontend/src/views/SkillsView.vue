@@ -3,10 +3,13 @@ import { computed, onMounted, ref } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import EmptyState from '@/components/EmptyState.vue'
 import FilePreviewModal from '@/components/FilePreviewModal.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import Modal from '@/components/Modal.vue'
+import UiBadge from '@/components/ui/UiBadge.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiField from '@/components/ui/UiField.vue'
 import {
   addSkillFile,
   createSkill,
@@ -28,6 +31,9 @@ const app = useAppStore()
 const skills = ref<Skill[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
+const search = ref('')
+const selectedId = ref<string | null>(null)
+const selectedAttachments = ref<SkillFileInfo[]>([])
 
 const modalOpen = ref(false)
 const editing = ref<Skill | null>(null)
@@ -35,9 +41,7 @@ const saving = ref(false)
 const form = ref({ name: '', description: '', instruction: '', system_prompt: '' })
 const formSnapshot = ref('')
 const discardOpen = ref(false)
-const formDirty = computed(
-  () => JSON.stringify(form.value) !== formSnapshot.value,
-)
+const formDirty = computed(() => JSON.stringify(form.value) !== formSnapshot.value)
 
 const deleteTarget = ref<Skill | null>(null)
 const deleting = ref(false)
@@ -50,15 +54,33 @@ const assetUploading = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 const folderInput = ref<HTMLInputElement | null>(null)
 
-function skippedFilesMessage(files: File[]): string {
-  const names = files.slice(0, 4).map((file) => file.name)
-  const suffix = files.length > 4 ? ' 等 ' + files.length + ' 个文件' : ''
-  return '已跳过不支持的文件：' + names.join('、') + suffix
+const visibleSkills = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  if (!q) return skills.value
+  return skills.value.filter(
+    (s) =>
+      s.name.toLowerCase().includes(q) ||
+      (s.description ?? '').toLowerCase().includes(q),
+  )
+})
+
+const selectedSkill = computed(
+  () => skills.value.find((item) => item.id === selectedId.value) ?? visibleSkills.value[0] ?? null,
+)
+
+async function selectSkill(skill: Skill): Promise<void> {
+  selectedId.value = skill.id
+  try {
+    selectedAttachments.value = await listSkillFiles(skill.id)
+  } catch {
+    selectedAttachments.value = []
+  }
 }
 
 async function loadAttachments(skillId: string): Promise<void> {
   try {
     attachments.value = await listSkillFiles(skillId)
+    if (selectedId.value === skillId) selectedAttachments.value = attachments.value
   } catch {
     attachments.value = []
   }
@@ -73,23 +95,17 @@ async function onAssetSelected(event: Event, withPath: boolean): Promise<void> {
   const supportedFiles = files.filter((file) => isSupportedFile(file.name))
   const skippedFiles = files.filter((file) => !isSupportedFile(file.name))
   if (skippedFiles.length) {
-    app.notify(
-      'info',
-      skippedFilesMessage(skippedFiles),
-      '支持 PDF / Markdown / TXT / JSON / YAML / CSV / HTML / CSS；其余文件不会上传。',
-    )
+    app.notify('info', `已跳过 ${skippedFiles.length} 个不支持的文件`)
   }
   if (supportedFiles.length === 0) return
 
   const selected = supportedFiles.map((file) => ({
     file,
     path: withPath
-      ? (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
-        file.name
+      ? (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name
       : file.name,
   }))
 
-  // 新建 Skill 尚未入库：先在弹窗内暂存，保存时再上传并关联。
   if (!editing.value) {
     pendingAssets.value = [...pendingAssets.value, ...selected]
     return
@@ -102,7 +118,7 @@ async function onAssetSelected(event: Event, withPath: boolean): Promise<void> {
       await addSkillFile(editing.value.id, uploaded.id, item.path)
     }
     await loadAttachments(editing.value.id)
-    app.notify('success', '已添加 ' + selected.length + ' 个资料文件')
+    app.notify('success', `已添加 ${selected.length} 个参考资料`)
   } catch (err) {
     app.notifyError(err)
   } finally {
@@ -130,6 +146,10 @@ async function load(): Promise<void> {
   error.value = null
   try {
     skills.value = await listSkills()
+    if (skills.value.length > 0) {
+      const current = skills.value.find((s) => s.id === selectedId.value) ?? skills.value[0]
+      if (current) await selectSkill(current)
+    }
   } catch (err) {
     error.value = errorMessage(err)
   } finally {
@@ -173,16 +193,10 @@ function requestClose(): void {
   modalOpen.value = false
 }
 
-function discardChanges(): void {
-  discardOpen.value = false
-  modalOpen.value = false
-}
-
 async function submit(): Promise<void> {
   const name = form.value.name.trim()
-  const instruction = form.value.instruction.trim()
   if (!name) {
-    app.notify('error', 'Skill 名称不能为空')
+    app.notify('error', '技能名称不能为空')
     return
   }
   saving.value = true
@@ -191,27 +205,28 @@ async function submit(): Promise<void> {
       await updateSkill(editing.value.id, {
         name,
         description: form.value.description,
-        instruction,
+        instruction: form.value.instruction.trim(),
         system_prompt: form.value.system_prompt,
       })
-      app.notify('success', 'Skill 已更新')
+      app.notify('success', '技能已更新')
     } else {
       const stagedUploads: { fileId: string; path: string }[] = []
       for (const item of pendingAssets.value) {
         const uploaded = await uploadFile(item.file)
         stagedUploads.push({ fileId: uploaded.id, path: item.path })
       }
-      const skill = await createSkill({
+      const created = await createSkill({
         name,
         description: form.value.description,
-        instruction,
+        instruction: form.value.instruction.trim(),
         system_prompt: form.value.system_prompt,
       })
       for (const item of stagedUploads) {
-        await addSkillFile(skill.id, item.fileId, item.path)
+        await addSkillFile(created.id, item.fileId, item.path)
       }
       pendingAssets.value = []
-      app.notify('success', 'Skill 已添加')
+      selectedId.value = created.id
+      app.notify('success', '技能已创建')
     }
     modalOpen.value = false
     await load()
@@ -229,6 +244,7 @@ async function confirmDelete(): Promise<void> {
   try {
     await deleteSkill(target.id)
     app.notify('success', `已删除「${target.name}」`)
+    if (selectedId.value === target.id) selectedId.value = null
     deleteTarget.value = null
     await load()
   } catch (err) {
@@ -238,714 +254,492 @@ async function confirmDelete(): Promise<void> {
   }
 }
 
-onMounted(() => {
-  void load()
-})
+onMounted(() => void load())
 </script>
 
 <template>
-  <div class="skills-view">
-    <header class="page-head">
+  <section class="skills-page">
+    <header class="index-head">
       <div>
-        <h1 class="page-head__title">Skill Library</h1>
-        <p class="page-head__desc">
-          全局 Skill 库。Task 内部只能引用这里添加的 Skill；执行时由所选 Skill 决定输出。
-        </p>
+        <span class="index-head__eyebrow">CAPABILITY WORKSHOP</span>
+        <h1 class="index-head__title font-display">技能库</h1>
+        <p class="index-head__desc">可复用的分析指令、System Prompt 与参考资料包，可在任意任务中按需引用。</p>
       </div>
-      <button type="button" class="btn btn--primary btn--sm" @click="openCreate">
-        <AppIcon name="plus" :size="15" />
-        添加 Skill
-      </button>
+      <div class="index-head__actions">
+        <UiButton variant="primary" size="sm" @click="openCreate">
+          <AppIcon name="plus" :size="14" />
+          新建技能
+        </UiButton>
+      </div>
     </header>
 
-    <LoadingState v-if="loading" label="正在加载 Skill…" />
+    <LoadingState v-if="loading" label="正在加载技能库…" />
 
     <div v-else-if="error" class="panel panel--error">
       <AppIcon name="alert" :size="16" />
       <div>
-        <p class="panel--error__title">Skill 加载失败</p>
+        <p class="panel--error__title">技能库加载失败</p>
         <p class="panel--error__desc">{{ error }}</p>
       </div>
-      <button type="button" class="btn btn--ghost btn--sm" @click="load">重试</button>
+      <UiButton variant="ghost" size="sm" @click="load">重试</UiButton>
     </div>
 
-    <EmptyState
+    <UiEmpty
       v-else-if="skills.length === 0"
       icon="sparkles"
-      title="还没有 Skill"
-      description="添加一个 Skill，定义它的指令与输出要求，然后在 Task 对话中引用。"
+      title="还没有技能"
+      description="创建常用分析模板或方法论卡片，在对话和正式执行中随时复用。"
     >
-      <button type="button" class="btn btn--primary" @click="openCreate">
-        <AppIcon name="plus" :size="16" />
-        添加 Skill
-      </button>
-    </EmptyState>
+      <template #actions>
+        <UiButton variant="primary" size="sm" @click="openCreate">
+          <AppIcon name="plus" :size="14" />
+          新建技能
+        </UiButton>
+      </template>
+    </UiEmpty>
 
-    <ul v-else class="skill-cards">
-      <li v-for="skill in skills" :key="skill.id" class="skill-card">
-        <header class="skill-card__head">
-          <span class="skill-card__icon"><AppIcon name="sparkles" :size="16" /></span>
-          <div class="skill-card__title-wrap">
-            <h2 class="skill-card__title">
-              <button type="button" class="skill-card__title-button" @click="openEdit(skill)">
-                {{ skill.name }}
-              </button>
-            </h2>
-            <span v-if="skill.is_builtin" class="chip chip--muted">内置</span>
-          </div>
-          <div class="skill-card__actions">
-            <button type="button" class="btn btn--ghost btn--sm" @click="deleteTarget = skill">
-              删除
+    <div v-else class="skills-layout">
+      <div class="skills-list-col">
+        <div class="index-search">
+          <AppIcon name="search" :size="14" class="index-search__icon" />
+          <input
+            v-model="search"
+            type="search"
+            class="index-search__input"
+            placeholder="筛选技能…"
+            aria-label="筛选技能"
+          />
+        </div>
+
+        <ul class="skill-rows">
+          <li v-for="skill in visibleSkills" :key="skill.id">
+            <button
+              type="button"
+              class="skill-row"
+              :class="{ 'skill-row--active': selectedSkill?.id === skill.id }"
+              @click="selectSkill(skill)"
+            >
+              <div class="skill-row__head">
+                <span class="skill-row__name">{{ skill.name }}</span>
+                <UiBadge v-if="skill.is_builtin" tone="accent">内置</UiBadge>
+              </div>
+              <p v-if="skill.description" class="skill-row__desc">{{ skill.description }}</p>
             </button>
+          </li>
+        </ul>
+      </div>
+
+      <article v-if="selectedSkill" class="skill-detail">
+        <header class="detail-head">
+          <div>
+            <div class="detail-head__row">
+              <h2 class="detail-head__title">{{ selectedSkill.name }}</h2>
+              <UiBadge v-if="selectedSkill.is_builtin" tone="accent">内置技能</UiBadge>
+            </div>
+            <p class="detail-head__meta num">更新于 {{ formatDateTime(selectedSkill.updated_at) }}</p>
+          </div>
+          <div class="detail-head__actions">
+            <UiButton variant="secondary" size="sm" @click="openEdit(selectedSkill)">
+              <AppIcon name="edit" :size="13" />
+              编辑
+            </UiButton>
+            <UiButton
+              v-if="!selectedSkill.is_builtin"
+              variant="danger"
+              size="sm"
+              @click="deleteTarget = selectedSkill"
+            >
+              删除
+            </UiButton>
           </div>
         </header>
-        <button type="button" class="skill-card__content" @click="openEdit(skill)">
-          <span class="skill-card__desc">{{ skill.description || '（无描述）' }}</span>
-          <span v-if="skill.instruction" class="skill-card__instruction">{{ skill.instruction }}</span>
-        </button>
-        <p class="skill-card__meta">更新于 {{ formatDateTime(skill.updated_at) }}</p>
-      </li>
-    </ul>
 
-    <Modal
-      :open="modalOpen"
-      :title="editing ? '编辑 Skill' : '添加 Skill'"
-      width="620px"
-      :dismissible="!saving"
-      @close="requestClose"
-    >
-      <div class="form-stack">
-        <p class="skill-form__intro">
-          Skill 是给 Agent 使用的可复用能力单元：它把一段指令、输入说明和输出要求封装成一个可发现、可调用、可编排的“能力包”，让 Agent 在特定场景下稳定完成某类任务。
-        </p>
-        <label class="field">
-          <span class="field__label-row">
-            <span class="field__label">名称 <span class="required">*</span></span>
-          </span>
-          <input
-            v-model="form.name"
-            class="input"
-            type="text"
-            maxlength="100"
-            placeholder="例如：视觉设计评审"
-          />
-        </label>
-        <label class="field">
-          <span class="field__label-row">
-            <span class="field__label">描述</span>
-          </span>
-          <textarea
-            v-model="form.description"
-            class="textarea"
-            rows="3"
-            maxlength="2000"
-            placeholder="一个用于【任务】的 Skill，可根据【输入】产出【输出】，适用于【场景】"
-          />
-        </label>
-        <label class="field">
-          <span class="field__label-row">
-            <span class="field__label">指令 / 输出要求</span>
-          </span>
-          <textarea
-            v-model="form.instruction"
-            class="textarea"
-            rows="4"
-            placeholder="指令：告诉 Skill 以什么角色、按什么步骤和约束去完成任务。&#10;&#10;输出要求：告诉 Skill 最终要产出什么内容、什么格式、边界和异常情况怎么输出"
-          />
-        </label>
-        <label class="field">
-          <span class="field__label-row">
-            <span class="field__label">System Prompt</span>
-          </span>
-          <textarea
-            v-model="form.system_prompt"
-            class="textarea"
-            rows="3"
-            placeholder="设定该 Skill 的系统级角色、行为边界和全局约束，优先级高于用户输入和普通指令"
-          />
-        </label>
+        <section v-if="selectedSkill.description" class="detail-section">
+          <h3 class="detail-section__label">简介</h3>
+          <p class="detail-section__text">{{ selectedSkill.description }}</p>
+        </section>
 
-        <div class="field skill-assets">
-          <div class="skill-assets__head">
-            <span class="field__label">资料文件 / 文件夹</span>
-            <div class="skill-assets__actions">
+        <section class="detail-section">
+          <h3 class="detail-section__label">输出要求（Instruction）</h3>
+          <pre v-if="selectedSkill.instruction" class="detail-code">{{ selectedSkill.instruction }}</pre>
+          <p v-else class="detail-empty">未填写</p>
+        </section>
+
+        <section class="detail-section">
+          <h3 class="detail-section__label">系统提示词（System Prompt）</h3>
+          <pre v-if="selectedSkill.system_prompt" class="detail-code">{{ selectedSkill.system_prompt }}</pre>
+          <p v-else class="detail-empty">未填写</p>
+        </section>
+
+        <section class="detail-section">
+          <h3 class="detail-section__label">参考资料（{{ selectedAttachments.length }}）</h3>
+          <ul v-if="selectedAttachments.length" class="asset-list">
+            <li v-for="item in selectedAttachments" :key="item.file_id" class="asset-row">
               <button
                 type="button"
-                class="btn btn--ghost btn--sm"
-                :disabled="assetUploading"
-                @click="fileInput?.click()"
-              >
-                <AppIcon name="upload" :size="13" />
-                上传文件
-              </button>
-              <button
-                type="button"
-                class="btn btn--ghost btn--sm"
-                :disabled="assetUploading"
-                @click="folderInput?.click()"
-              >
-                <AppIcon name="folder" :size="13" />
-                上传文件夹
-              </button>
-            </div>
-          </div>
-          <ul v-if="attachments.length || pendingAssets.length" class="skill-assets__list">
-            <li
-              v-for="(item, index) in pendingAssets"
-              :key="'pending-' + index"
-              class="skill-assets__item"
-            >
-              <AppIcon name="file" :size="12" />
-              <span class="skill-assets__path">{{ item.path }}</span>
-              <span class="skill-assets__pending">待保存</span>
-              <button
-                type="button"
-                class="btn btn--ghost btn--sm"
-                @click="removePendingAsset(index)"
-              >
-                移除
-              </button>
-            </li>
-            <li v-for="item in attachments" :key="item.file_id" class="skill-assets__item">
-              <AppIcon name="file" :size="12" />
-              <button
-                type="button"
-                class="skill-assets__path skill-assets__path--button"
+                class="asset-row__btn"
                 @click="previewFileId = item.file_id"
               >
-                {{ item.path || item.filename }}
-              </button>
-              <button
-                type="button"
-                class="btn btn--ghost btn--sm"
-                @click="removeAttachment(item)"
-              >
-                移除
+                <AppIcon name="file" :size="14" />
+                <span>{{ item.path || item.filename }}</span>
               </button>
             </li>
           </ul>
-          <p class="skill-assets__formats">
-            支持文档、结构化数据与设计文本：PDF / Markdown / TXT / JSON / YAML / CSV / HTML / CSS。
-          </p>
-          <input
-            ref="fileInput"
-            class="hidden-input"
-            type="file"
-            multiple
-            :accept="SUPPORTED_FILE_ACCEPT"
-            @change="onAssetSelected($event, false)"
-          />
-          <input
-            ref="folderInput"
-            class="hidden-input"
-            type="file"
-            multiple
-            webkitdirectory
-            @change="onAssetSelected($event, true)"
-          />
-        </div>
-      </div>
-      <template #footer>
-        <button type="button" class="btn btn--ghost" :disabled="saving" @click="requestClose">
-          取消
-        </button>
-        <button type="button" class="btn btn--primary" :disabled="saving" @click="submit">
-          保存
-        </button>
-      </template>
-    </Modal>
+          <p v-else class="detail-empty">暂无附加参考资料。</p>
+        </section>
+      </article>
+    </div>
 
     <Modal
-      :open="Boolean(deleteTarget)"
-      title="删除 Skill"
-      width="420px"
-      :dismissible="!deleting"
-      @close="deleteTarget = null"
+      :open="modalOpen"
+      :title="editing ? `编辑技能 · ${editing.name}` : '新建技能'"
+      width="640px"
+      @close="requestClose"
     >
-      <p class="delete-copy">
-        删除「{{ deleteTarget?.name }}」后，Task 中的引用会一并移除；已产生的 Execution 快照不受影响。
-      </p>
+      <div class="skill-form">
+        <UiField label="名称" required>
+          <input v-model="form.name" type="text" class="input" placeholder="例如：周报提炼" />
+        </UiField>
+        <UiField label="简介">
+          <input v-model="form.description" type="text" class="input" placeholder="一句话说明适用场景" />
+        </UiField>
+        <UiField label="输出要求（Instruction）">
+          <textarea v-model="form.instruction" class="textarea" rows="4" placeholder="期望输出的结构与要点…" />
+        </UiField>
+        <UiField label="系统提示词（System Prompt）">
+          <textarea v-model="form.system_prompt" class="textarea" rows="4" placeholder="可选：角色设定与约束…" />
+        </UiField>
+
+        <div class="skill-form__assets">
+          <div class="skill-form__assets-head">
+            <span>参考资料</span>
+            <div class="skill-form__assets-btns">
+              <UiButton variant="ghost" size="sm" :disabled="assetUploading" @click="fileInput?.click()">
+                <AppIcon name="upload" :size="13" />
+                添加文件
+              </UiButton>
+              <UiButton variant="ghost" size="sm" :disabled="assetUploading" @click="folderInput?.click()">
+                <AppIcon name="folder" :size="13" />
+                添加文件夹
+              </UiButton>
+            </div>
+            <input ref="fileInput" type="file" multiple :accept="SUPPORTED_FILE_ACCEPT" class="hidden-input" @change="onAssetSelected($event, false)" />
+            <input ref="folderInput" type="file" webkitdirectory multiple class="hidden-input" @change="onAssetSelected($event, true)" />
+          </div>
+
+          <ul v-if="editing ? attachments.length : pendingAssets.length" class="asset-list">
+            <template v-if="editing">
+              <li v-for="item in attachments" :key="item.file_id" class="asset-row">
+                <span>{{ item.path || item.filename }}</span>
+                <UiButton variant="ghost" size="sm" @click="removeAttachment(item)">移除</UiButton>
+              </li>
+            </template>
+            <template v-else>
+              <li v-for="(item, index) in pendingAssets" :key="index" class="asset-row">
+                <span>{{ item.path }}</span>
+                <UiButton variant="ghost" size="sm" @click="removePendingAsset(index)">移除</UiButton>
+              </li>
+            </template>
+          </ul>
+        </div>
+      </div>
+
       <template #footer>
-        <button type="button" class="btn btn--ghost" :disabled="deleting" @click="deleteTarget = null">
-          取消
-        </button>
-        <button type="button" class="btn btn--primary" :disabled="deleting" @click="confirmDelete">
-          删除
-        </button>
+        <UiButton variant="ghost" size="sm" @click="requestClose">取消</UiButton>
+        <UiButton variant="primary" size="sm" :loading="saving" @click="submit">
+          {{ editing ? '保存修改' : '创建技能' }}
+        </UiButton>
       </template>
     </Modal>
-
-    <FilePreviewModal
-      :file-id="previewFileId"
-      @close="previewFileId = null"
-    />
 
     <ConfirmDialog
       :open="discardOpen"
       title="放弃未保存的修改？"
-      message="当前 Skill 的修改尚未保存。关闭后，这些修改会丢失。"
-      confirm-label="放弃修改"
-      cancel-label="继续编辑"
-      @confirm="discardChanges"
+      message="表单内容已改动，关闭后会丢失。"
+      confirm-label="放弃"
+      danger
       @close="discardOpen = false"
+      @confirm="discardOpen = false; modalOpen = false"
     />
-  </div>
+
+    <ConfirmDialog
+      :open="Boolean(deleteTarget)"
+      title="删除技能"
+      :message="`确定删除技能「${deleteTarget?.name ?? ''}」吗？`"
+      confirm-label="删除"
+      danger
+      :busy="deleting"
+      @close="deleteTarget = null"
+      @confirm="confirmDelete"
+    />
+
+    <FilePreviewModal :file-id="previewFileId" @close="previewFileId = null" />
+  </section>
 </template>
 
 <style scoped>
-/* Skills · Aurora Glass — glass card grid under a PageHeader-style masthead. */
-
-.skills-view {
+.skills-page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-4);
 }
 
-/* ------------------------- masthead (PageHeader parity) ------------------- */
-
-.page-head {
-  position: relative;
+.index-head {
   display: flex;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 26px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  gap: var(--space-4);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--rule);
 }
 
-.page-head > div {
-  min-width: 0;
-}
-
-/* aurora hairline — same treatment as PageHeader */
-.page-head::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    rgba(217, 164, 65, 0.4),
-    rgba(230, 182, 89, 0.16) 40%,
-    transparent 80%
-  );
-  pointer-events: none;
-}
-
-.page-head__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.12;
-  overflow-wrap: anywhere;
-  background: linear-gradient(
-    100deg,
-    var(--text) 0%,
-    var(--text) 42%,
-    var(--accent-hover) 78%,
-    var(--aqua) 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.page-head__desc {
-  margin: 10px 0 0;
-  max-width: 680px;
-  font-size: 13px;
-  line-height: 1.65;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.page-head > .btn {
-  flex-shrink: 0;
-  margin-top: 6px;
-}
-
-/* -------------------------------- grid ----------------------------------- */
-
-.skill-cards {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-  gap: 16px;
-}
-
-.skill-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px 18px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  border-radius: var(--radius-lg);
-  background: var(--glass-solid);
-  box-shadow: var(--glass-depth);
-  transition:
-    border-color var(--dur-2) var(--ease-soft),
-    background var(--dur-2) var(--ease-soft),
-    box-shadow var(--dur-2) var(--ease-soft),
-    transform var(--dur-2) var(--ease-soft);
-}
-
-.skill-card:hover {
-  border-color: var(--accent-border);
-  background: var(--glass-solid-hover);
-  box-shadow:
-    var(--glass-depth),
-    0 0 0 1px rgba(217, 164, 65, 0.1),
-    0 20px 48px -28px rgba(217, 164, 65, 0.75);
-  transform: translateY(-2px);
-}
-
-.skill-card__head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.skill-card__icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  flex-shrink: 0;
-  border: 1px solid rgba(217, 164, 65, 0.18);
-  border-radius: 9px;
-  background: linear-gradient(150deg, rgba(217, 164, 65, 0.18), rgba(217, 164, 65, 0.05));
-  color: var(--accent-hover);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
-}
-
-.skill-card__title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.skill-card__title {
-  margin: 0;
-  min-width: 0;
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.3;
-  color: var(--text);
-}
-
-.skill-card__title-button {
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: color var(--dur-2) var(--ease-soft);
-}
-
-.skill-card__title-button:hover {
-  color: var(--accent-hover);
-}
-
-.skill-card__title-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-/* built-in badge */
-.skill-card__title-wrap .chip {
-  flex-shrink: 0;
-  height: 18px;
-  padding: 0 7px;
-  border: 1px solid rgba(230, 182, 89, 0.24);
-  border-radius: 4px;
-  background: rgba(217, 164, 65, 0.08);
-  color: var(--aqua);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
-}
-
-.skill-card__actions {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.skill-card__actions .btn--ghost:not(:disabled) {
-  height: 26px;
-  padding: 0 9px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-faint);
-  font-size: 12px;
-}
-
-.skill-card__actions .btn--ghost:not(:disabled):hover {
-  border-color: rgba(251, 113, 133, 0.3);
-  background: var(--danger-soft);
-  color: var(--danger);
-  box-shadow: none;
-}
-
-.skill-card__content {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.skill-card__content:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-.skill-card__desc {
+.index-head__eyebrow {
   display: block;
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--text-muted);
-  transition: color var(--dur-2) var(--ease-soft);
-}
-
-.skill-card__content:hover .skill-card__desc {
-  color: var(--text);
-}
-
-.skill-card__instruction {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  margin: 0;
-  padding: 8px 11px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-left: 2px solid rgba(217, 164, 65, 0.32);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  background: rgba(255, 255, 255, 0.018);
-  font-size: 12px;
-  line-height: 1.65;
-  color: var(--text-muted);
-  transition:
-    color var(--dur-2) var(--ease-soft),
-    border-color var(--dur-2) var(--ease-soft);
-}
-
-.skill-card:hover .skill-card__instruction {
-  border-left-color: var(--accent-border);
-  color: var(--text-secondary);
-}
-
-.skill-card__meta {
-  margin: 0;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.055);
+  margin-bottom: 4px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.05em;
-  color: var(--text-faint);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--tone-violet);
 }
 
-/* ------------------------------ modal form -------------------------------- */
-
-.form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.skill-form__intro {
+.index-head__title {
   margin: 0;
-  padding: 11px 13px;
-  border: 1px solid rgba(217, 164, 65, 0.16);
-  border-radius: var(--radius);
-  background: linear-gradient(120deg, rgba(217, 164, 65, 0.09), rgba(217, 164, 65, 0.03));
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.75;
+  font-size: 34px;
+  line-height: 1.1;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
+.index-head__desc {
+  margin: 6px 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 
-.field__label-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+.skills-layout {
+  display: grid;
+  grid-template-columns: 316px minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
 }
 
-.field__label-row .field__label {
-  margin: 0;
-}
-
-.field__label {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  color: var(--text-faint);
-}
-
-.required {
-  color: var(--accent);
-}
-
-/* ----------------------------- attachments -------------------------------- */
-
-.skill-assets {
+.skills-list-col {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.02);
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--bg-paper);
+  box-shadow: var(--shadow-xs), var(--surface-edge);
 }
 
-.skill-assets__head {
+.index-search {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
 }
 
-.skill-assets__actions {
-  display: flex;
-  gap: 6px;
+.index-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.skill-assets__list {
+.index-search__icon {
+  color: var(--text-faint);
+}
+
+.index-search__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-xs);
+  outline: none;
+}
+
+.skill-rows {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 148px;
-  overflow-y: auto;
 }
 
-.skill-assets__item {
+.skill-row {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 9px;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  font-size: 12px;
-  color: var(--text-secondary);
-  transition:
-    background var(--dur-1) var(--ease-soft),
-    border-color var(--dur-1) var(--ease-soft);
-}
-
-.skill-assets__item:hover {
-  border-color: rgba(255, 255, 255, 0.06);
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.skill-assets__item svg {
-  flex-shrink: 0;
-  color: var(--text-faint);
-}
-
-.skill-assets__path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.01em;
-}
-
-.skill-assets__pending {
-  flex-shrink: 0;
-  padding: 1px 7px;
-  border: 1px solid rgba(217, 164, 65, 0.3);
-  border-radius: 4px;
-  background: var(--accent-soft);
-  color: var(--accent-hover);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-}
-
-.skill-assets__path--button {
-  padding: 0;
-  border: 0;
   background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-family: var(--font-mono);
-  font-size: 12px;
   text-align: left;
   cursor: pointer;
-  transition: color var(--dur-1) var(--ease-soft);
 }
 
-.skill-assets__path--button:hover {
-  color: var(--aqua);
+.skill-row:hover {
+  background: var(--bg-hover);
 }
 
-.skill-assets__formats {
+.skill-row--active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.skill-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.skill-row__name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.skill-row__desc {
   margin: 0;
-  padding-top: 9px;
-  border-top: 1px solid rgba(255, 255, 255, 0.055);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.skill-detail {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.detail-head__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.detail-head__title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.detail-head__meta {
+  margin: 4px 0 0;
+  font-size: var(--text-xs);
   color: var(--text-faint);
+}
+
+.detail-head__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.detail-section__label {
+  margin: 0 0 8px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.detail-section__text {
+  margin: 0;
+  font-size: var(--text-base);
+  color: var(--text-secondary);
+}
+
+.detail-code {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  line-height: 1.7;
-  letter-spacing: 0.03em;
+  font-size: var(--text-sm);
+  line-height: 1.65;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.detail-empty {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-faint);
+}
+
+.asset-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.asset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.asset-row__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.asset-row__btn:hover {
+  color: var(--accent-hover);
+}
+
+.skill-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.skill-form__assets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.skill-form__assets-btns {
+  display: flex;
+  gap: 6px;
 }
 
 .hidden-input {
   display: none;
-}
-
-.delete-copy {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--text-secondary);
-}
-
-@media (max-width: 760px) {
-  .page-head {
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .skill-cards {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

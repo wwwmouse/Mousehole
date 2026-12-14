@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import EmptyState from '@/components/EmptyState.vue'
 import FilePreviewModal from '@/components/FilePreviewModal.vue'
-import KnowledgeProgressDock from '@/components/KnowledgeProgressDock.vue'
 import LoadingState from '@/components/LoadingState.vue'
-import MarkdownText from '@/components/MarkdownText.vue'
 import Modal from '@/components/Modal.vue'
-import PageHeader from '@/components/PageHeader.vue'
-import { deleteFile, getFile, getFileContent, listFiles, uploadFile } from '@/api/endpoints'
-import type { FileContent, FileDetail, FileItem } from '@/api/types'
+import UiBadge from '@/components/ui/UiBadge.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiTable, { type UiTableColumn } from '@/components/ui/UiTable.vue'
+import { deleteFile, listFiles, uploadFile } from '@/api/endpoints'
+import type { FileItem } from '@/api/types'
 import { useAppStore } from '@/stores/app'
 import { useKnowledgeStore } from '@/stores/knowledge'
 import {
@@ -26,31 +27,29 @@ import {
   fileExtension,
   isSupportedFile,
 } from '@/utils/fileTypes'
-import { fileTypeLabel, formatBytes, formatDateTime } from '@/utils/format'
+import { fileTypeLabel, formatBytes, formatRelative } from '@/utils/format'
+import { sortRows, type SortDirection } from '@/utils/ui'
 
+const route = useRoute()
 const app = useAppStore()
 const knowledge = useKnowledgeStore()
 
 const files = ref<FileItem[]>([])
 const loading = ref(true)
 const loadError = ref<string | null>(null)
-const search = ref('')
-const searching = ref(false)
+const search = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const typeFilter = ref('')
-const sortBy = ref<'updated' | 'name' | 'size'>('updated')
+const viewMode = ref<'table' | 'grid'>('table')
+const dragOver = ref(false)
+const sortKey = ref<string>('updated_at')
+const sortDir = ref<SortDirection>('desc')
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
 const uploadName = ref<string | null>(null)
 
-const previewOpen = ref(false)
-const previewItem = ref<FileItem | null>(null)
-const previewDetail = ref<FileDetail | null>(null)
-const previewContent = ref<FileContent | null>(null)
-const previewLoading = ref(false)
-const previewError = ref<string | null>(null)
-const fullPreviewId = ref<string | null>(null)
-let previewToken = 0
+const previewFileId = ref<string | null>(null)
+const previewTab = ref<'content' | 'chunks'>('content')
 
 const deleteTarget = ref<FileItem | null>(null)
 const deleteBusy = ref(false)
@@ -60,60 +59,50 @@ const conflictRefs = ref<ReferenceInfo[]>([])
 
 let searchTimer: number | undefined
 
-const visibleFiles = computed(() => {
-  const items = [...files.value]
-  if (sortBy.value === 'name') {
-    items.sort((a, b) => a.filename.localeCompare(b.filename, 'zh-CN'))
-  } else if (sortBy.value === 'size') {
-    items.sort((a, b) => b.size - a.size)
-  } else {
-    items.sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at))
-  }
-  return items
-})
+const columns: UiTableColumn[] = [
+  { key: 'filename', label: '文件名', sortable: true },
+  { key: 'file_type', label: '格式', width: '92px', sortable: true },
+  { key: 'size', label: '大小', width: '96px', align: 'right', sortable: true, mono: true },
+  { key: 'updated_at', label: '更新时间', width: '120px', align: 'right', sortable: true, mono: true },
+  { key: 'actions', label: '', width: '132px', align: 'right' },
+]
 
-const hasFilters = computed(() => Boolean(search.value.trim() || typeFilter.value))
+const visibleFiles = computed(() =>
+  sortRows(files.value, sortKey.value, sortDir.value, (row, key) => {
+    if (key === 'updated_at') return row.updated_at ?? row.created_at
+    return (row as unknown as Record<string, unknown>)[key]
+  }),
+)
 
-const filteredCountLabel = computed(() => {
-  if (search.value.trim() || typeFilter.value) return `${visibleFiles.value.length} 个匹配文件`
-  return `${visibleFiles.value.length} 个文件`
-})
+function onSort(payload: { key: string; dir: SortDirection }): void {
+  sortKey.value = payload.key
+  sortDir.value = payload.dir
+}
 
 async function load(): Promise<void> {
   loading.value = files.value.length === 0
-  searching.value = true
   loadError.value = null
   try {
     files.value = await listFiles({
       search: search.value.trim() || undefined,
       file_type: typeFilter.value || undefined,
-      limit: 100,
+      limit: 200,
     })
   } catch (error) {
     loadError.value = errorMessage(error)
     files.value = []
   } finally {
     loading.value = false
-    searching.value = false
   }
 }
 
-function pickFile(): void {
-  fileInput.value?.click()
-}
-
-async function onFileSelected(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-
+async function uploadSingleFile(file: File): Promise<void> {
   const extension = fileExtension(file.name)
   if (!isSupportedFile(file.name)) {
     app.notify(
       'error',
       `不支持的文件类型：.${extension || '未知'}`,
-      '支持 PDF / Markdown / TXT / JSON / YAML / CSV / HTML / CSS',
+      '支持 PDF / Word / Excel / Markdown / TXT / JSON / YAML / CSV / HTML / CSS',
     )
     return
   }
@@ -127,10 +116,7 @@ async function onFileSelected(event: Event): Promise<void> {
     await load()
   } catch (error) {
     if (isUnsupportedFileType(error)) {
-      app.notifyError(
-        error,
-        '后端拒绝了该文件类型（支持 PDF / Markdown / TXT / JSON / YAML / CSV / HTML / CSS）',
-      )
+      app.notifyError(error, '后端拒绝了该文件类型')
     } else {
       app.notifyError(error)
     }
@@ -140,44 +126,34 @@ async function onFileSelected(event: Event): Promise<void> {
   }
 }
 
-async function openPreview(file: FileItem): Promise<void> {
-  previewOpen.value = true
-  previewItem.value = file
-  previewDetail.value = null
-  previewContent.value = null
-  previewError.value = null
-  previewLoading.value = true
-  const token = ++previewToken
-  const [detailResult, contentResult] = await Promise.allSettled([
-    getFile(file.id),
-    getFileContent(file.id),
-  ])
-  if (token !== previewToken) return
-  if (detailResult.status === 'fulfilled') {
-    previewDetail.value = detailResult.value
+async function onFileSelected(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  await uploadSingleFile(file)
+}
+
+async function onDropFiles(event: DragEvent): Promise<void> {
+  dragOver.value = false
+  const dropped = Array.from(event.dataTransfer?.files ?? [])
+  for (const file of dropped) {
+    await uploadSingleFile(file)
   }
-  if (contentResult.status === 'fulfilled') {
-    previewContent.value = contentResult.value
-  } else {
-    previewError.value = errorMessage(contentResult.reason)
-  }
-  previewLoading.value = false
 }
 
-async function retryPreview(): Promise<void> {
-  if (previewItem.value) await openPreview(previewItem.value)
+function fileTone(type: string): 'danger' | 'accent' | 'success' | 'violet' | 'teal' | 'neutral' {
+  if (type === 'pdf') return 'danger'
+  if (type === 'docx' || type === 'doc') return 'accent'
+  if (type === 'xlsx' || type === 'xls' || type === 'csv') return 'success'
+  if (type === 'md' || type === 'markdown') return 'violet'
+  if (type === 'json' || type === 'yaml' || type === 'html') return 'teal'
+  return 'neutral'
 }
 
-function closePreview(): void {
-  previewOpen.value = false
-  previewToken += 1
-}
-
-function openFullPreview(): void {
-  if (!previewItem.value) return
-  fullPreviewId.value = previewItem.value.id
-  previewOpen.value = false
-  previewToken += 1
+function openPreview(file: FileItem, tab: 'content' | 'chunks' = 'content'): void {
+  previewTab.value = tab
+  previewFileId.value = file.id
 }
 
 async function confirmDelete(): Promise<void> {
@@ -188,7 +164,7 @@ async function confirmDelete(): Promise<void> {
     await deleteFile(target.id)
     app.notify('success', `文件「${target.filename}」已删除`)
     deleteTarget.value = null
-    if (previewOpen.value && previewItem.value?.id === target.id) closePreview()
+    if (previewFileId.value === target.id) previewFileId.value = null
     await load()
   } catch (error) {
     deleteTarget.value = null
@@ -205,19 +181,18 @@ async function confirmDelete(): Promise<void> {
 }
 
 function referenceKindLabel(kind: string): string {
-  if (kind === 'project') return 'Project'
-  if (kind === 'task') return 'Task'
+  if (kind === 'project') return '项目'
+  if (kind === 'task') return '任务'
   return kind
 }
 
 watch(search, () => {
   if (searchTimer !== undefined) window.clearTimeout(searchTimer)
-  searchTimer = window.setTimeout(() => void load(), 320)
+  searchTimer = window.setTimeout(() => void load(), 280)
 })
-watch(typeFilter, () => {
-  void load()
-})
-// 索引任务全部结束时刷新列表，让切片计数与状态立即更新。
+
+watch(typeFilter, () => void load())
+
 watch(
   () => knowledge.hasActive,
   (active, previous) => {
@@ -232,207 +207,198 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (searchTimer !== undefined) window.clearTimeout(searchTimer)
-  knowledge.stop()
 })
 </script>
 
 <template>
-  <div class="library-page">
-    <PageHeader
-      title="Library"
-      description="统一文件资料库。Project 与 Task 通过引用使用文件，上传到 Library 不会自动让所有任务读取该文件。"
-    >
-      <template #actions>
-        <button type="button" class="btn btn--ghost btn--icon" title="刷新" @click="load">
-          <AppIcon name="refresh" :size="16" />
-        </button>
-        <button type="button" class="btn btn--primary" :disabled="uploading" @click="pickFile">
-          <span v-if="uploading" class="spinner spinner--sm" aria-hidden="true" />
-          <AppIcon v-else name="upload" :size="16" />
-          {{ uploading ? '上传中…' : '上传文件' }}
-        </button>
+  <section
+    class="index-page"
+    :class="{ 'index-page--drag': dragOver }"
+    @dragover.prevent="dragOver = true"
+    @dragleave.self="dragOver = false"
+    @drop.prevent="onDropFiles"
+  >
+    <Transition name="pop">
+      <div v-if="dragOver" class="drop-overlay" aria-hidden="true">
+        <div class="drop-overlay__card">
+          <AppIcon name="upload" :size="24" />
+          <strong>松手即可上传到全局资料库</strong>
+          <span>支持 PDF · Word · Excel · Markdown · TXT · JSON · CSV</span>
+        </div>
+      </div>
+    </Transition>
+
+    <header class="index-head">
+      <div>
+        <span class="index-head__eyebrow">KNOWLEDGE VAULT</span>
+        <h1 class="index-head__title font-display">资料库</h1>
+        <p class="index-head__desc">全工作空间共享的原始资料，内容寻址单份存储，支持拖放上传、页级 OCR 与切片治理。</p>
+      </div>
+      <div class="index-head__actions">
+        <UiButton variant="ghost" size="sm" icon-only title="刷新" @click="load">
+          <AppIcon name="refresh" :size="15" />
+        </UiButton>
+        <UiButton variant="primary" size="sm" :loading="uploading" @click="fileInput?.click()">
+          <AppIcon v-if="!uploading" name="upload" :size="14" />
+          {{ uploading ? `上传中 ${uploadName ?? ''}` : '上传资料' }}
+        </UiButton>
         <input
           ref="fileInput"
           type="file"
-          class="visually-hidden"
+          class="hidden-input"
           :accept="SUPPORTED_FILE_ACCEPT"
           @change="onFileSelected"
         />
-      </template>
-    </PageHeader>
+      </div>
+    </header>
 
-    <div class="toolbar">
-      <div class="search-box">
-        <AppIcon name="search" :size="15" />
+    <div class="index-bar">
+      <div class="index-search">
+        <AppIcon name="search" :size="14" class="index-search__icon" />
         <input
           v-model="search"
           type="search"
-          class="search-box__input"
+          class="index-search__input"
           placeholder="搜索文件名…"
-          aria-label="搜索文件"
+          aria-label="搜索资料库"
         />
-        <span v-if="searching" class="spinner spinner--sm" aria-hidden="true" />
       </div>
-      <select v-model="typeFilter" class="select toolbar__select" aria-label="按类型筛选">
-        <option value="">全部类型</option>
+
+      <select v-model="typeFilter" class="select select--compact" aria-label="按格式筛选">
+        <option value="">全部格式</option>
         <option value="pdf">PDF</option>
+        <option value="docx">Word</option>
+        <option value="xlsx">Excel</option>
         <option value="md">Markdown</option>
         <option value="txt">TXT</option>
         <option value="json">JSON</option>
-        <option value="yaml">YAML</option>
         <option value="csv">CSV</option>
-        <option value="html">HTML</option>
-        <option value="css">CSS</option>
       </select>
-      <select v-model="sortBy" class="select toolbar__select" aria-label="排序方式">
-        <option value="updated">最近更新</option>
-        <option value="name">文件名</option>
-        <option value="size">文件大小</option>
-      </select>
-      <span class="toolbar__count">{{ filteredCountLabel }}</span>
+
+      <span class="index-bar__count num">{{ visibleFiles.length }} 个文件</span>
+
+      <div class="index-seg" role="group" aria-label="切换视图">
+        <button
+          type="button"
+          class="index-seg__btn"
+          :class="{ 'index-seg__btn--active': viewMode === 'table' }"
+          title="列表视图"
+          @click="viewMode = 'table'"
+        >
+          <AppIcon name="list" :size="13" />
+        </button>
+        <button
+          type="button"
+          class="index-seg__btn"
+          :class="{ 'index-seg__btn--active': viewMode === 'grid' }"
+          title="画廊卡片视图"
+          @click="viewMode = 'grid'"
+        >
+          <AppIcon name="grid" :size="13" />
+        </button>
+      </div>
     </div>
 
-    <p class="upload-note">
-      支持 PDF / Markdown / TXT / JSON / YAML / CSV / HTML / CSS；其他格式会被明确拒绝，不会静默忽略。
-      <span v-if="uploading && uploadName" class="upload-note__active">正在上传：{{ uploadName }}</span>
-    </p>
-
-    <LoadingState v-if="loading" label="正在加载文件…" />
+    <LoadingState v-if="loading" label="正在加载资料库…" />
 
     <div v-else-if="loadError" class="panel panel--error">
       <AppIcon name="alert" :size="16" />
       <div>
-        <p class="panel--error__title">文件列表加载失败</p>
+        <p class="panel--error__title">资料库加载失败</p>
         <p class="panel--error__desc">{{ loadError }}</p>
       </div>
-      <button type="button" class="btn btn--ghost btn--sm" @click="load">重试</button>
+      <UiButton variant="ghost" size="sm" @click="load">重试</UiButton>
     </div>
 
-    <EmptyState
-      v-else-if="visibleFiles.length === 0 && !hasFilters"
+    <UiEmpty
+      v-else-if="files.length === 0 && !search && !typeFilter"
       icon="library"
-      title="Library 还没有文件"
-      description="上传文档、结构化数据或设计文本，之后可在 Project 和 Task 中引用它们。"
+      title="资料库还是空的"
+      description="上传 PDF、Word、Excel 或 Markdown 文档，即可在任意项目与任务中引用并建立知识库索引。"
     >
-      <button type="button" class="btn btn--primary" :disabled="uploading" @click="pickFile">
-        <AppIcon name="upload" :size="16" />
-        上传第一个文件
-      </button>
-    </EmptyState>
+      <template #actions>
+        <UiButton variant="primary" size="sm" @click="fileInput?.click()">
+          <AppIcon name="upload" :size="14" />
+          上传第一份资料
+        </UiButton>
+      </template>
+    </UiEmpty>
 
-    <EmptyState
-      v-else-if="visibleFiles.length === 0"
-      icon="search"
-      title="没有匹配的文件"
-      description="尝试其他关键词或类型筛选，或清空条件查看全部文件。"
-    >
-      <button type="button" class="btn btn--ghost" @click="search = ''; typeFilter = ''">
-        清空筛选
-      </button>
-    </EmptyState>
-
-    <div v-else class="table-wrap">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>文件</th>
-            <th>类型</th>
-            <th>大小</th>
-            <th>上传时间</th>
-            <th class="table__actions">操作</th>
-          </tr>
-        </thead>
-        <tbody v-stagger>
-          <tr v-for="file in visibleFiles" :key="file.id">
-            <td>
-              <button type="button" class="cell-file" @click="openPreview(file)">
-                <span class="cell-file__icon"><AppIcon name="file" :size="14" /></span>
-                <span class="cell-file__name" :title="file.filename">{{ file.filename }}</span>
-              </button>
-            </td>
-            <td><span class="chip">{{ fileTypeLabel(file.file_type) }}</span></td>
-            <td class="cell-muted">{{ formatBytes(file.size) }}</td>
-            <td class="cell-muted">{{ formatDateTime(file.created_at) }}</td>
-            <td class="table__actions">
-              <button type="button" class="btn btn--ghost btn--sm" @click="deleteTarget = file">删除</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div v-else-if="viewMode === 'grid'" v-stagger class="vault-grid">
+      <article
+        v-for="row in visibleFiles"
+        :key="row.id"
+        class="vault-card"
+        @click="openPreview(row, 'content')"
+      >
+        <div class="vault-card__top">
+          <span class="vault-card__icon" :data-tone="fileTone(row.file_type)">
+            <AppIcon name="file" :size="16" />
+          </span>
+          <UiBadge :tone="fileTone(row.file_type)" mono>{{ fileTypeLabel(row.file_type) }}</UiBadge>
+        </div>
+        <h3 class="cell-file__name vault-card__name" :title="row.filename">{{ row.filename }}</h3>
+        <div class="vault-card__meta num">
+          <span>{{ formatBytes(row.size) }}</span>
+          <span>{{ formatRelative(row.updated_at ?? row.created_at) }}</span>
+        </div>
+        <div class="vault-card__actions" @click.stop>
+          <UiButton variant="secondary" size="sm" @click="openPreview(row, 'chunks')">切片治理</UiButton>
+          <UiButton variant="ghost" size="sm" @click="deleteTarget = row">删除</UiButton>
+        </div>
+      </article>
     </div>
 
-    <Modal
-      :open="previewOpen"
-      :title="previewItem?.filename ?? '文件预览'"
-      width="880px"
-      @close="closePreview"
+    <UiTable
+      v-else
+      :columns="columns"
+      :rows="visibleFiles"
+      :sort-key="sortKey"
+      :sort-dir="sortDir"
+      clickable
+      empty-text="没有匹配的文件"
+      @sort="onSort"
+      @row-click="openPreview($event, 'content')"
     >
-      <div v-if="previewItem" class="preview">
-        <div class="preview-meta">
-          <span class="chip">{{ fileTypeLabel(previewItem.file_type) }}</span>
-          <span class="preview-meta__item">{{ formatBytes(previewItem.size) }}</span>
-          <span class="preview-meta__item">上传于 {{ formatDateTime(previewItem.created_at) }}</span>
-          <span class="preview-meta__item preview-meta__mono">{{ previewItem.mime_type }}</span>
-          <button
-            v-if="previewItem.file_type === 'pdf'"
-            type="button"
-            class="btn btn--ghost btn--sm"
-            @click="openFullPreview"
-          >
-            知识库与切片
-          </button>
-        </div>
-
-        <div v-if="previewDetail && previewDetail.references.length > 0" class="preview-refs">
-          <span class="preview-refs__label">被引用：</span>
-          <span v-for="ref in previewDetail.references" :key="`${ref.kind}-${ref.id}`" class="chip chip--muted">
-            {{ referenceKindLabel(ref.kind) }} · {{ ref.name }}
+      <template #cell-filename="{ row }">
+        <div class="cell-file">
+          <span class="cell-file__badge" :data-tone="fileTone(row.file_type)">
+            <AppIcon name="file" :size="13" />
           </span>
+          <span class="cell-file__name" :title="row.filename">{{ row.filename }}</span>
         </div>
+      </template>
 
-        <div v-if="previewLoading" class="preview-loading">
-          <LoadingState label="正在读取文件内容…" compact />
+      <template #cell-file_type="{ row }">
+        <UiBadge :tone="fileTone(row.file_type)" mono>{{ fileTypeLabel(row.file_type) }}</UiBadge>
+      </template>
+
+      <template #cell-size="{ row }">
+        <span class="cell-muted">{{ formatBytes(row.size) }}</span>
+      </template>
+
+      <template #cell-updated_at="{ row }">
+        <span class="cell-muted">{{ formatRelative(row.updated_at ?? row.created_at) }}</span>
+      </template>
+
+      <template #cell-actions="{ row }">
+        <div class="row-actions" @click.stop>
+          <UiButton variant="ghost" size="sm" @click="openPreview(row, 'chunks')">切片</UiButton>
+          <UiButton variant="ghost" size="sm" @click="deleteTarget = row">删除</UiButton>
         </div>
-
-        <div v-else-if="previewError" class="preview-error">
-          <AppIcon name="alert" :size="16" />
-          <div>
-            <p class="preview-error__title">内容读取失败</p>
-            <p class="preview-error__desc">{{ previewError }}</p>
-          </div>
-          <button type="button" class="btn btn--ghost btn--sm" @click="retryPreview">重试</button>
-        </div>
-
-        <template v-else-if="previewContent">
-          <div v-if="previewContent.truncated" class="notice notice--warning">
-            <AppIcon name="info" :size="15" />
-            <span>文件内容超过展示上限，仅显示前 20,000 个字符。</span>
-          </div>
-          <div class="preview-content">
-            <MarkdownText v-if="previewContent.text.trim()" :text="previewContent.text" />
-            <p v-else class="preview-empty">该文件没有可提取的文本内容。</p>
-          </div>
-        </template>
-
-        <EmptyState
-          v-else
-          icon="file"
-          title="暂无可展示的内容"
-          description="该文件暂时无法生成文本预览。"
-          compact
-        />
-      </div>
-    </Modal>
+      </template>
+    </UiTable>
 
     <FilePreviewModal
-      :file-id="fullPreviewId"
-      @close="fullPreviewId = null"
+      :file-id="previewFileId"
+      :initial-tab="previewTab"
+      @close="previewFileId = null"
     />
 
     <ConfirmDialog
-      :open="deleteTarget !== null"
-      title="删除文件"
-      :message="`确定删除「${deleteTarget?.filename ?? ''}」吗？\n\n删除会影响所有引用该文件的 Project 与 Task；若文件仍被引用，删除会被后端拒绝。`"
+      :open="Boolean(deleteTarget)"
+      title="删除资料"
+      :message="`确定删除「${deleteTarget?.filename ?? ''}」吗？删除后无法恢复。`"
       confirm-label="删除"
       danger
       :busy="deleteBusy"
@@ -440,485 +406,324 @@ onBeforeUnmount(() => {
       @confirm="confirmDelete"
     />
 
-    <Modal
-      :open="conflictOpen"
-      title="无法删除文件"
-      width="560px"
-      @close="conflictOpen = false"
-    >
-      <p class="conflict-message">
-        「{{ conflictFile }}」仍被以下 Project / Task 引用，请先解除关联后再删除。
+    <Modal :open="conflictOpen" title="无法删除：文件仍被引用" width="460px" @close="conflictOpen = false">
+      <p class="conflict-desc">
+        「{{ conflictFile }}」正在被以下对象引用，请先解除关联后再删除：
       </p>
-      <ul v-if="conflictRefs.length > 0" class="conflict-list">
-        <li v-for="ref in conflictRefs" :key="`${ref.kind}-${ref.id}`">
-          <span class="chip">{{ referenceKindLabel(ref.kind) }}</span>
-          <span class="conflict-list__name">{{ ref.name }}</span>
+      <ul class="conflict-list">
+        <li v-for="(refItem, index) in conflictRefs" :key="index" class="conflict-item">
+          <UiBadge>{{ referenceKindLabel(refItem.kind) }}</UiBadge>
+          <span>{{ refItem.name }}</span>
         </li>
       </ul>
-      <p v-else class="conflict-message">
-        后端拒绝了删除操作（409 Conflict），但未返回引用清单。
-      </p>
-      <template #footer>
-        <button type="button" class="btn btn--ghost" @click="conflictOpen = false">知道了</button>
-      </template>
     </Modal>
-
-    <KnowledgeProgressDock :files="files" />
-  </div>
+  </section>
 </template>
-<style scoped>
-/* LibraryView · Aurora Glass
-   A precise instrument: mono micro-headers, hairline rules, glass ledger. */
 
-.library-page {
+<style scoped>
+.index-page {
+  position: relative;
   display: flex;
   flex-direction: column;
+  gap: var(--space-5);
 }
 
-/* -------------------------------- toolbar -------------------------------- */
+.drop-overlay {
+  position: fixed;
+  inset: 20px;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-xl);
+  background: var(--bg-glass-strong);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
 
-.toolbar {
+.drop-overlay__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  text-align: center;
+}
+
+.drop-overlay__card strong {
+  font-size: var(--text-lg);
+  color: var(--text);
+}
+
+.drop-overlay__card span {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.index-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--rule);
+}
+
+.index-head__eyebrow {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--tone-teal);
+}
+
+.index-head__title {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.1;
+}
+
+.index-head__desc {
+  margin: 6px 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.index-head__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hidden-input {
+  display: none;
+}
+
+.index-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.index-search {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
-
-.search-box {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: min(360px, 100%);
+  flex: 1 1 260px;
+  max-width: 360px;
+  height: 36px;
   padding: 0 12px;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--rule-strong);
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-faint);
-  transition:
-    border-color var(--dur-2) var(--ease-soft),
-    background var(--dur-2) var(--ease-soft),
-    box-shadow var(--dur-2) var(--ease-soft);
+  background: var(--bg-paper);
+  box-shadow: var(--shadow-xs);
+  transition: border-color var(--dur-1) var(--ease-soft), box-shadow var(--dur-2) var(--ease-out);
 }
 
-.search-box:hover {
-  border-color: var(--border-strong);
+.index-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.search-box:focus-within {
-  border-color: var(--accent-border);
-  background: rgba(217, 164, 65, 0.06);
-  box-shadow:
-    0 0 0 3px rgba(217, 164, 65, 0.16),
-    0 0 22px -8px rgba(217, 164, 65, 0.5);
+.index-search__icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
 }
 
-.search-box__input {
+.index-search__input {
   flex: 1;
   min-width: 0;
-  height: 38px;
-  border: none;
+  border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--text-sm);
   outline: none;
 }
 
-.search-box__input::placeholder {
+.index-search__input::placeholder {
   color: var(--text-faint);
 }
 
-.toolbar__select {
-  width: auto;
-  min-width: 118px;
-  height: 40px;
-  font-size: 13px;
-}
-
-.toolbar__count {
+.index-bar__count {
   margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-/* upload notice strip */
-
-.upload-note {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 0 0 12px;
-  padding: 9px 13px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-left: 2px solid rgba(217, 164, 65, 0.42);
-  border-radius: var(--radius-xs);
-  background: rgba(255, 255, 255, 0.022);
+  font-size: var(--text-xs);
   color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.65;
 }
 
-.upload-note__active {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  color: var(--aqua);
-  white-space: nowrap;
+.index-seg {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
 }
 
-/* --------------------------------- table --------------------------------- */
-
-.table-wrap {
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  border-radius: var(--radius-lg);
-  background: var(--glass-solid);
-  box-shadow: var(--glass-depth);
-  overflow: hidden;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.table th {
-  padding: 10px 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(255, 255, 255, 0.018);
-  text-align: left;
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
-  color: var(--text-faint);
-  white-space: nowrap;
-}
-
-.table th:first-child,
-.table td:first-child {
-  padding-left: 18px;
-}
-
-.table th:last-child,
-.table td:last-child {
-  padding-right: 18px;
-}
-
-.table td {
-  padding: 10px 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
-  color: var(--text-secondary);
-  vertical-align: middle;
-  transition: background var(--dur-2) var(--ease-soft);
-}
-
-.table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.table tbody tr:hover td {
-  background: rgba(255, 255, 255, 0.035);
-}
-
-.table tbody tr:hover td:first-child {
-  box-shadow: inset 2px 0 0 rgba(217, 164, 65, 0.55);
-}
-
-.table__actions {
-  text-align: right;
-  white-space: nowrap;
-}
-
-/* file cell */
-
-.cell-file {
+.index-seg__btn {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 0;
-  border: none;
+  justify-content: center;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
   background: transparent;
-  font: inherit;
-  color: inherit;
-  text-align: left;
+  color: var(--text-muted);
   cursor: pointer;
 }
 
-.cell-file__icon {
+.index-seg__btn--active {
+  background: var(--bg-paper);
+  color: var(--text);
+  box-shadow: var(--shadow-xs);
+}
+
+.vault-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+  gap: 14px;
+}
+
+.vault-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--bg-paper);
+  box-shadow: var(--shadow-xs), var(--surface-edge);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    transform var(--dur-2) var(--ease-spring);
+}
+
+.vault-card:hover {
+  border-color: var(--tone-teal-border);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+.vault-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vault-card__icon,
+.cell-file__badge {
   display: grid;
   place-items: center;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.vault-card__icon {
+  width: 34px;
+  height: 34px;
+}
+
+.cell-file__badge {
   width: 26px;
   height: 26px;
-  flex-shrink: 0;
-  border: 1px solid rgba(217, 164, 65, 0.16);
-  border-radius: 8px;
-  background: linear-gradient(150deg, rgba(217, 164, 65, 0.16), rgba(217, 164, 65, 0.04));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
-  color: var(--accent-hover);
+  border-radius: 7px;
+}
+
+[data-tone='danger'] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+[data-tone='accent'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+[data-tone='success'] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+[data-tone='violet'] {
+  background: var(--tone-violet-soft);
+  color: var(--tone-violet);
+}
+
+[data-tone='teal'] {
+  background: var(--tone-teal-soft);
+  color: var(--tone-teal);
+}
+
+.vault-card__name {
+  margin: 0;
+  font-size: var(--text-base);
+}
+
+.vault-card__meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.vault-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.cell-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .cell-file__name {
-  max-width: 420px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
-  color: var(--text);
-  transition: color var(--dur-1) var(--ease-soft);
-}
-
-.cell-file:hover .cell-file__name {
-  color: var(--aqua);
 }
 
 .cell-muted {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.03em;
-  color: var(--text-faint);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
 }
 
-/* type badge / chips inside the ledger */
-
-.chip {
+.row-actions {
   display: inline-flex;
   align-items: center;
-  height: 19px;
-  padding: 0 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.055);
+  gap: 4px;
+}
+
+.conflict-desc {
+  margin: 0 0 12px;
+  font-size: var(--text-sm);
   color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-/* destructive action: quiet until the row is engaged */
-
-.table__actions .btn {
-  height: 26px;
-  padding: 0 10px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  box-shadow: none;
-}
-
-.table tbody tr:hover .table__actions .btn {
-  border-color: rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-secondary);
-}
-
-.table__actions .btn:hover,
-.table tbody tr:hover .table__actions .btn:hover {
-  border-color: rgba(251, 113, 133, 0.34);
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-/* ---------------------------- preview modal ------------------------------ */
-
-.preview {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.preview-meta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.preview-meta__item {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  color: var(--text-faint);
-}
-
-.preview-meta__mono {
-  padding: 2px 7px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: var(--radius-xs);
-  background: rgba(255, 255, 255, 0.025);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-muted);
-}
-
-.preview-refs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: 12px;
-  color: var(--text-faint);
-}
-
-.preview-refs__label {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
-  color: var(--text-faint);
-}
-
-.preview-loading {
-  padding: 20px 0;
-}
-
-.preview-error {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid rgba(251, 113, 133, 0.34);
-  border-radius: var(--radius);
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: 13px;
-}
-
-.preview-error p {
-  margin: 0;
-}
-
-.preview-error__title {
-  font-weight: 600;
-}
-
-.preview-error__desc {
-  margin-top: 3px !important;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.preview-error .btn {
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.preview-content {
-  max-height: 56vh;
-  overflow-y: auto;
-  padding: 2px 4px 2px 2px;
-}
-
-.preview-empty {
-  margin: 0;
-  padding: 24px 0;
-  text-align: center;
-  color: var(--text-faint);
-  font-size: 12px;
-}
-
-/* warning notice inside the preview */
-
-.notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 9px 12px;
-  border: 1px solid rgba(251, 191, 36, 0.3);
-  border-radius: var(--radius-sm);
-  background: var(--warning-soft);
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.65;
-}
-
-.notice--warning {
-  border-color: rgba(251, 191, 36, 0.3);
-}
-
-.notice :deep(svg) {
-  flex-shrink: 0;
-  margin-top: 1px;
-  color: var(--warning);
-}
-
-/* --------------------------- conflict dialog ----------------------------- */
-
-.conflict-message {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.7;
 }
 
 .conflict-list {
   list-style: none;
-  margin: 12px 0 0;
-  padding: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.022);
-  max-height: 240px;
-  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.conflict-list li {
+.conflict-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 9px;
-  border-radius: var(--radius-xs);
-  font-size: 13px;
-  transition: background var(--dur-1) var(--ease-soft);
-}
-
-.conflict-list li:hover {
-  background: rgba(255, 255, 255, 0.035);
-}
-
-.conflict-list__name {
-  color: var(--text-secondary);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-@media (max-width: 780px) {
-  .toolbar__count {
-    margin-left: 0;
-  }
-}
-
-.cell-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
-}
-
-.cell-tags .chip {
-  font-size: 10.5px;
+  font-size: var(--text-sm);
+  color: var(--text);
 }
 </style>

@@ -20,14 +20,12 @@ test('home renders combined overview with switchable charts', async ({ page }) =
 test('global tasks page is reachable from navigation', async ({ page }) => {
   await installMockApi(page)
   await page.goto('/')
-  await page.getByRole('link', { name: 'All Tasks' }).click()
+  await page.getByRole('link', { name: '全部任务' }).first().click()
   await expect(page).toHaveURL(/\/tasks$/)
-  await expect(page.getByRole('heading', { name: 'All Tasks' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '新建 Task' }).first()).toBeVisible()
-  await page.getByRole('button', { name: '筛选' }).click()
+  await expect(page.getByRole('heading', { name: '全部任务' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '新建任务' }).first()).toBeVisible()
   await expect(page.getByText('Project 内 Task')).toBeVisible()
   await expect(page.getByText('全局 Task')).toBeVisible()
-  await page.getByRole('button', { name: '清空筛选' }).click()
 })
 
 test('core closed loop: upload file -> create project -> task -> chat -> artifact', async ({
@@ -37,7 +35,7 @@ test('core closed loop: upload file -> create project -> task -> chat -> artifac
 
   // 1) Upload a file into the Global Library.
   await page.goto('/library')
-  await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '资料库' })).toBeVisible()
   await page.locator('input[type="file"]').setInputFiles({
     name: 'e2e-notes.md',
     mimeType: 'text/markdown',
@@ -49,27 +47,24 @@ test('core closed loop: upload file -> create project -> task -> chat -> artifac
 
   // 2) Create a Project and open it.
   await page.goto('/projects')
-  await page.getByRole('button', { name: '新建 Project' }).first().click()
+  await page.getByRole('button', { name: '新建项目' }).first().click()
   await page.getByPlaceholder('例如：Agent Learning').fill('E2E Project')
   await page.getByRole('button', { name: '创建项目' }).click()
   const projectCard = page.locator('.project-card__name', { hasText: 'E2E Project' })
   await expect(projectCard).toBeVisible()
   await projectCard.click()
 
-  // Project Overview is the default tab.
-  await expect(page.getByText('最近活动')).toBeVisible()
+  // Project Dossier opens on Timeline tab.
+  await expect(page.getByRole('tab', { name: '档案时间线' })).toBeVisible()
 
-  // 3) Create a Task from the project and send a chat message.
-  await page.getByRole('tab').filter({ hasText: 'Tasks' }).click()
-  await page.getByRole('button', { name: '新建 Task' }).first().click()
+  // 3) Create a Task from the project dossier rail.
+  await page.getByRole('button', { name: '新建任务' }).first().click()
 
-  // File content is readable directly from Task Settings.
-  await page.getByRole('tab').filter({ hasText: 'Settings' }).click()
+  // File content is directly accessible from the left Sources pane (no tab switching).
   await page.locator('.file-item__main--button').first().click()
   const previewDialog = page.getByRole('dialog')
   await expect(previewDialog).toContainText('E2E Notes')
   await page.keyboard.press('Escape')
-  await page.getByRole('tab').filter({ hasText: 'Chat' }).click()
 
   const composer = page.getByLabel('对话输入框')
   await expect(composer).toBeVisible()
@@ -81,19 +76,18 @@ test('core closed loop: upload file -> create project -> task -> chat -> artifac
   await expect(page.getByText('思路链')).toBeVisible()
   await expect(page.locator('.artifact-receipt')).toContainText('本轮生成了 1 个成果')
 
-  // 4) Open Artifacts from the receipt, preview and download the artifact.
+  // 4) Open Artifacts in the right Inspector pane, preview and download.
   await page.getByRole('button', { name: '查看成果' }).click()
   await expect(page.locator('.artifacts-series__title', { hasText: 'E2E 系列' })).toBeVisible()
   await expect(
     page.locator('.artifacts-preview__title', { hasText: 'E2E 成果' }),
   ).toBeVisible()
 
-  // Artifact can jump back to the exact chat turn that produced it.
+  // Artifact highlights its source message right beside the inspector.
   await page.getByRole('button', { name: '查看来源消息' }).click()
   await expect(page.locator('.chat-message--highlight')).toContainText(
     '这是 Mock 生成的核心闭环成果。',
   )
-  await page.getByRole('tab').filter({ hasText: 'Artifacts' }).click()
 
   const actions = page.locator('.artifacts-preview__actions')
   const downloadPromise = page.waitForEvent('download')
