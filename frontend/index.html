@@ -1,24 +1,40 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#05060b" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f6f5f1" />
     <meta
       name="description"
       content="mousehole — local-first AI workspace. 资料、任务、执行与成果在同一个工作空间里持续积累。"
     />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23090b13'/%3E%3Ccircle cx='16' cy='17.5' r='5' fill='none' stroke='%236ee7ff' stroke-width='2'/%3E%3Cpath d='M10 10.5c1.9-1.6 3.9-2.4 6-2.4s4.1.8 6 2.4' fill='none' stroke='%237aa2ff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2317181c'/%3E%3Cpath d='M9 22V14a7 7 0 0 1 14 0v8' fill='none' stroke='%23f6f5f1' stroke-width='2.1' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16.5' r='3.2' fill='%232554ff'/%3E%3C/svg%3E"
     />
-    <!-- paint the base colour before the stylesheet resolves (no white flash) -->
+    <!-- Apply persisted theme before stylesheet resolves to avoid flash -->
+    <script>
+      ;(function () {
+        try {
+          var saved = localStorage.getItem('mousehole.theme')
+          var theme = saved === 'dark' || saved === 'light' ? saved : 'light'
+          document.documentElement.setAttribute('data-theme', theme)
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#131720' : '#f6f5f1')
+        } catch (e) {}
+      })()
+    </script>
     <style>
-      html,
-      body {
+      html[data-theme='light'],
+      html[data-theme='light'] body {
         margin: 0;
-        background: #05060b;
+        background: #f6f5f1;
+      }
+      html[data-theme='dark'],
+      html[data-theme='dark'] body {
+        margin: 0;
+        background: #131720;
       }
     </style>
     <title>mousehole</title>

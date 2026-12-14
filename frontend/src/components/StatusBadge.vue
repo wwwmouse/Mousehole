@@ -25,6 +25,13 @@ const tone = computed(() => {
   return 'neutral'
 })
 
+const isLive = computed(
+  () =>
+    props.status === 'processing' ||
+    props.status === 'pending' ||
+    props.status === 'running',
+)
+
 const text = computed(() => {
   if (props.label) return props.label
   if (props.kind === 'project') return projectStatusLabel(props.status)
@@ -34,65 +41,69 @@ const text = computed(() => {
 </script>
 
 <template>
-  <span class="status-badge" :data-tone="tone">
+  <span class="status-badge" :data-tone="tone" :class="{ 'status-badge--live': isLive }">
     <span v-if="dot" class="status-badge__dot" aria-hidden="true" />
     {{ text }}
   </span>
 </template>
+
 <style scoped>
 .status-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 9px;
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
   color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  line-height: 18px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1;
   white-space: nowrap;
 }
 
 .status-badge__dot {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: currentColor;
-  box-shadow: 0 0 8px 1px currentColor;
-  opacity: 0.9;
+  flex-shrink: 0;
+}
+
+.status-badge--live .status-badge__dot {
+  animation: pulse-soft 1.4s ease-in-out infinite;
 }
 
 .status-badge[data-tone='active'] {
-  color: #e6b659;
-  border-color: rgba(217, 164, 65, 0.34);
-  background: rgba(217, 164, 65, 0.12);
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .status-badge[data-tone='success'] {
-  color: #86efac;
-  border-color: rgba(74, 222, 128, 0.32);
-  background: rgba(74, 222, 128, 0.1);
+  color: var(--success);
+  border-color: var(--success-border);
+  background: var(--success-soft);
 }
 
 .status-badge[data-tone='warning'] {
-  color: #fcd34d;
-  border-color: rgba(251, 191, 36, 0.32);
-  background: rgba(251, 191, 36, 0.1);
+  color: var(--warning);
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
 }
 
 .status-badge[data-tone='danger'] {
-  color: #fda4af;
-  border-color: rgba(251, 113, 133, 0.32);
-  background: rgba(251, 113, 133, 0.1);
+  color: var(--danger);
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
 }
 
 .status-badge[data-tone='muted'] {
-  color: var(--text-faint);
-  border-color: rgba(255, 255, 255, 0.07);
-  background: rgba(255, 255, 255, 0.025);
+  color: var(--text-muted);
+  border-color: var(--rule);
+  background: var(--bg-subtle);
 }
 
 .status-badge[data-tone='neutral'] {

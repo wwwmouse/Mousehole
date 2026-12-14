@@ -31,7 +31,7 @@ function getObserver(): IntersectionObserver {
         observer?.unobserve(entry.target)
       }
     },
-    { threshold: 0.1, rootMargin: '0px 0px -6% 0px' },
+    { threshold: 0.01, rootMargin: '0px 0px 120px 0px' },
   )
   return observer
 }

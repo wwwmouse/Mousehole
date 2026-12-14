@@ -1,149 +1,217 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+
+import { useAppStore } from '@/stores/app'
+import { useKnowledgeStore } from '@/stores/knowledge'
+
 /**
- * Ambient sky: aurora blobs, technical grid, pointer torch and vignette.
- *
- * Everything here is decorative, pointer-transparent and painted below the UI
- * layer. It must never get `filter`, `opacity < 1` or `mix-blend-mode` on an
- * ancestor of glass panels, otherwise backdrop-filter silently dies.
+ * Dual-register ambient studio backdrop:
+ * - Uses component class binding for theme (never `:global(html[data-theme])`
+ *   in scoped CSS, which Vue's compiler can mis-target onto `<html>`).
+ * - Expressive drifting skylight mesh on Today / overview pages.
+ * - Calm, low-distraction surface on Task reading workbench.
+ * - Subtle top live sweep when AI streaming or local RAG/OCR jobs run.
  */
+const route = useRoute()
+const app = useAppStore()
+const knowledge = useKnowledgeStore()
+
+const isReadingMode = computed(() => route.name === 'task')
+const isExpressive = computed(() => route.name === 'home')
+const isDark = computed(() => app.theme === 'dark')
+const isLive = computed(() => app.aiActivity || knowledge.hasActive)
 </script>
 
 <template>
-  <div class="sky" aria-hidden="true">
-    <div class="sky__aurora">
-      <span class="sky__blob sky__blob--indigo" />
-      <span class="sky__blob sky__blob--cyan" />
-      <span class="sky__blob sky__blob--magenta" />
-    </div>
-    <div class="sky__grid" />
-    <div class="sky__horizon" />
-    <div class="sky__vignette" />
+  <div
+    class="atelier-ambient"
+    :class="{
+      'atelier-ambient--dark': isDark,
+      'atelier-ambient--expressive': isExpressive,
+      'atelier-ambient--reading': isReadingMode,
+      'atelier-ambient--live': isLive,
+    }"
+    aria-hidden="true"
+  >
+    <div class="atelier-ambient__orb atelier-ambient__orb--one" />
+    <div class="atelier-ambient__orb atelier-ambient__orb--two" />
+    <div class="atelier-ambient__orb atelier-ambient__orb--three" />
+    <div class="atelier-ambient__grain" />
+    <div class="atelier-ambient__live-beam" />
   </div>
 </template>
 
 <style scoped>
-.sky {
+.atelier-ambient {
   position: fixed;
   inset: 0;
   z-index: 0;
-  overflow: hidden;
   pointer-events: none;
-  isolation: isolate;
-  background:
-    radial-gradient(120% 70% at 50% -18%, rgba(217, 164, 65, 0.16), transparent 62%),
-    linear-gradient(180deg, #070810 0%, #05060b 48%, #04050a 100%);
+  overflow: hidden;
+  background: var(--bg);
+  transition: background-color var(--dur-3) var(--ease-soft);
 }
 
-.sky__aurora {
+.atelier-ambient__orb {
   position: absolute;
-  inset: 0;
-  contain: strict;
-}
-
-.sky__blob {
-  position: absolute;
-  width: 58vmax;
-  height: 58vmax;
   border-radius: 50%;
-  filter: blur(72px);
-  mix-blend-mode: screen;
-  will-change: transform;
-}
-
-.sky__blob--indigo {
-  top: -26vmax;
-  left: -14vmax;
-  background: radial-gradient(circle at 50% 50%, rgba(217, 164, 65, 0.62), transparent 62%);
-  opacity: 0.55;
-  animation: drift-a 68s ease-in-out infinite;
-}
-
-.sky__blob--cyan {
-  right: -20vmax;
-  top: 8vmax;
-  background: radial-gradient(circle at 50% 50%, rgba(217, 164, 65, 0.5), transparent 62%);
+  filter: blur(88px);
   opacity: 0.45;
-  animation: drift-b 94s ease-in-out infinite;
+  will-change: transform, opacity;
+  transition: opacity 600ms var(--ease-soft);
 }
 
-.sky__blob--magenta {
-  left: 18vmax;
-  bottom: -34vmax;
-  width: 48vmax;
-  height: 48vmax;
-  background: radial-gradient(circle at 50% 50%, rgba(193, 145, 47, 0.42), transparent 64%);
-  opacity: 0.4;
-  animation: drift-c 126s ease-in-out infinite;
-}
-
-@keyframes drift-a {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(7vmax, 6vmax, 0) scale(1.14);
-  }
-}
-
-@keyframes drift-b {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1.06);
-  }
-  50% {
-    transform: translate3d(-8vmax, 5vmax, 0) scale(0.94);
-  }
-}
-
-@keyframes drift-c {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(-6vmax, -7vmax, 0) scale(1.1);
-  }
-}
-
-.sky__grid {
-  position: absolute;
-  inset: -10%;
-  background-image:
-    linear-gradient(to right, rgba(148, 178, 255, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 178, 255, 0.055) 1px, transparent 1px);
-  background-size: 64px 64px;
-  mask-image: radial-gradient(ellipse 70% 55% at 50% 0%, #000 0%, transparent 78%);
-  -webkit-mask-image: radial-gradient(ellipse 70% 55% at 50% 0%, #000 0%, transparent 78%);
-  transform: perspective(900px) rotateX(0deg);
-}
-
-.sky__horizon {
-  position: absolute;
-  left: 50%;
-  top: -32vmax;
-  width: 120vmax;
-  height: 60vmax;
-  transform: translateX(-50%);
+/* Light theme: airy daylight skylight wash */
+.atelier-ambient__orb--one {
+  top: -18%;
+  left: 14%;
+  width: 58vw;
+  height: 46vh;
   background: radial-gradient(
-    ellipse at 50% 50%,
-    rgba(110, 160, 255, 0.13),
-    transparent 60%
+    circle,
+    rgba(37, 84, 255, 0.14),
+    rgba(108, 71, 255, 0.05) 55%,
+    transparent 74%
   );
-  filter: blur(30px);
+  animation: drift-one 20s ease-in-out infinite alternate;
 }
 
-.sky__vignette {
+.atelier-ambient__orb--two {
+  top: 2%;
+  right: -10%;
+  width: 48vw;
+  height: 46vh;
+  background: radial-gradient(
+    circle,
+    rgba(14, 138, 100, 0.11),
+    rgba(11, 123, 148, 0.04) 55%,
+    transparent 74%
+  );
+  animation: drift-two 24s ease-in-out infinite alternate;
+}
+
+.atelier-ambient__orb--three {
+  bottom: -22%;
+  left: 26%;
+  width: 52vw;
+  height: 40vh;
+  background: radial-gradient(circle, rgba(108, 71, 255, 0.085), transparent 72%);
+  animation: drift-three 28s ease-in-out infinite alternate;
+}
+
+/* Dark theme: luminous slate-blue & jade mist */
+.atelier-ambient--dark .atelier-ambient__orb--one {
+  background: radial-gradient(
+    circle,
+    rgba(104, 144, 255, 0.22),
+    rgba(167, 139, 250, 0.08) 55%,
+    transparent 74%
+  );
+}
+
+.atelier-ambient--dark .atelier-ambient__orb--two {
+  background: radial-gradient(
+    circle,
+    rgba(61, 209, 156, 0.14),
+    rgba(73, 200, 224, 0.06) 55%,
+    transparent 74%
+  );
+}
+
+.atelier-ambient--dark .atelier-ambient__orb--three {
+  background: radial-gradient(circle, rgba(167, 139, 250, 0.13), transparent 72%);
+}
+
+/* Expressive mode (Today welcome screen): richer living light */
+.atelier-ambient--expressive .atelier-ambient__orb {
+  opacity: 0.92;
+}
+
+/* Precision reading mode (Task workbench): ultra-calm, almost invisible */
+.atelier-ambient--reading .atelier-ambient__orb {
+  opacity: 0.16;
+  animation-play-state: paused;
+}
+
+/* Subtle tactile paper grain */
+.atelier-ambient__grain {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(130% 100% at 50% 0%, transparent 42%, rgba(2, 3, 8, 0.55) 100%),
-    linear-gradient(180deg, transparent 70%, rgba(2, 3, 8, 0.5));
+  opacity: 0.022;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+.atelier-ambient--dark .atelier-ambient__grain {
+  opacity: 0.03;
+}
+
+/* Living top activity beam when AI / RAG / OCR is computing locally */
+.atelier-ambient__live-beam {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  opacity: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--accent) 28%,
+    var(--tone-violet) 52%,
+    var(--tone-emerald) 76%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  transition: opacity 320ms var(--ease-soft);
+}
+
+.atelier-ambient--live .atelier-ambient__live-beam {
+  opacity: 0.95;
+  animation: live-sweep 2.4s linear infinite;
+}
+
+@keyframes drift-one {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(5%, 7%, 0) scale(1.1);
+  }
+}
+
+@keyframes drift-two {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(-6%, 5%, 0) scale(1.12);
+  }
+}
+
+@keyframes drift-three {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(5%, -5%, 0) scale(1.08);
+  }
+}
+
+@keyframes live-sweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sky__blob {
-    animation: none;
+  .atelier-ambient__orb,
+  .atelier-ambient__live-beam {
+    animation: none !important;
   }
 }
 </style>

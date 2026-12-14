@@ -15,8 +15,10 @@ export interface Toast {
 }
 
 export type WorkspaceState = 'idle' | 'loading' | 'ready' | 'error'
+export type ThemeMode = 'light' | 'dark'
 
 const SIDEBAR_KEY = 'mousehole.sidebar.collapsed'
+const THEME_KEY = 'mousehole.theme'
 const TOAST_LIMIT = 5
 
 function readCollapsed(): boolean {
@@ -35,6 +37,23 @@ function persistCollapsed(value: boolean): void {
   }
 }
 
+function readTheme(): ThemeMode {
+  try {
+    const saved = window.localStorage.getItem(THEME_KEY)
+    if (saved === 'dark' || saved === 'light') return saved
+  } catch {
+    /* ignore */
+  }
+  return 'light'
+}
+
+function applyThemeDom(theme: ThemeMode): void {
+  if (typeof document === 'undefined') return
+  document.documentElement.setAttribute('data-theme', theme)
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#0e1117' : '#f6f5f1')
+}
+
 export const useAppStore = defineStore('app', () => {
   const workspaces = ref<Workspace[]>([])
   const activeWorkspaceId = ref<string | null>(null)
@@ -42,8 +61,12 @@ export const useAppStore = defineStore('app', () => {
   const workspaceError = ref<string | null>(null)
 
   const sidebarCollapsed = ref(readCollapsed())
+  const theme = ref<ThemeMode>(readTheme())
+  const aiActivity = ref(false)
   const toasts = ref<Toast[]>([])
   let toastSeq = 0
+
+  applyThemeDom(theme.value)
 
   const currentWorkspace = computed<Workspace | null>(
     () => workspaces.value.find((item) => item.id === activeWorkspaceId.value) ?? null,
@@ -81,6 +104,24 @@ export const useAppStore = defineStore('app', () => {
     persistCollapsed(sidebarCollapsed.value)
   }
 
+  function setTheme(next: ThemeMode): void {
+    theme.value = next
+    applyThemeDom(next)
+    try {
+      window.localStorage.setItem(THEME_KEY, next)
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function toggleTheme(): void {
+    setTheme(theme.value === 'light' ? 'dark' : 'light')
+  }
+
+  function setAiActivity(active: boolean): void {
+    aiActivity.value = active
+  }
+
   function dismissToast(id: number): void {
     toasts.value = toasts.value.filter((toast) => toast.id !== id)
   }
@@ -103,11 +144,16 @@ export const useAppStore = defineStore('app', () => {
     workspaceState,
     workspaceError,
     sidebarCollapsed,
+    theme,
+    aiActivity,
     toasts,
     currentWorkspace,
     loadWorkspace,
     renameWorkspace,
     toggleSidebar,
+    setTheme,
+    toggleTheme,
+    setAiActivity,
     notify,
     notifyError,
     dismissToast,

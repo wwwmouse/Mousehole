@@ -11,10 +11,12 @@ const html = computed(() => renderMarkdown(props.text))
 <template>
   <div class="md-content" v-html="html" />
 </template>
+
 <style scoped>
+/* Precision Reading Register: calm, editorial, zero distraction */
 .md-content {
-  font-size: 13.5px;
-  line-height: 1.75;
+  font-size: 14.5px;
+  line-height: 1.78;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
@@ -25,7 +27,7 @@ const html = computed(() => renderMarkdown(props.text))
 .md-content :deep(h4),
 .md-content :deep(h5),
 .md-content :deep(h6) {
-  margin: 18px 0 8px;
+  margin: 22px 0 10px;
   color: var(--text);
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -39,25 +41,27 @@ const html = computed(() => renderMarkdown(props.text))
 }
 
 .md-content :deep(h1) {
-  font-size: 20px;
+  font-size: 22px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
 }
 
 .md-content :deep(h2) {
-  font-size: 17px;
+  font-size: 18px;
 }
 
 .md-content :deep(h3) {
-  font-size: 15px;
+  font-size: 15.5px;
 }
 
 .md-content :deep(h4),
 .md-content :deep(h5),
 .md-content :deep(h6) {
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .md-content :deep(p) {
-  margin: 0 0 10px;
+  margin: 0 0 12px;
 }
 
 .md-content :deep(p:last-child) {
@@ -66,12 +70,12 @@ const html = computed(() => renderMarkdown(props.text))
 
 .md-content :deep(ul),
 .md-content :deep(ol) {
-  margin: 0 0 12px;
-  padding-left: 20px;
+  margin: 0 0 14px;
+  padding-left: 22px;
 }
 
 .md-content :deep(li) {
-  margin-bottom: 5px;
+  margin-bottom: 6px;
 }
 
 .md-content :deep(li::marker) {
@@ -79,12 +83,12 @@ const html = computed(() => renderMarkdown(props.text))
 }
 
 .md-content :deep(blockquote) {
-  margin: 12px 0;
-  padding: 8px 14px;
-  border-left: 2px solid rgba(230, 182, 89, 0.45);
-  border-radius: 0 8px 8px 0;
-  background: rgba(217, 164, 65, 0.05);
-  color: var(--text-muted);
+  margin: 14px 0;
+  padding: 10px 16px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--quote-bg);
+  color: var(--text-secondary);
 }
 
 .md-content :deep(blockquote p:last-child) {
@@ -92,32 +96,31 @@ const html = computed(() => renderMarkdown(props.text))
 }
 
 .md-content :deep(code) {
-  padding: 1px 5px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 5px;
-  background: rgba(0, 0, 0, 0.35);
+  padding: 1.5px 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-xs);
+  background: var(--code-bg);
   font-family: var(--font-mono);
-  font-size: 12px;
-  color: #b9edff;
+  font-size: 0.88em;
+  color: var(--code-inline-text);
 }
 
 .md-content :deep(pre.md-code) {
-  margin: 0 0 14px;
-  padding: 12px 14px;
+  margin: 0 0 16px;
+  padding: 14px 16px;
   overflow-x: auto;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 10px;
-  background: rgba(4, 6, 12, 0.72);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  line-height: 1.6;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--code-block-bg);
+  line-height: 1.65;
 }
 
 .md-content :deep(pre.md-code code) {
   padding: 0;
   border: 0;
   background: none;
-  font-size: 12px;
-  color: #c8d6f5;
+  font-size: 12.5px;
+  color: var(--code-block-text);
   white-space: pre;
 }
 
@@ -127,49 +130,43 @@ const html = computed(() => renderMarkdown(props.text))
 }
 
 .md-content :deep(hr) {
-  margin: 18px 0;
+  margin: 22px 0;
   border: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--rule);
 }
 
 .md-content :deep(.md-table-wrap) {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   overflow-x: auto;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 10px;
-  background: rgba(4, 6, 12, 0.5);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--bg-paper);
 }
 
 .md-content :deep(.md-table) {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .md-content :deep(.md-table th) {
-  padding: 8px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(217, 164, 65, 0.07);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  color: var(--text-muted);
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--rule-strong);
+  background: var(--bg-subtle);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text);
   text-align: left;
   white-space: nowrap;
 }
 
 .md-content :deep(.md-table td) {
-  padding: 8px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--rule);
   color: var(--text-secondary);
-  vertical-align: top;
 }
 
-.md-content :deep(.md-table tbody tr:last-child td) {
+.md-content :deep(.md-table tr:last-child td) {
   border-bottom: 0;
-}
-
-.md-content :deep(.md-table tbody tr:hover td) {
-  background: rgba(255, 255, 255, 0.025);
 }
 </style>
