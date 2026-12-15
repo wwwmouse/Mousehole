@@ -1,8 +1,8 @@
 # ARCHITECTURE.md — mousehole 系统架构
 
-**文档版本：** v0.6.0（Phase 8：正式版 UI）
+**文档版本：** v0.6.1（Phase 8：正式版 UI 补丁）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-14
+**最后更新：** 2026-12-15
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）、`AGENTS.md`（工程约束）。
 
@@ -572,7 +572,7 @@ api/v1
 
 - SQLite：**241 passed**（`pytest -m "not postgres"`）。
 - Postgres：**62 passed**（需要一次性测试库；`scripts/test.ps1 -Postgres`，Phase 7 收口记录）。
-- 前端：单元测试 **98 passed**（Vitest）、Playwright E2E 核心闭环通过（Mock API）。
+- 前端：单元测试 **99 passed**（Vitest）、Playwright E2E 核心闭环通过（3 passed，1 skipped: real-model；Mock API）。
 - 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期、UI 原语与 Markdown 渲染）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py`、`tests/unit/ui.spec.ts`、`tests/unit/markdown.spec.ts` 是示例。
 
 ---

@@ -9,7 +9,7 @@ mousehole 是**面向个人用户的 Local-first AI Workspace**，不是聊天�
 骨架：Workspace → Project → Task → Execution → Artifact；File 提供资料，Conversation 记录交流。
 MVP 只验证一条闭环：建 Project → 传多份文档 → 建 Task → AI 分析 → 存 Markdown Artifact → 重启后仍可复用。
 
-当前状态：**v0.6.0 已交付**（Phase 8「正式版 UI（Atelier UI 2.0）」）：Alabaster Studio（浅色默认）+ Obsidian Slate（暗色）双主题设计系统、双动效语域、基础组件原语库、命令面板（`Ctrl+K`）、后台任务中心、三栏任务工作台、全局成果馆与只读索引接口 `GET /api/v1/artifacts`、PDF 解析构成可视化与 Markdown 增强。post-MVP 的规划与验收记录在 `docs/ROADMAP.md`；已交付阶段的完整规格归档在 `docs/archive/phase-N/`；难逆决策记 `docs/adr/`；版本变更记 `docs/CHANGELOG.md`。
+当前状态：**v0.6.1 已交付**（Phase 8「正式版 UI（Atelier UI 2.0）」补丁收口）：Alabaster Studio（浅色默认）+ Obsidian Slate（暗色）双主题设计系统、双动效语域、基础组件原语库、命令面板（`Ctrl+K`）、后台任务中心、三栏任务工作台、全局成果馆与只读索引接口 `GET /api/v1/artifacts`、PDF 解析构成可视化与 Markdown 增强，以及索引/OCR 并发租约稳定性和 UI 收口。post-MVP 的规划与验收记录在 `docs/ROADMAP.md`；已交付阶段的完整规格归档在 `docs/archive/phase-N/`；难逆决策记 `docs/adr/`；版本变更记 `docs/CHANGELOG.md`。
 MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPMENT_PLAN`）已归档冻结在 `docs/archive/mvp/`，只读；`ARCHITECTURE` / `DATA_MODEL` 为技术现状文档，可包含已确认但尚未实现的阶段增量（必须标注"未实现"），阶段交付后回填实装补充。
 
 ## 2. 开工前必读（按顺序）
@@ -22,7 +22,7 @@ MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPME
 
 历史文档：`docs/archive/mvp/`（MVP 只读归档）、`docs/archive/phase-N/`（已交付阶段，冻结）；版本变更：`docs/CHANGELOG.md`。
 
-> 文档版本跟随最近交付阶段：当前为 `v0.6.0`；living 文档已按 Phase 8 交付回填。
+> 文档版本跟随最近交付阶段：当前为 `v0.6.1`；living 文档已按 Phase 8 交付及补丁收口回填。
 
 只做当前 Phase 的事。不属于本 Phase 的"顺手改进"一律不做，最多记入待办。
 

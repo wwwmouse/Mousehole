@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from sqlalchemy import text
 
 from app.api.deps import DbSession
@@ -11,10 +11,15 @@ router = APIRouter()
 
 
 @router.get("/health")
-def health(db: DbSession) -> dict:
+def health(request: Request, db: DbSession) -> dict:
     database = "ok"
     try:
         db.execute(text("SELECT 1"))
     except Exception:  # pragma: no cover - depends on runtime environment
         database = "unavailable"
-    return {"status": "ok", "app": "mousehole", "version": "0.1.0", "database": database}
+    return {
+        "status": "ok",
+        "app": "mousehole",
+        "version": request.app.version,
+        "database": database,
+    }

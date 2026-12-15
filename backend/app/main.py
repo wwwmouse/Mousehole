@@ -67,7 +67,7 @@ def create_app() -> FastAPI:
     configure_logging(settings.log_level)
     app = FastAPI(
         title="mousehole API",
-        version="0.6.0",
+        version="0.6.1",
         description="Local-first AI workspace backend",
         lifespan=lifespan,
     )

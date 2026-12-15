@@ -1,7 +1,7 @@
 # ROADMAP.md — mousehole 演进路线
 
-**文档版本：** v0.6.0（Phase 8：正式版 UI）
-**状态：** Phase 8（v0.6.0）正式版 UI（Atelier UI 2.0）已交付；浅/暗双主题、双动效语域、三栏工作台、命令面板、后台任务中心、成果馆与 PDF 解析构成可视化已收口；15 条固定评测 Recall@20 86.7%、context recall 93.3%（v0.5.1 基线）
+**文档版本：** v0.6.1（Phase 8：正式版 UI 补丁收口）
+**状态：** v0.6.1（Phase 8 补丁版）已交付；在 v0.6.0 正式版 UI 基础上完成 PDF 索引/OCR 并发与租约修复、单一「开始索引」入口编排、Home 极简开工台及全站文案排版收口；15 条固定评测 Recall@20 86.7%、context recall 93.3%（v0.5.1 基线）
 **定位：** 只写「接下来做什么」与「已交付阶段的一句话结果」。完整阶段规格见 `docs/archive/phase-N/`，决策理由见 `docs/adr/`，每版变更见 `docs/CHANGELOG.md`。
 
 ---
@@ -33,10 +33,11 @@ mousehole 是面向个人用户的 **Local-first AI Workspace**：让资料、�
 | `v0.5.0` | Phase 7 | 知识库与数据治理 | 首发：Word/Excel 接入；Markdown 统一表示与结构分块；可恢复队列与页级进度；切片 HITL；QA 补丁与重索引保留人工结果 | `50415ac` | 已完成 |
 | `v0.5.1` | Phase 7 | 知识库与数据治理 | 补丁：向量 + 词法混合召回（RRF）、RRF k 可配、ChatPanel/FilePreviewModal 拆分、Docker 上传上限对齐 | `3b5cd56` | 已完成 |
 | `v0.6.0` | Phase 8 | 正式版 UI（Atelier UI 2.0） | Alabaster Studio / Obsidian Slate 双主题、双动效语域、自托管字体与 `lucide-vue-next` 图标、UI 原语库、命令面板（`Ctrl+K`）、后台任务中心、三栏工作台、全局成果馆（`GET /api/v1/artifacts`）、PDF 解析构成可视化与 Markdown 增强 | `b17e4bc` | 已完成 |
+| `v0.6.1` | Phase 8 补丁 | 索引并发稳定性与 UI 收口 | 索引与页面准备合并单一入口、Worker 租约保护与心跳保活、Home 极简开工台与全宽 7 日统计、成果馆 4 列排版与全站文案一致性修正 | `4a38187` | 已完成 |
 | `v0.7.0` | Phase 9 | 集成与自动化（候选） | Office 导出、只读 MCP、GitHub/仓库分析、IDE/CLI 导出、外部 Agent 接入 | — | 未排期 |
 | `v0.8.0` | Phase 10 | 能力体系（候选） | Skill 版本/组合、轻量 Workflow 模板、Mini Eval、成本报表、`save_skill` 自动化 | — | 未排期 |
 
-> v0.5.1 是 Phase 7 的补丁版本，主题仍为「知识库与数据治理」；补丁明细见 [CHANGELOG](CHANGELOG.md)。
+> v0.5.1（Phase 7 补丁）与 v0.6.1（Phase 8 补丁）分别沿用对应阶段主题；补丁明细见 [CHANGELOG](CHANGELOG.md)。
 
 ---
 
@@ -50,7 +51,7 @@ mousehole 是面向个人用户的 **Local-first AI Workspace**：让资料、�
 | Phase 7 | v0.5.0 | 知识库与数据治理：Word/Excel、Markdown 结构分块、可恢复队列、切片 HITL | [archive/phase-7](archive/phase-7/README.md) |
 | Phase 8 | v0.6.0 | 正式版 UI（Atelier UI 2.0）：双主题、双动效语域、三栏工作台、命令面板、成果馆、PDF 解析构成可视化 | [archive/phase-8](archive/phase-8/README.md) |
 
-> v0.5.1 为 Phase 7 的补丁版本（主题不变），明细见 [CHANGELOG](CHANGELOG.md#051---2026-12-13)。
+> v0.5.1（Phase 7 补丁）与 v0.6.1（Phase 8 补丁）明细见 [CHANGELOG](CHANGELOG.md#061---2026-12-15)。
 
 ---
 

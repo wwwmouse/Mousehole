@@ -2,7 +2,7 @@
 
 > 面向个人用户的 **Local-first AI Workspace**：把资料、任务、执行过程和成果沉淀在同一个持续存在的工作空间里。
 
-**状态：v0.6.0 已交付（Phase 8「正式版 UI」）：Alabaster Studio / Obsidian Slate 双主题工作室、双动效语域、全局命令面板（`Ctrl+K`）、后台任务中心、三栏任务工作台、全局成果馆与 PDF 解析构成可视化。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)。
+**状态：v0.6.1 已交付（Phase 8「正式版 UI」）：Alabaster Studio / Obsidian Slate 双主题工作室、双动效语域、全局命令面板（`Ctrl+K`）、后台任务中心、三栏任务工作台、全局成果馆与 PDF 解析构成可视化。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)，变更记录见 [CHANGELOG](docs/CHANGELOG.md)。
 
 ## 核心闭环
 
@@ -113,7 +113,7 @@ $env:TEST_DATABASE_URL="postgresql+pg8000://mousehole:mousehole@localhost:5433/m
 # 前端构建与单测
 cd ..\frontend
 npm run build
-npm run test:unit                                     # 当前 98 passed
+npm run test:unit                                     # 当前 99 passed
 
 # Playwright E2E（Mock API，不调用真实模型；支持启动本地 vite preview 后指定 PLAYWRIGHT_BASE_URL）
 npm run test:e2e                                      # 当前 3 passed（1 skipped: real-model）
@@ -133,7 +133,7 @@ E2E 默认使用系统 Edge（`channel: 'msedge'`）；无 Edge 时执行 `npx p
 - 三栏 Task 工作台：左侧可用资料与比例构成条 + 快捷任务切换，中间 SSE 流式对话与 Markdown 代码块复制，右侧可拖拽成果检查器（支持全屏禅模式阅读）；
 - Execution：确定性 Pipeline、状态/阶段进度、取消、文件快照、失败显式；
 - Artifact：独立版本化成果与全局成果馆（`/artifacts`），支持导出至资料库、下载 Markdown 与删除；
-- Home 今日工作室（7 天活跃/Token 切换柱状图）、Project 档案时间线、Library 拖放上传与筛选排序；
+- Home 今日工作室（极简开工台 + 2×2 继续工作卡片 + 全宽 7 日活跃/Token 切换柱状图）、Project 档案时间线、Library 拖放上传与筛选排序；
 - Docker 生产/开发交付、数据持久化、备份恢复、Playwright E2E。
 
 ## 文档
