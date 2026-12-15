@@ -59,6 +59,22 @@ function buildCodeBlock(codeLines: string[], lang: string): string {
   ].join('')
 }
 
+/**
+ * Strip a leading `# Title` line when it duplicates the enclosing card/drawer heading.
+ */
+export function stripDuplicateHeading(content: string, title: string): string {
+  const trimmedTitle = title.trim()
+  if (!content || !trimmedTitle) return content
+  const lines = content.replace(/\r\n?/g, '\n').split('\n')
+  const firstIdx = lines.findIndex((line) => line.trim() !== '')
+  if (firstIdx === -1) return content
+  const match = /^#\s+(.+?)\s*$/.exec(lines[firstIdx])
+  if (match && match[1].trim() === trimmedTitle) {
+    return lines.slice(firstIdx + 1).join('\n').replace(/^\n+/, '')
+  }
+  return content
+}
+
 export function renderMarkdown(source: string): string {
   const escaped = escapeHtml(source.replace(/\r\n?/g, '\n'))
   const lines = escaped.split('\n')

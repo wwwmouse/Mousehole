@@ -262,7 +262,7 @@ onMounted(() => void load())
     <header class="index-head">
       <div>
         <h1 class="index-head__title font-display">技能库</h1>
-        <p class="index-head__desc">可复用的分析指令、System Prompt 与参考资料包，可在任意任务中按需引用。</p>
+        <p class="index-head__desc">可复用的分析指令、系统提示词与参考资料包，可在任意任务中按需引用。</p>
       </div>
       <div class="index-head__actions">
         <UiButton variant="primary" size="sm" @click="openCreate">
@@ -335,7 +335,7 @@ onMounted(() => void load())
               <h2 class="detail-head__title">{{ selectedSkill.name }}</h2>
               <UiBadge v-if="selectedSkill.is_builtin" tone="accent">内置技能</UiBadge>
             </div>
-            <p class="detail-head__meta num">更新于 {{ formatDateTime(selectedSkill.updated_at) }}</p>
+            <p class="detail-head__meta">更新于 <span class="num">{{ formatDateTime(selectedSkill.updated_at) }}</span></p>
           </div>
           <div class="detail-head__actions">
             <UiButton variant="secondary" size="sm" @click="openEdit(selectedSkill)">

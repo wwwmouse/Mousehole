@@ -8,7 +8,7 @@ import Modal from '@/components/Modal.vue'
 import { listFiles } from '@/api/endpoints'
 import type { FileItem } from '@/api/types'
 import { errorMessage } from '@/utils/errors'
-import { fileTypeLabel, formatBytes, formatDate } from '@/utils/format'
+import { fileTypeLabel, formatBytes, formatShortDate } from '@/utils/format'
 
 const props = withDefaults(
   defineProps<{
@@ -19,7 +19,7 @@ const props = withDefaults(
     confirmLabel?: string
   }>(),
   {
-    title: '从 Library 选择文件',
+    title: '从资料库选择文件',
     description: '选择只建立引用关系，不会复制或移动原始文件。',
     excludeIds: () => [],
     confirmLabel: '添加',
@@ -132,8 +132,8 @@ function onClose(): void {
         <EmptyState
           v-else-if="visibleFiles.length === 0"
           icon="file"
-          :title="search ? '没有匹配的文件' : 'Library 中还没有文件'"
-          :description="search ? '尝试其他关键词，或先在 Library 上传文件。' : '请先在 Library 上传文档、结构化数据或设计文本文件。'"
+          :title="search ? '没有匹配的文件' : '资料库中还没有文件'"
+          :description="search ? '尝试其他关键词，或先前往资料库上传文件。' : '请先在资料库上传文档、表格或纯文本文件。'"
           compact
         />
         <ul v-else class="file-rows">
@@ -154,7 +154,7 @@ function onClose(): void {
               <span class="file-row__main">
                 <span class="file-row__name" :title="file.filename">{{ file.filename }}</span>
                 <span class="file-row__meta">
-                  {{ fileTypeLabel(file.file_type) }} · {{ formatBytes(file.size) }} · {{ formatDate(file.created_at) }}
+                  {{ fileTypeLabel(file.file_type) }} · {{ formatBytes(file.size) }} · <span class="num">{{ formatShortDate(file.created_at) }}</span>
                 </span>
               </span>
             </label>

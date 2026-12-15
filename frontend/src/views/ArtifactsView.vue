@@ -19,6 +19,7 @@ import type { Artifact, ArtifactIndexItem } from '@/api/types'
 import { useAppStore } from '@/stores/app'
 import { errorMessage } from '@/utils/errors'
 import { formatDateTime, formatRelative } from '@/utils/format'
+import { stripDuplicateHeading } from '@/utils/markdown'
 import { sortRows, type SortDirection } from '@/utils/ui'
 
 const router = useRouter()
@@ -37,14 +38,29 @@ const selectedDetail = ref<Artifact | null>(null)
 const detailLoading = ref(false)
 const exporting = ref(false)
 
-const columns: UiTableColumn[] = [
-  { key: 'title', label: '成果标题', sortable: true },
-  { key: 'project_name', label: '项目', width: '150px', sortable: true },
-  { key: 'task_title', label: '所属任务', width: '170px', sortable: true },
-  { key: 'version', label: '版本', width: '72px', align: 'right', sortable: true, mono: true },
-  { key: 'source_type', label: '来源', width: '88px' },
-  { key: 'created_at', label: '生成时间', width: '112px', align: 'right', sortable: true, mono: true },
-]
+const columns = computed<UiTableColumn[]>(() => {
+  if (selectedMeta.value) {
+    return [
+      { key: 'title', label: '成果标题', sortable: true },
+      { key: 'task_title', label: '所属任务', width: '160px', sortable: true },
+      { key: 'version', label: '版本', width: '68px', align: 'right', sortable: true, mono: true },
+      { key: 'created_at', label: '生成时间', width: '96px', align: 'right', sortable: true, mono: true },
+    ]
+  }
+  return [
+    { key: 'title', label: '成果标题', sortable: true },
+    { key: 'project_name', label: '项目', width: '160px', sortable: true },
+    { key: 'task_title', label: '所属任务', width: '190px', sortable: true },
+    { key: 'version', label: '版本', width: '72px', align: 'right', sortable: true, mono: true },
+    { key: 'source_type', label: '来源', width: '88px' },
+    { key: 'created_at', label: '生成时间', width: '112px', align: 'right', sortable: true, mono: true },
+  ]
+})
+
+const drawerBodyContent = computed(() => {
+  if (!selectedDetail.value?.content) return ''
+  return stripDuplicateHeading(selectedDetail.value.content, selectedMeta.value?.title ?? selectedDetail.value.title)
+})
 
 function sourceLabel(kind: string): string {
   if (kind === 'execution') return '执行'
@@ -206,11 +222,11 @@ onMounted(() => void load())
           </template>
 
           <template #cell-project_name="{ row }">
-            <span class="cell-muted">{{ row.project_name ?? '全局' }}</span>
+            <span class="cell-muted" :title="row.project_name ?? '全局'">{{ row.project_name ?? '全局' }}</span>
           </template>
 
           <template #cell-task_title="{ row }">
-            <span class="cell-muted">{{ row.task_title }}</span>
+            <span class="cell-muted" :title="row.task_title">{{ row.task_title }}</span>
           </template>
 
           <template #cell-version="{ row }">
@@ -282,7 +298,7 @@ onMounted(() => void load())
 
           <div class="drawer-body">
             <LoadingState v-if="detailLoading" compact label="正在加载正文…" />
-            <MarkdownText v-else-if="selectedDetail?.content" :text="selectedDetail.content" />
+            <MarkdownText v-else-if="drawerBodyContent" :text="drawerBodyContent" />
             <p v-else class="drawer-empty">该成果没有 Markdown 正文。</p>
           </div>
         </aside>
@@ -442,7 +458,12 @@ onMounted(() => void load())
 }
 
 .cell-muted {
+  display: block;
+  max-width: 190px;
   color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .artifact-drawer {

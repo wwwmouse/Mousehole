@@ -87,7 +87,7 @@ onBeforeUnmount(stopPolling)
         >
           <span class="run-progress__step-dot" aria-hidden="true" />
           <span>{{ step.name }}</span>
-          <span class="run-progress__step-status">{{ step.status }}</span>
+          <span class="run-progress__step-status">{{ executionStatusLabel(step.status) }}</span>
         </li>
       </ul>
       <details v-if="executions.length > 1" class="run-progress__history">

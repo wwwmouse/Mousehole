@@ -48,7 +48,7 @@ const columns: UiTableColumn[] = [
   { key: 'title', label: '任务', sortable: true },
   { key: 'project', label: '所属项目', width: '180px', sortable: true },
   { key: 'status', label: '状态', width: '96px', sortable: true },
-  { key: 'model', label: '模型', width: '168px' },
+  { key: 'model', label: '模型', width: '210px' },
   { key: 'updated_at', label: '最近活动', width: '120px', align: 'right', sortable: true, mono: true },
   { key: 'actions', label: '', width: '48px', align: 'right' },
 ]
@@ -284,7 +284,7 @@ onMounted(() => {
       </template>
 
       <template #cell-model="{ row }">
-        <span class="cell-mono num">{{ modelLabel(row) }}</span>
+        <span class="cell-mono num" :title="modelLabel(row)">{{ modelLabel(row) }}</span>
       </template>
 
       <template #cell-updated_at="{ row }">
@@ -429,8 +429,14 @@ onMounted(() => {
 }
 
 .cell-mono {
+  display: inline-block;
+  max-width: 194px;
   font-size: var(--text-xs);
   color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
 }
 
 .cell-muted {

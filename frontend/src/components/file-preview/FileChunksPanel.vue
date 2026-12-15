@@ -106,7 +106,7 @@ defineExpose({
             p.{{ chunk.page_start }}<template v-if="chunk.page_end !== chunk.page_start">-{{ chunk.page_end }}</template>
           </span>
           <span class="chip chip--muted">{{ chunkKindLabel(chunk.chunk_kind) }}</span>
-          <span v-if="chunk.is_manual" class="chip chip--muted">人工</span>
+          <span v-if="chunk.chunk_kind === 'auto' && chunk.is_manual" class="chip chip--muted">已编辑</span>
           <span class="chunk-item__chars">{{ chunk.char_count }} 字</span>
         </div>
         <template v-if="editingChunkId === chunk.id">

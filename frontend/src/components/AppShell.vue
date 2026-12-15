@@ -136,7 +136,6 @@ onBeforeUnmount(() => {
           </span>
           <span class="brand-copy">
             <span class="brand-name font-display">mousehole</span>
-            <span class="brand-sub">local studio</span>
           </span>
         </RouterLink>
         <button
@@ -378,16 +377,6 @@ onBeforeUnmount(() => {
   font-size: 20px;
   line-height: 1;
   color: var(--text);
-}
-
-.brand-sub {
-  margin-top: 2px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  line-height: 1;
 }
 
 .sidebar-collapse {

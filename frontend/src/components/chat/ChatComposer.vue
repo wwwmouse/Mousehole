@@ -180,7 +180,7 @@ defineExpose({
               </button>
               <button type="button" class="composer__menu-item" @click="emit('open-skill-picker')">
                 <AppIcon name="sparkles" :size="14" />
-                引用 Skill
+                引用技能
               </button>
               <button type="button" class="composer__menu-item" @click="goSkillLibrary">
                 <AppIcon name="library" :size="14" />
@@ -247,7 +247,7 @@ defineExpose({
 
     <div v-if="skillPickerOpen" class="skill-picker" @click.stop>
       <header class="skill-picker__head">
-        <span>引用 Skill</span>
+        <span>引用技能</span>
         <button
           type="button"
           class="btn btn--ghost btn--sm"

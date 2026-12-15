@@ -259,14 +259,14 @@ onMounted(() => {
           {{ project.description || '长期研究档案 · 资料自动对项目内全部任务生效。' }}
         </p>
 
-        <footer class="dossier-card__foot num">
+        <footer class="dossier-card__foot">
           <span class="dossier-card__stat">
             <AppIcon name="flag" :size="12" />
-            {{ project.task_count }} 任务
+            <span class="num">{{ project.task_count }}</span> 任务
           </span>
           <span class="dossier-card__stat">
             <AppIcon name="file" :size="12" />
-            {{ project.file_count }} 资料
+            <span class="num">{{ project.file_count }}</span> 资料
           </span>
           <span class="dossier-card__time">{{ formatRelative(project.updated_at) }}</span>
         </footer>

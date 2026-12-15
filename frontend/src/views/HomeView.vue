@@ -7,7 +7,6 @@ import LoadingState from '@/components/LoadingState.vue'
 import NewProjectModal from '@/components/NewProjectModal.vue'
 import StatsBarChart from '@/components/StatsBarChart.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
-import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import {
   createTask,
@@ -54,13 +53,22 @@ const activeTasksList = computed(() =>
 )
 
 const continueTasks = computed(() => activeTasksList.value.slice(0, 3))
-const activeProjects = computed(() =>
-  projects.value.filter((p) => p.status !== 'archived').slice(0, 6),
+const activeProjectsCount = computed(
+  () => projects.value.filter((p) => p.status !== 'archived').length,
 )
-const recentArtifacts = computed(() => (stats.value?.recent_artifacts ?? []).slice(0, 5))
 
 const daily = computed(() => stats.value?.daily ?? [])
 const dailyLabels = computed(() => daily.value.map((item) => item.date.slice(5)))
+
+const fileNames = computed(() => {
+  const map = new Map<string, string>()
+  for (const file of files.value) map.set(file.id, file.filename)
+  return map
+})
+
+function fileName(fileId: string): string {
+  return fileNames.value.get(fileId) ?? `文件 ${fileId.slice(0, 8)}`
+}
 
 function formatNumber(value: number | undefined): string {
   return (value ?? 0).toLocaleString('zh-CN')
@@ -71,6 +79,9 @@ const activeStat = computed(() => {
     return {
       label: '近 7 天 Token',
       value: stats.value ? formatNumber(stats.value.tokens.total_tokens) : '—',
+      hint: stats.value
+        ? `输入 ${formatNumber(stats.value.tokens.prompt_tokens)} · 输出 ${formatNumber(stats.value.tokens.completion_tokens)}`
+        : '统计包含对话与执行记录',
       series: daily.value.map((item) => item.total_tokens),
       format: (v: number) => `${formatNumber(v)} tokens`,
     }
@@ -78,6 +89,7 @@ const activeStat = computed(() => {
   return {
     label: '近 7 天对话轮数',
     value: stats.value ? formatNumber(stats.value.conversation_turns) : '—',
+    hint: `累计执行 ${formatNumber(stats.value?.execution_count)} 次`,
     series: daily.value.map((item) => item.conversation_turns),
     format: (v: number) => `${v} 轮`,
   }
@@ -197,7 +209,7 @@ onMounted(() => {
 
         <RouterLink to="/projects" class="hero__metric telemetry-item">
           <span class="telemetry-item__dot telemetry-item__dot--violet" aria-hidden="true" />
-          <strong class="telemetry-item__val">{{ activeProjects.length }}</strong>
+          <strong class="telemetry-item__val">{{ activeProjectsCount }}</strong>
           <span class="telemetry-item__label">活跃项目</span>
           <AppIcon name="arrow-up-right" :size="13" class="telemetry-item__arrow" />
         </RouterLink>
@@ -236,8 +248,9 @@ onMounted(() => {
         <span class="live-strip__dot" aria-hidden="true" />
         <span class="live-strip__label">后台正在索引 {{ knowledge.activeCount }} 份资料</span>
         <div class="live-strip__jobs">
-          <span v-for="job in knowledge.jobs" :key="job.id" class="live-strip__job num">
-            {{ job.file_id.slice(0, 8) }} · {{ indexStatusLabel(job) }}
+          <span v-for="job in knowledge.jobs" :key="job.id" class="live-strip__job">
+            <span class="live-strip__file">{{ fileName(job.file_id) }}</span>
+            <span>· {{ indexStatusLabel(job) }}</span>
           </span>
         </div>
       </section>
@@ -286,120 +299,47 @@ onMounted(() => {
         </div>
       </section>
 
-      <!-- Open Two-Column Studio Ledger: zero white boxes, crisp hairline rhythm -->
-      <div class="studio-ledger">
-        <div class="studio-ledger__left">
-          <!-- Recent Artifacts -->
-          <section class="desk-section">
-            <header class="sec-head">
-              <div class="sec-head__left">
-                <h2 class="sec-head__title">最近成果</h2>
-                <span v-if="recentArtifacts.length" class="sec-head__count">
-                  {{ recentArtifacts.length }}
-                </span>
-              </div>
-              <RouterLink to="/artifacts" class="sec-head__link">
-                <span>全部成果</span>
-                <AppIcon name="chevron-right" :size="14" />
-              </RouterLink>
-            </header>
+      <!-- Spacious Full-Width 7-day Pulse (zero redundant boxes) -->
+      <section class="overview-card pulse-band">
+        <div class="pulse-summary">
+          <div class="pulse-summary__head">
+            <h2 class="sec-head__title">{{ activeStat.label }}</h2>
+            <p class="pulse-total">{{ activeStat.value }}</p>
+            <p class="pulse-hint">{{ activeStat.hint }}</p>
+          </div>
 
-            <p v-if="recentArtifacts.length === 0" class="quiet-line">
-              暂无沉淀成果。在任务工作台中生成的报告或总结会按版本归档在这里。
-            </p>
-
-            <ul v-else class="clean-list">
-              <li v-for="art in recentArtifacts" :key="art.artifact_id">
-                <button
-                  type="button"
-                  class="clean-row"
-                  @click="
-                    router.push({
-                      name: 'task',
-                      params: { id: art.task_id },
-                      query: { tab: 'artifacts' },
-                    })
-                  "
-                >
-                  <span class="clean-row__title">{{ art.title }}</span>
-                  <span class="clean-row__meta">{{ art.task_title }}</span>
-                  <UiBadge tone="success" mono>v{{ art.version }}</UiBadge>
-                  <span class="clean-row__time">{{ formatRelative(art.created_at) }}</span>
-                </button>
-              </li>
-            </ul>
-          </section>
-
-          <!-- Compact Project Links (streamlined, zero heavy sidebar box) -->
-          <section class="desk-section">
-            <header class="sec-head">
-              <h2 class="sec-head__title">项目档案</h2>
-              <RouterLink to="/projects" class="sec-head__link">
-                <span>全部项目</span>
-                <AppIcon name="chevron-right" :size="14" />
-              </RouterLink>
-            </header>
-
-            <p v-if="activeProjects.length === 0" class="quiet-line">
-              还没有活跃项目，可随时点击右上角新建项目来集中管理资料。
-            </p>
-
-            <div v-else class="project-strip">
-              <RouterLink
-                v-for="project in activeProjects"
-                :key="project.id"
-                :to="`/projects/${project.id}`"
-                class="project-link"
-              >
-                <AppIcon name="folder" :size="14" class="project-link__icon" />
-                <span class="project-link__name">{{ project.name }}</span>
-                <span class="project-link__meta">
-                  {{ project.task_count }} 任务 · {{ project.file_count }} 资料
-                </span>
-              </RouterLink>
-            </div>
-          </section>
+          <div class="chart-tabs" role="tablist" aria-label="统计维度">
+            <button
+              type="button"
+              role="tab"
+              class="chart-tab"
+              :class="{ 'chart-tab--active': activeStatKey === 'conversations' }"
+              :aria-selected="activeStatKey === 'conversations'"
+              @click="activeStatKey = 'conversations'"
+            >
+              对话轮数
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="chart-tab"
+              :class="{ 'chart-tab--active': activeStatKey === 'tokens' }"
+              :aria-selected="activeStatKey === 'tokens'"
+              @click="activeStatKey = 'tokens'"
+            >
+              Token
+            </button>
+          </div>
         </div>
 
-        <!-- Right Open Column: 7-day Pulse (elevated from bottom, borderless rhythm) -->
-        <aside class="overview-card studio-ledger__pulse">
-          <header class="pulse-head">
-            <div>
-              <h2 class="sec-head__title">{{ activeStat.label }}</h2>
-              <p class="pulse-total">{{ activeStat.value }}</p>
-            </div>
-
-            <div class="chart-tabs" role="tablist" aria-label="统计维度">
-              <button
-                type="button"
-                role="tab"
-                class="chart-tab"
-                :class="{ 'chart-tab--active': activeStatKey === 'conversations' }"
-                :aria-selected="activeStatKey === 'conversations'"
-                @click="activeStatKey = 'conversations'"
-              >
-                对话轮数
-              </button>
-              <button
-                type="button"
-                role="tab"
-                class="chart-tab"
-                :class="{ 'chart-tab--active': activeStatKey === 'tokens' }"
-                :aria-selected="activeStatKey === 'tokens'"
-                @click="activeStatKey = 'tokens'"
-              >
-                Token
-              </button>
-            </div>
-          </header>
-
+        <div class="pulse-chart">
           <StatsBarChart
             :values="activeStat.series"
             :labels="dailyLabels"
             :format="activeStat.format"
           />
-        </aside>
-      </div>
+        </div>
+      </section>
     </template>
 
     <NewProjectModal
@@ -664,6 +604,20 @@ a.telemetry-item:hover .telemetry-item__arrow {
   color: var(--accent);
 }
 
+.live-strip__job {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.live-strip__file {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
 /* --------------------- Sections & Focal Continue Cards ------------------- */
 
 .desk-section {
@@ -679,23 +633,11 @@ a.telemetry-item:hover .telemetry-item__arrow {
   gap: 12px;
 }
 
-.sec-head__left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .sec-head__title {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
   color: var(--text);
-}
-
-.sec-head__count {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--tone-emerald);
 }
 
 .sec-head__link {
@@ -724,14 +666,6 @@ a.telemetry-item:hover .telemetry-item__arrow {
 .quiet-empty__text {
   margin: 0;
   font-size: var(--text-sm);
-  color: var(--text-muted);
-}
-
-.quiet-line {
-  margin: 0;
-  padding: 10px 0 4px;
-  font-size: var(--text-sm);
-  line-height: 1.6;
   color: var(--text-muted);
 }
 
@@ -826,147 +760,51 @@ a.telemetry-item:hover .telemetry-item__arrow {
   transform: translate(0, 0);
 }
 
-/* --------------------- Open Two-Column Studio Ledger --------------------- */
+/* --------------------- Full-Width Open 7-Day Pulse Band ------------------ */
 
-.studio-ledger {
+.pulse-band {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
-  gap: 44px;
-  padding-top: 10px;
-  border-top: 1px solid var(--rule);
-  align-items: start;
-}
-
-.studio-ledger__left {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 32px;
-}
-
-.clean-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: 40px;
+  align-items: stretch;
+  padding-top: 26px;
   border-top: 1px solid var(--rule);
 }
 
-.clean-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 11px 6px;
-  border: 0;
-  border-bottom: 1px solid var(--rule);
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-1) var(--ease-soft),
-    padding-left var(--dur-2) var(--ease-out);
-}
-
-.clean-row:hover {
-  background: var(--bg-hover);
-  padding-left: 10px;
-}
-
-.clean-row__title {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.clean-row__meta {
-  max-width: 160px;
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.clean-row__time {
-  font-size: var(--text-xs);
-  color: var(--text-faint);
-  white-space: nowrap;
-}
-
-.project-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 8px 18px;
-}
-
-.project-link {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 9px 8px;
-  border-bottom: 1px solid var(--rule);
-  transition:
-    border-color var(--dur-1) var(--ease-soft),
-    transform var(--dur-2) var(--ease-spring);
-}
-
-.project-link:hover {
-  border-bottom-color: var(--accent);
-  transform: translateX(3px);
-}
-
-.project-link__icon {
-  color: var(--tone-violet);
-  flex-shrink: 0;
-}
-
-.project-link__name {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.project-link__meta {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-/* --------------------- Right Open Pulse Column --------------------------- */
-
-.studio-ledger__pulse {
-  min-width: 0;
+.pulse-summary {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-left: 32px;
-  border-left: 1px solid var(--rule);
-}
-
-.pulse-head {
-  display: flex;
-  align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.pulse-summary__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .pulse-total {
   margin: 4px 0 0;
-  font-size: 26px;
+  font-size: 32px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 1.1;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
   color: var(--text);
+}
+
+.pulse-hint {
+  margin: 2px 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.pulse-chart {
+  min-width: 0;
+  display: flex;
+  min-height: 196px;
 }
 
 .chart-tabs {
@@ -978,7 +816,7 @@ a.telemetry-item:hover .telemetry-item__arrow {
 }
 
 .chart-tab {
-  padding: 4px 10px;
+  padding: 5px 12px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -1010,15 +848,17 @@ a.telemetry-item:hover .telemetry-item__arrow {
   .continue-grid {
     grid-template-columns: 1fr;
   }
-  .studio-ledger {
+}
+
+@media (max-width: 900px) {
+  .pulse-band {
     grid-template-columns: 1fr;
-    gap: 32px;
+    gap: 20px;
   }
-  .studio-ledger__pulse {
-    padding-left: 0;
-    padding-top: 24px;
-    border-left: 0;
-    border-top: 1px solid var(--rule);
+  .pulse-summary {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
   }
 }
 </style>

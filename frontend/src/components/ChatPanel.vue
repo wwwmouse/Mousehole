@@ -446,20 +446,21 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: baseline;
   gap: 8px;
-  font-family: var(--font-mono);
 }
 
 .chat-usage__total {
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
 }
 
 .chat-usage__total strong {
+  font-family: var(--font-mono);
   color: var(--accent);
   font-weight: 600;
 }
 
 .chat-usage__detail {
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-faint);
 }

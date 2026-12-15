@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { escapeHtml, renderMarkdown } from '@/utils/markdown'
+import { escapeHtml, renderMarkdown, stripDuplicateHeading } from '@/utils/markdown'
 
 describe('markdown renderer', () => {
   it('escapes raw HTML before formatting', () => {
@@ -43,5 +43,10 @@ describe('markdown renderer', () => {
     expect(html).toContain('<table class="md-table">')
     expect(html).toContain('<strong>A</strong>')
     expect(html).toContain('<code>1</code>')
+  })
+
+  it('strips duplicate leading H1 matching artifact title while preserving distinct headings', () => {
+    expect(stripDuplicateHeading('# 总结报告\n\n正文内容', '总结报告')).toBe('正文内容')
+    expect(stripDuplicateHeading('# 其他标题\n\n正文内容', '总结报告')).toBe('# 其他标题\n\n正文内容')
   })
 })

@@ -27,9 +27,9 @@ const DEFAULT_CONTEXT_BUDGET = 32768
 const workspace = computed(() => app.currentWorkspace)
 
 const modelLabel = computed(() => {
-  if (!modelValue.value) return '未选择模型'
+  if (!modelValue.value) return '默认模型'
   const [, model] = modelValue.value.split('::')
-  return model || '未选择模型'
+  return model || '默认模型'
 })
 
 const effectiveProvider = computed(() => {
@@ -148,7 +148,7 @@ onBeforeUnmount(() => {
       <label class="field">
         <span class="field__label">模型</span>
         <select v-model="modelValue" class="select" @change="onModelChange">
-          <option value="">未选择</option>
+          <option value="">跟随工作空间默认</option>
           <option
             v-for="item in models"
             :key="`${item.provider}::${item.model}`"

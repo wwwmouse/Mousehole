@@ -289,13 +289,13 @@ onMounted(() => {
         <!-- Providers -->
         <section v-else-if="activeSection === 'providers'" class="settings-section">
           <div class="section-intro">
-            <h2 class="section-title">模型 Provider</h2>
+            <h2 class="section-title">模型供应商</h2>
             <p class="section-desc">
               API Key 仅保存在本机 <code>data/provider_config.json</code>，接口只返回掩码。
             </p>
           </div>
 
-          <LoadingState v-if="loadingProviders" compact label="正在加载 Provider…" />
+          <LoadingState v-if="loadingProviders" compact label="正在加载模型供应商…" />
 
           <div v-else-if="providerError" class="panel panel--error">
             <AppIcon name="alert" :size="16" />
@@ -376,10 +376,10 @@ onMounted(() => {
           </div>
 
           <div class="defaults-grid">
-            <UiField label="Default Temperature" hint="范围 0 ~ 2，留空使用系统默认">
+            <UiField label="默认温度（Temperature）" hint="范围 0 ~ 2，留空使用系统默认">
               <input v-model="defaultTemperatureDraft" type="number" step="0.1" min="0" max="2" class="input num" />
             </UiField>
-            <UiField label="Default Max Tokens" hint="范围 1 ~ 32000">
+            <UiField label="默认最大输出（Max Tokens）" hint="范围 1 ~ 32000">
               <input v-model="defaultMaxTokensDraft" type="number" step="256" min="1" max="32000" class="input num" />
             </UiField>
             <UiField label="上下文预算（Tokens）" hint="范围 2000 ~ 1000000，控制单次请求的资料预算">
@@ -413,7 +413,7 @@ onMounted(() => {
 
             <dl class="about-dl">
               <div>
-                <dt>Workspace ID</dt>
+                <dt>工作空间 ID</dt>
                 <dd class="num">{{ workspace.id }}</dd>
               </div>
               <div>
@@ -428,7 +428,7 @@ onMounted(() => {
         <section v-else class="settings-section">
           <div class="section-intro">
             <h2 class="section-title">关于 mousehole</h2>
-            <p class="section-desc">面向个人用户的 Local-first AI Workspace。</p>
+            <p class="section-desc">面向个人用户的本地优先 AI 工作空间。</p>
           </div>
 
           <dl class="about-dl">
@@ -438,7 +438,7 @@ onMounted(() => {
             </div>
             <div>
               <dt>核心骨架</dt>
-              <dd>Workspace → Project → Task → Execution → Artifact</dd>
+              <dd>工作空间 → 项目 → 任务 → 执行 → 成果</dd>
             </div>
             <div>
               <dt>数据位置</dt>

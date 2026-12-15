@@ -18,6 +18,7 @@ import type { Artifact, ArtifactSeries, ArtifactSeriesDetail } from '@/api/types
 import { useAppStore } from '@/stores/app'
 import { errorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
+import { stripDuplicateHeading } from '@/utils/markdown'
 
 const props = defineProps<{ taskId: string; refreshKey?: number }>()
 const emit = defineEmits<{ 'open-source-message': [messageId: string] }>()
@@ -81,16 +82,7 @@ const displayContent = computed(() => {
   const artifact = selectedArtifact.value
   const raw = artifact?.content ?? ''
   if (!artifact || !raw) return ''
-  const trimmedTitle = artifact.title.trim()
-  if (!trimmedTitle) return raw
-  const lines = raw.replace(/\r\n?/g, '\n').split('\n')
-  const firstIdx = lines.findIndex((line) => line.trim() !== '')
-  if (firstIdx === -1) return raw
-  const headingMatch = /^#\s+(.+?)\s*$/.exec(lines[firstIdx])
-  if (headingMatch && headingMatch[1].trim() === trimmedTitle) {
-    return lines.slice(firstIdx + 1).join('\n').replace(/^\n+/, '')
-  }
-  return raw
+  return stripDuplicateHeading(raw, artifact.title)
 })
 
 async function loadSeries(): Promise<void> {
@@ -178,7 +170,7 @@ onMounted(() => {
       v-else-if="seriesList.length === 0"
       icon="layers"
       title="还没有成果"
-      description="在该任务中让 AI 总结、撰写或执行 Skill 后，版本化 Markdown 成果会独立沉淀在这里。"
+      description="在该任务中让 AI 总结、撰写或执行技能后，版本化 Markdown 成果会独立沉淀在这里。"
       compact
     />
 
