@@ -351,8 +351,8 @@ flowchart TD
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": false}}}%%
 flowchart TD
-    A["FilePreviewModal.vue::startOcr<br/>发起页面准备并轮询"] --> B["ocr.py::start_ocr<br/>创建任务、返回任务摘要"]
-    B --> C["ocr/service.py::start_job<br/>落库 pending、提交线程池"]
+    A["rag/service.py::_collect_pages<br/>PDF 缺页文本时调用 prepare_file"] --> B["ocr/service.py::prepare_file<br/>等待/复用已有任务，否则创建"]
+    B --> C["ocr/service.py::run_job<br/>索引 worker 内同步执行页面准备"]
     C --> D["document/pdf_router.py::inspect_pdf<br/>逐页计算图片覆盖率"]
     D --> E{"coverage >= 70?"}
     E -->|是| F["document/vlm_ocr.py::VlmOcrClient.recognize_page<br/>Qwen3-VL 识别页图"]
@@ -360,14 +360,15 @@ flowchart TD
     F --> H["file_pages 表<br/>写入页文本"]
     G --> H
     H --> I["ocr/service.py::run_job<br/>完成任务、记录失败页"]
-    I --> J["ocr/service.py::_invalidate_rag_index<br/>→ rag/service.py::invalidate_file"]
-    H --> K["FilePreviewModal.vue::startPolling<br/>轮询 GET /files/{id}/ocr"]
+    I --> J["rag/service.py::invalidate_file<br/>标记旧任务失效；活动索引任务不删分片"]
+    H --> K["rag/service.py::_write_page_progress<br/>页级进度镜像回索引任务"]
 ```
 
 - 文件只存一份：`file/service.py::upload_file` 负责哈希与内容寻址；Library、项目私有、Task 临时文件共用 `files` 表，通过 `ProjectFile` / `TaskFileOverride` 区分作用域。
 - 项目私有文件通过 `is_temporary` + `owner_project_id` 标识，不进入 Library；Task 临时文件在轮次结束后清理。
 - PDF 按页判断文本层或 OCR：覆盖率低于阈值走 VLM，页文本写入 `file_pages`；Word/Excel/Markdown 由 `document/service.py::extract_text` 转为文本。
 - 页文本是派生数据，原文件仍是唯一事实源；重新页面准备会让旧 RAG 索引失效。
+- 前端只有一个「开始索引」入口：索引任务在缺页文本时自动编排页面准备（OCR/文本层）。`POST /files/{id}/ocr` 仅保留为兼容/测试入口；索引进行中会返回 409。`prepare_file` 发现已有 OCR 任务时会等待并复用，不再并发创建第二个任务。
 
 #### 5.2.3 知识库：索引与召回
 
@@ -382,7 +383,7 @@ flowchart TD
         C --> D["rag/worker.py::_claim<br/>queue.claim（SKIP LOCKED）"]
         D --> E["rag/service.py::run_job<br/>_run_stages"]
         E --> P{"PDF 页文本缺失?"}
-        P -->|是| Q["ocr/service.py::prepare_file<br/>文本/OCR 页准备"]
+        P -->|是| Q["ocr/service.py::prepare_file<br/>复用/等待 OCR 任务，或创建并同步执行"]
         P -->|否| F["rag/markdown_blocks.py::parse_markdown_pages<br/>结构块 + heading_path"]
         Q --> F
         F --> G["rag/structure_chunker.py::split_markdown<br/>结构优先 + 递归兜底"]
@@ -569,7 +570,7 @@ api/v1
 
 ### 8.6 基线测试
 
-- SQLite：**233 passed**（`pytest -m "not postgres"`）。
+- SQLite：**241 passed**（`pytest -m "not postgres"`）。
 - Postgres：**62 passed**（需要一次性测试库；`scripts/test.ps1 -Postgres`，Phase 7 收口记录）。
 - 前端：单元测试 **98 passed**（Vitest）、Playwright E2E 核心闭环通过（Mock API）。
 - 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期、UI 原语与 Markdown 渲染）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py`、`tests/unit/ui.spec.ts`、`tests/unit/markdown.spec.ts` 是示例。

@@ -3,6 +3,25 @@
 > 本文件记录每个版本的用户可见变更。版本号以 [docs/ROADMAP.md](ROADMAP.md) 的版本表为准；v1.0.0 前不打 Git tag。
 > 格式参考 Keep a Changelog；每个阶段的完整规格见 [docs/archive/phase-N/](archive/)。
 
+## [Unreleased]
+
+### Changed
+
+- 页文本准备（OCR/文本层）与索引合并为单一「开始索引」入口：索引任务自动编排页面准备，移除独立的「开始 OCR / 解析页面」按钮。
+- 索引进行中不再允许单独启动 OCR（API 返回 409）；OCR 任务等待/复用活动任务，不再并发创建第二个页面准备任务。
+- 优化部分前端弹窗与状态提示文案，消除内部术语与中英混杂。
+- 调高 `RAG_JOB_STALE_SECONDS` 默认值至 `300s` 并增加索引流水线心跳保活线程，防止大 PDF 单页 VLM OCR 或大批量向量生成期间误判失联。
+- E2E：全部任务页与核心闭环用例对齐当前 UI（筛选控件、重复成果文本）。
+
+### Fixed
+
+- 同一文件并发两个 OCR 任务或老 Worker 失租重排后继续清理，导致 `file_page_unique` 冲突、删光页面与自动分片，使索引在 embed 阶段报 `chunk_embeddings` 外键错误；清理前校验 Worker 租约，活动索引任务存在时不再删除其分片。
+- 修复索引任务等待或执行内置 OCR 失败后吞掉异常并重复起任务的问题，改为向上传播真实 OCR 错误并保留可重试标记；等待阶段同步响应协作式取消；修复部分失败页下 `total_pages` 与 `failed_pages` 统计口径。
+
+### Verification
+
+- SQLite 241 passed / 前端单测 98 passed / E2E 3 passed（1 skipped: real-model）。
+
 ## [0.6.0] - 2026-12-14
 
 > Phase 8「正式版 UI（Atelier UI 2.0）」：Alabaster Studio 浅色 + Obsidian Slate 暗色双主题 · 双动效语域 · 三栏工作台。

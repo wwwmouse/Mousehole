@@ -106,7 +106,7 @@ docker compose up -d
 ```powershell
 # 后端（SQLite 快测 + 可选 Postgres 集成）
 cd backend
-.\.venv\Scripts\python.exe -m pytest tests -q -m "not postgres"   # 当前 233 passed
+.\.venv\Scripts\python.exe -m pytest tests -q -m "not postgres"   # 当前 241 passed
 $env:TEST_DATABASE_URL="postgresql+pg8000://mousehole:mousehole@localhost:5433/mousehole_test"
 .\.venv\Scripts\python.exe -m pytest tests -q -m postgres          # 当前 62 passed
 
@@ -116,7 +116,7 @@ npm run build
 npm run test:unit                                     # 当前 98 passed
 
 # Playwright E2E（Mock API，不调用真实模型；支持启动本地 vite preview 后指定 PLAYWRIGHT_BASE_URL）
-npm run test:e2e                                      # 核心闭环 2 passed
+npm run test:e2e                                      # 当前 3 passed（1 skipped: real-model）
 ```
 
 E2E 默认使用系统 Edge（`channel: 'msedge'`）；无 Edge 时执行 `npx playwright install chromium` 并调整 `playwright.config.ts`。
