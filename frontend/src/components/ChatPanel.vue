@@ -239,7 +239,7 @@ async function send(): Promise<void> {
   if (!content || sending.value) return
   if (!props.hasModel) {
     setStreamError(
-      '尚未配置可用模型：请先在 Settings 配置 DeepSeek API Key 或启用 Ollama。',
+      '尚未配置可用模型：请先在「设置」中配置模型供应商（如 DeepSeek API Key 或启用 Ollama）。',
     )
     return
   }
@@ -352,7 +352,7 @@ onBeforeUnmount(() => {
 
     <div v-if="!hasModel" class="notice notice--warning">
       <AppIcon name="alert" :size="15" />
-      <span>尚未配置可用模型：请先在 Settings 中配置 DeepSeek API Key 或启用 Ollama。</span>
+      <span>尚未配置可用模型：请先在「设置」中配置模型供应商（如 DeepSeek API Key 或启用 Ollama）。</span>
     </div>
 
     <ChatMessageList

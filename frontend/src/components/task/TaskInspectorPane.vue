@@ -104,7 +104,7 @@ function modelKey(provider: string, model: string): string {
 
         <section class="setting-block">
           <h3 class="setting-block__title">默认模型</h3>
-          <UiField label="Provider / 模型" hint="修改后对本任务后续对话与执行生效。">
+          <UiField label="模型选择" hint="修改后对本任务后续对话与执行生效。">
             <select
               :value="selectedModel"
               class="select"

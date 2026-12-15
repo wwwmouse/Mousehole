@@ -24,8 +24,8 @@ test('global tasks page is reachable from navigation', async ({ page }) => {
   await expect(page).toHaveURL(/\/tasks$/)
   await expect(page.getByRole('heading', { name: '全部任务' })).toBeVisible()
   await expect(page.getByRole('button', { name: '新建任务' }).first()).toBeVisible()
-  await expect(page.getByText('Project 内 Task')).toBeVisible()
-  await expect(page.getByText('全局 Task')).toBeVisible()
+  await expect(page.getByLabel('按项目筛选')).toBeVisible()
+  await expect(page.getByLabel('按状态筛选')).toBeVisible()
 })
 
 test('core closed loop: upload file -> create project -> task -> chat -> artifact', async ({
@@ -72,7 +72,7 @@ test('core closed loop: upload file -> create project -> task -> chat -> artifac
   await composer.press('Enter')
 
   // Mock SSE returns an artifact and a normal assistant reply.
-  await expect(page.getByText('这是 Mock 生成的核心闭环成果。')).toBeVisible()
+  await expect(page.getByText('这是 Mock 生成的核心闭环成果。').first()).toBeVisible()
   await expect(page.getByText('思路链')).toBeVisible()
   await expect(page.locator('.artifact-receipt')).toContainText('本轮生成了 1 个成果')
 

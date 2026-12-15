@@ -126,7 +126,7 @@ const avgChunksPerPage = computed(() => {
             :disabled="indexBusy"
             @click="emit('start')"
           >
-            {{ indexBusy ? '启动中…' : '建立索引' }}
+            {{ indexBusy ? '启动中…' : '开始索引' }}
           </button>
         </template>
         <template v-else-if="isActive">
@@ -172,7 +172,7 @@ const avgChunksPerPage = computed(() => {
     </header>
 
     <p v-if="!indexJob" class="kb-empty">
-      尚未建立知识库索引，建立后可按语义与关键词混合召回相关切片。
+      尚未建立索引。开始后会自动解析文档内容、结构化分块并生成检索向量。
     </p>
 
     <div v-else-if="isActive" class="kb-running">
@@ -282,10 +282,10 @@ const avgChunksPerPage = computed(() => {
         </div>
         <p class="kb-chunks__sub">
           <template v-if="avgChunksPerPage">
-            平均 <span class="num">{{ avgChunksPerPage }}</span> 片/页 · 混合召回就绪
+            平均 <span class="num">{{ avgChunksPerPage }}</span> 片/页 · 检索已就绪
           </template>
           <template v-else>
-            已完成结构化分块 · 混合召回就绪
+            已完成分块 · 检索已就绪
           </template>
         </p>
       </div>

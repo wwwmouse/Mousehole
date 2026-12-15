@@ -18,7 +18,6 @@ import {
   listFileChunks,
   retryFileIndex,
   startFileIndex,
-  startFileOcr,
   updateFileChunk,
 } from '@/api/endpoints'
 import type {
@@ -45,8 +44,6 @@ const content = ref<FileContent | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const ocrJob = ref<OcrJob | null>(null)
-const ocrBusy = ref(false)
-const ocrError = ref<string | null>(null)
 const indexJob = ref<IndexJob | null>(null)
 const indexBusy = ref(false)
 const indexError = ref<string | null>(null)
@@ -73,20 +70,12 @@ const isMarkdown = computed(() => {
   const type = detail.value?.file_type
   return type === 'md' || type === 'markdown'
 })
-const showOcrBar = computed(
-  () =>
-    isPdf.value &&
-    (!ocrJob.value ||
-      ocrJob.value.status !== 'completed' ||
-      (ocrJob.value.failed_pages ?? 0) > 0),
-)
 const showPdfToggle = computed(
   () => isPdf.value && ocrJob.value?.status === 'completed',
 )
 const displayChunkTotal = computed(
   () => chunkTotal.value || indexJob.value?.total_chunks || 0,
 )
-const ocrDone = computed(() => ocrJob.value?.status === 'completed')
 
 function stopPolling(): void {
   if (pollTimer !== null) {
@@ -134,7 +123,13 @@ function startIndexPolling(fileId: string): void {
       indexJob.value = job
       if (!isIndexActive(job)) {
         stopIndexPolling()
-        if (job) await refreshKnowledgeSideEffects()
+        if (job) {
+          await refreshKnowledgeSideEffects()
+          if (isPdf.value) {
+            ocrJob.value = await getFileOcr(fileId)
+            if (ocrJob.value?.status === 'completed') await loadText(fileId)
+          }
+        }
       }
     } catch {
       stopIndexPolling()
@@ -249,10 +244,9 @@ async function startIndex(): Promise<void> {
 async function loadText(fileId: string): Promise<void> {
   try {
     content.value = await getFileContent(fileId)
-  } catch (err) {
+  } catch {
     // PDF 页文本尚未就绪时不覆盖原始页面预览。
     content.value = null
-    if (!ocrDone.value) ocrError.value = errorMessage(err)
   }
 }
 
@@ -277,21 +271,6 @@ function startPolling(fileId: string): void {
   }, 1000)
 }
 
-async function startOcr(): Promise<void> {
-  if (!props.fileId || ocrBusy.value) return
-  ocrBusy.value = true
-  ocrError.value = null
-  try {
-    ocrJob.value = await startFileOcr(props.fileId)
-    pdfTab.value = 'preview'
-    startPolling(props.fileId)
-  } catch (err) {
-    ocrError.value = errorMessage(err)
-  } finally {
-    ocrBusy.value = false
-  }
-}
-
 async function load(fileId: string): Promise<void> {
   stopPolling()
   stopIndexPolling()
@@ -300,7 +279,6 @@ async function load(fileId: string): Promise<void> {
   detail.value = null
   content.value = null
   ocrJob.value = null
-  ocrError.value = null
   indexJob.value = null
   indexError.value = null
   chunks.value = []
@@ -426,55 +404,6 @@ onBeforeUnmount(() => {
       </nav>
 
       <template v-if="viewTab === 'content'">
-        <div v-if="showOcrBar" class="ocr-bar">
-          <template v-if="!ocrJob">
-            <span class="ocr-bar__text">
-              扫描版 PDF 可先做页面识别；文本型 PDF 会直接读取文字层。
-            </span>
-            <button
-              type="button"
-              class="btn btn--primary btn--sm"
-              :disabled="ocrBusy"
-              @click="startOcr"
-            >
-              {{ ocrBusy ? '启动中…' : '开始 OCR / 解析页面' }}
-            </button>
-          </template>
-          <template v-else-if="ocrJob.status === 'pending' || ocrJob.status === 'running'">
-            <span class="ocr-bar__text">
-              正在读取第 {{ ocrJob.current_page ?? Math.min(ocrJob.processed_pages + 1, ocrJob.total_pages) }} 页…
-            </span>
-            <span class="ocr-bar__progress">
-              {{ ocrJob.processed_pages }} / {{ ocrJob.total_pages }}
-            </span>
-          </template>
-          <template v-else-if="ocrJob.status === 'completed'">
-            <span
-              v-if="ocrJob.failed_pages"
-              class="ocr-bar__text ocr-bar__text--warning"
-              :title="ocrJob.error || undefined"
-            >
-              {{ ocrJob.failed_pages }} 页识别失败，其余页已保留
-            </span>
-          </template>
-          <template v-else-if="ocrJob.status === 'failed'">
-            <span class="ocr-bar__text ocr-bar__text--error">
-              页面识别失败：{{ ocrJob.error || '未知错误' }}
-            </span>
-            <button
-              type="button"
-              class="btn btn--ghost btn--sm"
-              :disabled="ocrBusy"
-              @click="startOcr"
-            >
-              重试
-            </button>
-          </template>
-          <span v-if="ocrError" class="ocr-bar__text ocr-bar__text--error">
-            {{ ocrError }}
-          </span>
-        </div>
-
         <div v-if="content?.truncated || showPdfToggle" class="preview-topbar">
           <p v-if="content?.truncated" class="preview-note">
             内容预览仅显示前 2 万字，知识库索引使用全文。
@@ -567,47 +496,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
-}
-
-.ocr-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 9px 12px;
-  margin-top: 12px;
-  margin-bottom: 12px;
-  padding: 11px 14px;
-  border: 1px solid var(--rule);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
-  font-size: var(--text-sm);
-  line-height: 1.6;
-  color: var(--text-secondary);
-}
-
-.ocr-bar__text {
-  line-height: 1.55;
-}
-
-.ocr-bar__text--error {
-  color: var(--danger);
-}
-
-.ocr-bar__text--warning {
-  color: var(--warning);
-}
-
-.ocr-bar__progress {
-  padding: 2px 9px;
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
 }
 
 .preview-topbar {

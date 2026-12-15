@@ -184,7 +184,7 @@ defineExpose({
               </button>
               <button type="button" class="composer__menu-item" @click="goSkillLibrary">
                 <AppIcon name="library" :size="14" />
-                管理 Skill Library
+                管理技能库
               </button>
             </div>
           </Transition>
@@ -256,7 +256,7 @@ defineExpose({
           关闭
         </button>
       </header>
-      <p class="skill-picker__label">从 Skill Library 选择（仅对下一条消息生效）</p>
+      <p class="skill-picker__label">从技能库选择（仅对下一条消息生效）</p>
       <ul class="skill-picker__list">
         <li v-for="skill in librarySkills" :key="skill.id" class="skill-picker__row">
           <button

@@ -114,7 +114,7 @@ onBeforeUnmount(() => {
     <Transition name="pop">
       <div v-if="open" class="activity__popover" role="dialog" aria-label="后台任务中心">
         <header class="activity__head">
-          <span class="activity__title">后台算力中心</span>
+          <span class="activity__title">后台任务中心</span>
           <span class="activity__badge num">{{ knowledge.activeCount }} 运行中</span>
         </header>
 

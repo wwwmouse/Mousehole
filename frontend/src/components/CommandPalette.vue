@@ -96,7 +96,7 @@ const allItems = computed<CommandItem[]>(() => {
     { id: 'nav-library', group: '导航', label: '资料库', meta: '全局文件与知识库', icon: 'library', run: () => router.push('/library') },
     { id: 'nav-artifacts', group: '导航', label: '成果', meta: '全局成果馆', icon: 'layers', run: () => router.push('/artifacts') },
     { id: 'nav-skills', group: '导航', label: '技能库', meta: '全局 Skill', icon: 'sparkles', run: () => router.push('/skills') },
-    { id: 'nav-settings', group: '导航', label: '设置', meta: 'Provider 与工作空间', icon: 'settings', run: () => router.push('/settings') },
+    { id: 'nav-settings', group: '导航', label: '设置', meta: '模型与工作空间', icon: 'settings', run: () => router.push('/settings') },
   ]
 
   const projectItems: CommandItem[] = projects.value.slice(0, 12).map((p) => ({
@@ -280,7 +280,7 @@ onBeforeUnmount(() => {
           <footer class="palette__foot">
             <span><kbd class="palette__kbd">↑</kbd> <kbd class="palette__kbd">↓</kbd> 选择</span>
             <span><kbd class="palette__kbd">Enter</kbd> 执行</span>
-            <span class="palette__foot-right">mousehole command</span>
+            <span class="palette__foot-right">命令面板</span>
           </footer>
         </div>
       </div>

@@ -210,13 +210,13 @@ onBeforeUnmount(() => {
                 </span>
               </div>
               <p class="ws-popover__name">{{ workspaceLabel }}</p>
-              <p class="ws-popover__meta">Local-first · 单用户隐私存储</p>
+              <p class="ws-popover__meta">本地优先 · 数据仅存本机</p>
               <button
                 type="button"
                 class="ws-popover__btn"
                 @click="router.push('/settings'); workspaceOpen = false"
               >
-                管理 Provider 与工作空间
+                管理模型与工作空间
                 <AppIcon name="chevron-right" :size="13" />
               </button>
             </div>

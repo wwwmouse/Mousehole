@@ -50,7 +50,7 @@ async function storeToLibrary(): Promise<void> {
   exporting.value = true
   try {
     const file = await exportArtifactToLibrary(target.id)
-    app.notify('success', `已存入 Library：${file.filename}`)
+    app.notify('success', `已存入资料库：${file.filename}`)
   } catch (err) {
     app.notifyError(err)
   } finally {
@@ -262,11 +262,11 @@ onMounted(() => {
               type="button"
               class="btn btn--secondary btn--sm"
               :disabled="exporting"
-              title="复制到 Global Library，之后可被任意 Project 或 Task 引用"
+              title="复制到全局资料库，之后可被任意项目或任务引用"
               @click="storeToLibrary"
             >
               <AppIcon name="library" :size="13" />
-              {{ exporting ? '存入中…' : '存入 Library' }}
+              {{ exporting ? '存入中…' : '存入资料库' }}
             </button>
             <button type="button" class="btn btn--ghost btn--sm" @click="openRename">
               重命名

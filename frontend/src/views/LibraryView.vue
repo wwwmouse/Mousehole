@@ -231,7 +231,7 @@ onBeforeUnmount(() => {
     <header class="index-head">
       <div>
         <h1 class="index-head__title font-display">资料库</h1>
-        <p class="index-head__desc">全工作空间共享的原始资料，内容寻址单份存储，支持拖放上传、页级 OCR 与切片治理。</p>
+        <p class="index-head__desc">全工作空间共享的原始资料，重复文件自动去重，支持拖放上传、自动解析与切片治理。</p>
       </div>
       <div class="index-head__actions">
         <UiButton variant="ghost" size="sm" icon-only title="刷新" @click="load">
