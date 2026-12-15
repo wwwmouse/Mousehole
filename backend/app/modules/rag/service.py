@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import uuid
 from datetime import datetime, timezone
 
@@ -36,10 +37,77 @@ from app.shared.exceptions import (
 logger = logging.getLogger("mousehole.rag")
 
 _BATCH_SIZE = 16
+_HEARTBEAT_KEEPALIVE_SECONDS = 20.0
 
 
 class JobCancelled(Exception):
     """任务在检查点发现取消标记；由 run_job 统一收尾。"""
+
+
+def _owns_lease(job: IndexJob, worker_id: str | None) -> bool:
+    """检查当前 Worker 是否仍持有该任务租约，避免失租后误删新 Worker 分片。"""
+    if worker_id is None:
+        return True
+    return job.status == "running" and job.locked_by == worker_id
+
+
+def _check_cancel(factory: sessionmaker[Session], job_id: uuid.UUID) -> bool:
+    """通过独立短会话读取协作式取消标记。"""
+    try:
+        with factory() as probe:
+            job = repository.get_job(probe, job_id)
+            return bool(job and job.cancel_requested)
+    except Exception:  # noqa: BLE001 - 查询失败不能中断当前步骤
+        return False
+
+
+class _HeartbeatKeepalive:
+    """长耗时单步（如单页 VLM OCR / 大批量 Embedding）期间定时续期心跳。"""
+
+    def __init__(
+        self,
+        factory: sessionmaker[Session],
+        job_id: uuid.UUID,
+        worker_id: str | None,
+        interval: float = _HEARTBEAT_KEEPALIVE_SECONDS,
+    ) -> None:
+        self._factory = factory
+        self._job_id = job_id
+        self._worker_id = worker_id
+        self._interval = interval
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def __enter__(self) -> _HeartbeatKeepalive:
+        if self._worker_id is not None:
+            self._thread = threading.Thread(
+                target=self._run,
+                name=f"rag-keepalive-{self._job_id}",
+                daemon=True,
+            )
+            self._thread.start()
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=1.0)
+
+    def _run(self) -> None:
+        while not self._stop.wait(self._interval):
+            try:
+                with self._factory() as probe:
+                    job = repository.get_job(probe, self._job_id)
+                    if job is None or not _owns_lease(job, self._worker_id):
+                        return
+                    job.heartbeat_at = datetime.now(timezone.utc)
+                    probe.commit()
+            except Exception:  # noqa: BLE001 - 续期失败由下次重试或 reaper 兜底
+                logger.debug(
+                    "heartbeat keepalive skipped for job %s",
+                    self._job_id,
+                    exc_info=True,
+                )
 
 
 # ---------------------------------------------------------------------------
@@ -62,6 +130,12 @@ def start_job(session: Session, file_id: uuid.UUID) -> IndexJob:
 def latest_job(session: Session, file_id: uuid.UUID) -> IndexJob | None:
     file_service.get_file(session, file_id)
     return repository.latest_job(session, file_id)
+
+
+def active_job(session: Session, file_id: uuid.UUID) -> IndexJob | None:
+    """该文件当前排队/运行中的索引任务；供 OCR 等跨模块协调入口使用。"""
+    file_service.get_file(session, file_id)
+    return repository.active_job(session, file_id)
 
 
 def active_jobs(session: Session) -> list[IndexJob]:
@@ -195,18 +269,28 @@ def run_job(
             if client is None:
                 client = EmbeddingClient()
                 owns_client = True
-            _run_stages(
-                session,
-                job,
-                factory,
-                client=client,
-                worker_id=worker_id,
-            )
+            with _HeartbeatKeepalive(factory, job.id, worker_id):
+                _run_stages(
+                    session,
+                    job,
+                    factory,
+                    client=client,
+                    worker_id=worker_id,
+                )
         except JobCancelled:
-            repository.delete_auto_chunks(session, job.file_id)
-            queue.cancel(session, job)
-            session.commit()
-            logger.info("knowledge job %s cancelled", job_id)
+            session.rollback()
+            fresh = repository.get_job(session, job_id)
+            if fresh is not None and _owns_lease(fresh, worker_id):
+                repository.delete_auto_chunks(session, fresh.file_id)
+                queue.cancel(session, fresh)
+                session.commit()
+                logger.info("knowledge job %s cancelled", job_id)
+            else:
+                logger.warning(
+                    "knowledge job %s lease lost on cancel (worker=%s); skipping cleanup",
+                    job_id,
+                    worker_id,
+                )
         except Exception as exc:  # noqa: BLE001 - 失败必须落库并清理半成品
             session.rollback()
             code = _failure_code(job.stage, exc)
@@ -215,12 +299,19 @@ def run_job(
             )
             try:
                 fresh = repository.get_job(session, job_id)
-                if fresh is not None:
+                if fresh is not None and _owns_lease(fresh, worker_id):
                     repository.delete_auto_chunks(session, fresh.file_id)
                     queue.fail(
                         session, fresh, code=code, message=str(message)
                     )
                     session.commit()
+                elif fresh is not None:
+                    logger.warning(
+                        "knowledge job %s lease lost (worker=%s, owner=%s); skipping failure overwrite",
+                        job_id,
+                        worker_id,
+                        fresh.locked_by,
+                    )
             except Exception:  # noqa: BLE001
                 session.rollback()
                 logger.exception(
@@ -267,6 +358,10 @@ def _run_stages(
     if not chunks:
         raise UnprocessableError("文档没有可索引的分片")
 
+    session.refresh(job)
+    if not _owns_lease(job, worker_id):
+        raise ConflictError("任务租约已失效")
+
     repository.delete_auto_chunks(session, job.file_id)
     stored = []
     for chunk in chunks:
@@ -296,6 +391,8 @@ def _run_stages(
     _embed(session, job, stored, client, worker_id)
     if _cancel_requested(session, job):
         raise JobCancelled()
+    if not _owns_lease(job, worker_id):
+        raise ConflictError("任务租约已失效")
 
     queue.complete(session, job)
     session.commit()
@@ -314,7 +411,7 @@ def _collect_pages(
         return _load_pages(session, file_row)
 
     existing = ocr_service.list_all_pages(session, file_row.id)
-    if existing:
+    if existing and ocr_service.active_job(session, file_row.id) is None:
         _apply_page_stats(session, job, existing)
         queue.set_stage(session, job, queue.STAGE_NORMALIZE, worker_id)
         return [(page.page_no, page.text) for page in existing]
@@ -329,8 +426,11 @@ def _collect_pages(
         file_row,
         session_factory=factory,
         progress=_progress,
+        should_cancel=lambda: _check_cancel(factory, job.id),
     )
     session.expire_all()
+    if _cancel_requested(session, job):
+        raise JobCancelled()
     prepared = ocr_service.list_all_pages(session, job.file_id)
     _apply_page_stats(session, job, prepared)
     queue.set_stage(session, job, queue.STAGE_NORMALIZE, worker_id)
@@ -338,13 +438,24 @@ def _collect_pages(
 
 
 def _apply_page_stats(session: Session, job: IndexJob, pages: list) -> None:
-    """把最终页数与 text/ocr 分流统计写进任务，供完成后统一展示。"""
-    job.total_pages = len(pages)
-    job.processed_pages = len(pages)
-    job.native_pages = sum(
-        1 for page in pages if page.text_source == "native"
-    )
-    job.ocr_pages = sum(1 for page in pages if page.text_source == "ocr")
+    """把最终页数与 text/ocr/失败 分流统计写进任务，供完成后统一展示。"""
+    native = sum(1 for page in pages if page.text_source == "native")
+    ocr_count = sum(1 for page in pages if page.text_source == "ocr")
+    latest_ocr = ocr_service.latest_job(session, job.file_id)
+    if latest_ocr is not None and latest_ocr.total_pages >= len(pages):
+        total = latest_ocr.total_pages
+        processed = latest_ocr.processed_pages or latest_ocr.total_pages
+        failed = max(0, processed - native - ocr_count)
+    else:
+        total = len(pages)
+        processed = len(pages)
+        failed = 0
+
+    job.total_pages = total
+    job.processed_pages = processed
+    job.native_pages = native
+    job.ocr_pages = ocr_count
+    job.failed_pages = failed
     job.current_page = None
     job.current_route = None
     session.commit()
@@ -359,13 +470,20 @@ def _write_page_progress(
             job = repository.get_job(progress_session, job_id)
             if job is None:
                 return
-            job.total_pages = int(payload.get("total") or 0)
-            job.processed_pages = int(payload.get("processed") or 0)
-            job.current_page = payload.get("current_page")
-            job.current_route = payload.get("route")
-            job.native_pages = int(payload.get("native") or 0)
-            job.ocr_pages = int(payload.get("ocr") or 0)
-            job.failed_pages = int(payload.get("failed") or 0)
+            if "total" in payload:
+                job.total_pages = int(payload.get("total") or 0)
+            if "processed" in payload:
+                job.processed_pages = int(payload.get("processed") or 0)
+            if "current_page" in payload:
+                job.current_page = payload.get("current_page")
+            if "route" in payload:
+                job.current_route = payload.get("route")
+            if "native" in payload:
+                job.native_pages = int(payload.get("native") or 0)
+            if "ocr" in payload:
+                job.ocr_pages = int(payload.get("ocr") or 0)
+            if "failed" in payload:
+                job.failed_pages = int(payload.get("failed") or 0)
             job.heartbeat_at = datetime.now(timezone.utc)
             progress_session.commit()
     except Exception:  # noqa: BLE001 - 进度写入失败不能中断页面准备
@@ -444,8 +562,18 @@ def recover_interrupted(session: Session) -> int:
 
 
 def invalidate_file(session: Session, file_id: uuid.UUID) -> None:
-    """页文本更新：删除自动切片（保留人工/QA）并让旧任务失效。"""
-    repository.delete_auto_chunks(session, file_id)
+    """页文本更新：让旧任务失效；没有活动索引任务时才清理自动切片。"""
+    active = repository.active_job(session, file_id)
+    if active is None:
+        repository.delete_auto_chunks(session, file_id)
+    else:
+        # 运行中的索引任务正在使用这些分片（可能处于 embed 阶段），
+        # 此时删除会让它下一批插入 chunk_embeddings 撞外键。
+        logger.warning(
+            "skip deleting auto chunks for file %s: index job %s is active",
+            file_id,
+            active.id,
+        )
     repository.mark_file_jobs_stale(
         session, file_id, "页文本已更新，请重新建立索引"
     )

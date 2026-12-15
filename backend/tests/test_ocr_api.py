@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.modules.ocr import repository as ocr_repository
 from app.modules.ocr import service as ocr_service
+from app.modules.rag import repository as rag_repository
 from app.shared.exceptions import ProviderError
 
 
@@ -224,6 +225,26 @@ def test_ocr_job_keeps_successful_pages_when_one_page_fails(
     assert pages["total"] == 1
     assert pages["pages"][0]["page_no"] == 2
     assert pages["pages"][0]["text_source"] == "ocr"
+
+
+def test_ocr_start_conflicts_with_active_index(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+) -> None:
+    file_id = _upload_pdf(client, "native.pdf", _text_pdf())
+    with session_factory() as session:
+        job = rag_repository.create_job(
+            session,
+            file_id=uuid.UUID(file_id),
+            embedding_model="fake-embed",
+        )
+        job.status = "running"
+        job.locked_by = "test-worker"
+        session.commit()
+
+    response = client.post(f"/api/v1/files/{file_id}/ocr")
+    assert response.status_code == 409, response.text
+    assert response.json()["error"]["code"] == "conflict"
 
 
 def test_ocr_rejects_non_pdf(client: TestClient) -> None:

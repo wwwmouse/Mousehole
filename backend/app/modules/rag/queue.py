@@ -33,7 +33,7 @@ ERROR_HINTS: dict[str, str] = {
     "unsupported_format": "该格式暂不支持索引；请转换为 PDF / Word / Excel / Markdown 后重试。",
     "parse_error": "文档解析失败；请检查文件是否损坏，或另存为新格式后重试。",
     "ocr_unavailable": "OCR 模型不可用；请确认 Ollama / Qwen3-VL 已启动后重试。",
-    "ocr_failed": "部分页面 OCR 失败；请重试，失败页会在任务详情中列出。",
+    "ocr_failed": "页面解析或 OCR 失败；请确认文档可正常读取且 OCR 服务可用后重试。",
     "embedding_failed": "Embedding 服务不可用；请确认 Ollama 与 bge-m3 就绪后重试。",
     "worker_lost": "处理进程中断；任务已自动重排或标记失败，可直接重试。",
     "cancelled": "任务已取消，可随时重新建立索引。",

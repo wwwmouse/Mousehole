@@ -114,7 +114,8 @@ class Settings(BaseSettings):
     rag_worker_count: int = 2
     rag_worker_poll_seconds: float = 1.0
     # 心跳超过该秒数未更新，视为 worker 失联，任务可回收重试。
-    rag_job_stale_seconds: float = 120.0
+    # 必须大于单页 VLM OCR 超时（默认 180s）与单批 Embedding 超时（默认 120s）。
+    rag_job_stale_seconds: float = 300.0
     rag_job_max_attempts: int = 3
     rag_job_retry_backoff_seconds: int = 30
 

@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 
 import pymupdf
 from sqlalchemy.orm import Session, sessionmaker
@@ -43,6 +45,8 @@ from app.shared.exceptions import (
 logger = logging.getLogger("mousehole.ocr")
 
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ocr-job")
+_OCR_WAIT_POLL_SECONDS = 0.5
+_OCR_WAIT_TIMEOUT_SECONDS = 1800.0
 
 
 def _dpi() -> int:
@@ -86,6 +90,14 @@ def start_job(session: Session, file_id: uuid.UUID) -> OcrJob:
         raise ConflictError(
             "该文件已有运行中的页面准备任务",
             details={"job_id": str(active.id), "status": active.status},
+        )
+    # 索引任务会自动准备页面；索引进行中不再允许单独再起 OCR，避免双写。
+    from app.modules.rag import service as rag_service
+
+    if rag_service.active_job(session, file.id) is not None:
+        raise ConflictError(
+            "该文件正在建立索引，页面准备会自动完成",
+            details={"file_id": str(file.id)},
         )
 
     data = get_storage().read(file.storage_key)
@@ -142,6 +154,11 @@ def list_all_pages(session: Session, file_id: uuid.UUID) -> list[FilePage]:
     return repository.all_pages(session, file_id)
 
 
+def active_job(session: Session, file_id: uuid.UUID) -> OcrJob | None:
+    """该文件当前排队/运行中的页面准备任务。"""
+    return repository.active_job(session, file_id)
+
+
 def get_pages_text(session: Session, file_id: uuid.UUID) -> str | None:
     """有页级文本时返回按页拼接的文本；没有则 None。"""
     pages = repository.all_pages(session, file_id)
@@ -168,12 +185,48 @@ def _invalidate_rag_index(session: Session, file_id: uuid.UUID) -> None:
         logger.exception("failed to invalidate RAG index for file %s", file_id)
 
 
+def _wait_for_ocr_job(
+    job_id: uuid.UUID,
+    *,
+    session_factory: sessionmaker[Session] | None,
+    progress: Callable[[dict], None] | None,
+    should_cancel: Callable[[], bool] | None = None,
+) -> str | None:
+    """等待已有 OCR 任务结束；等待期间刷新心跳并响应协作式取消。"""
+    factory = session_factory or get_session_factory()
+    deadline = time.monotonic() + _OCR_WAIT_TIMEOUT_SECONDS
+    while True:
+        if should_cancel is not None and should_cancel():
+            return "cancelled"
+        with factory() as probe:
+            job = repository.get_job(probe, job_id)
+            if job is None:
+                return None
+            status = job.status
+            payload = {
+                "total": job.total_pages,
+                "processed": job.processed_pages,
+                "current_page": job.processed_pages or None,
+            }
+        if status not in ("pending", "running"):
+            return status
+        if progress is not None:
+            try:
+                progress(payload)
+            except Exception:  # noqa: BLE001 - 进度回调失败不能中断等待
+                logger.exception("ocr wait progress failed for job %s", job_id)
+        if time.monotonic() >= deadline:
+            raise UnprocessableError("页面准备超时，请稍后重试")
+        time.sleep(_OCR_WAIT_POLL_SECONDS)
+
+
 def prepare_file(
     session: Session,
     file_row,
     *,
     session_factory: sessionmaker[Session] | None = None,
     progress: Callable[[dict], None] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> OcrJob | None:
     """按需为 PDF 准备页文本；已有页文本或非 PDF 时返回 None。
 
@@ -182,8 +235,33 @@ def prepare_file(
     """
     if file_row.file_type != "pdf":
         return None
+
+    # 同一文件已有页面准备任务时，等它结束并复用结果，避免两个 OCR 任务
+    # 同时 delete_pages / 写同一页导致唯一键冲突、互相清理。
+    # 即使已有部分页文本也必须等：活动任务会先 delete_pages 再逐页重写，
+    # 此时把旧/部分页当成最终结果会让索引建在残缺页面上。
+    while (active := repository.active_job(session, file_row.id)) is not None:
+        status = _wait_for_ocr_job(
+            active.id,
+            session_factory=session_factory,
+            progress=progress,
+            should_cancel=should_cancel,
+        )
+        if should_cancel is not None and should_cancel():
+            return None
+        session.expire_all()
+        if status == "failed":
+            waited = repository.get_job(session, active.id)
+            raise UnprocessableError(
+                (waited.error if waited and waited.error else None)
+                or "PDF 页面准备失败"
+            )
+        if status == "cancelled":
+            raise UnprocessableError("页面准备任务已取消")
+
     if repository.all_pages(session, file_row.id):
         return None
+
     data = get_storage().read(file_row.storage_key)
     inspection = inspect_pdf(data, threshold=_threshold())
     job = repository.create_job(
@@ -195,7 +273,22 @@ def prepare_file(
     )
     session.commit()
     session.refresh(job)
-    run_job(job.id, session_factory=session_factory, progress=progress)
+    # 索引流水线自己编排页面准备，完成后无需反向把自身标成 stale。
+    run_job(
+        job.id,
+        session_factory=session_factory,
+        progress=progress,
+        invalidate_index=False,
+        should_cancel=should_cancel,
+    )
+    session.expire_all()
+    fresh = repository.get_job(session, job.id)
+    if fresh is not None:
+        if fresh.status == "cancelled":
+            return fresh
+        if fresh.status == "failed":
+            raise UnprocessableError(fresh.error or "PDF 页面准备失败")
+        return fresh
     return job
 
 
@@ -205,6 +298,8 @@ def run_job(
     client: VlmOcrClient | None = None,
     session_factory: sessionmaker[Session] | None = None,
     progress: Callable[[dict], None] | None = None,
+    invalidate_index: bool = True,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> None:
     """同步执行任务；API 线程、知识库 worker 与测试都可调用。
 
@@ -270,6 +365,15 @@ def run_job(
 
             doc = pymupdf.open(stream=data, filetype="pdf")
             for page_no, page in enumerate(doc, start=1):
+                if should_cancel is not None and should_cancel():
+                    repository.delete_pages(session, file.id)
+                    job.status = "cancelled"
+                    job.completed_at = datetime.now(timezone.utc)
+                    job.error = None
+                    session.commit()
+                    logger.info("ocr job %s cancelled during page loop", job_id)
+                    return
+
                 page_route = routes.get(page_no, ROUTE_TEXT)
                 if page_route == ROUTE_TEXT:
                     text = _normalize(page.get_text("text"))
@@ -332,7 +436,8 @@ def run_job(
                     "OCR 页全部失败：" + "；".join(warnings),
                 )
                 session.commit()
-                _invalidate_rag_index(session, job.file_id)
+                if invalidate_index:
+                    _invalidate_rag_index(session, job.file_id)
                 logger.warning(
                     "ocr job %s: all %s OCR pages failed",
                     job_id,
@@ -348,7 +453,8 @@ def run_job(
             )
             repository.mark_completed(session, job, warning=warning)
             session.commit()
-            _invalidate_rag_index(session, file.id)
+            if invalidate_index:
+                _invalidate_rag_index(session, file.id)
         except Exception as exc:  # noqa: BLE001 - 失败必须落库并清理半成品
             session.rollback()
             message = getattr(exc, "message", None) or (
@@ -360,7 +466,8 @@ def run_job(
                     repository.delete_pages(session, job.file_id)
                     repository.mark_failed(session, job, str(message))
                     session.commit()
-                    _invalidate_rag_index(session, job.file_id)
+                    if invalidate_index:
+                        _invalidate_rag_index(session, job.file_id)
             except Exception:  # noqa: BLE001
                 session.rollback()
                 logger.exception(
