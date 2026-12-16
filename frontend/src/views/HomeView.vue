@@ -289,7 +289,9 @@ onMounted(() => {
             <h3 class="continue-card__title">{{ task.title }}</h3>
 
             <div class="continue-card__foot">
-              <span class="continue-card__model">{{ task.model_name || '默认模型' }}</span>
+              <span class="continue-card__model">
+                {{ task.model_name || (app.defaultModel?.model ? `默认 · ${app.defaultModel.model}` : '工作空间默认') }}
+              </span>
               <span class="continue-card__time">
                 {{ formatRelative(task.last_message_at || task.updated_at) }}
               </span>

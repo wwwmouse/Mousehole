@@ -59,7 +59,10 @@ function projectLabel(task: Task): string {
 }
 
 function modelLabel(task: Task): string {
-  if (!task.model_provider || !task.model_name) return '跟随默认'
+  if (!task.model_provider || !task.model_name) {
+    const def = app.defaultModel
+    return def?.model ? `默认 · ${def.model}` : '跟随默认'
+  }
   return `${task.model_provider} / ${task.model_name}`
 }
 

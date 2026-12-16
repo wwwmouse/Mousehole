@@ -124,12 +124,14 @@ onBeforeUnmount(() => {
   height: 100%;
   min-height: 0;
   min-width: 0;
+  overflow: hidden;
 }
 
 .ui-split__primary {
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -138,6 +140,7 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--bg-sunken);

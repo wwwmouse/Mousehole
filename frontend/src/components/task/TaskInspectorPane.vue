@@ -2,10 +2,13 @@
 import TaskArtifacts from '@/components/TaskArtifacts.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiTabs from '@/components/ui/UiTabs.vue'
+import { useAppStore } from '@/stores/app'
 import type { ModelInfo, Project, Task } from '@/api/types'
 import { formatDateTime } from '@/utils/format'
 
 export type InspectorTab = 'artifacts' | 'settings'
+
+const app = useAppStore()
 
 defineProps<{
   activeTab: InspectorTab
@@ -114,7 +117,9 @@ function modelKey(provider: string, model: string): string {
                 emit('change-model')
               "
             >
-              <option value="">跟随工作空间默认</option>
+              <option value="">
+                {{ app.defaultModel?.model ? `跟随默认（${app.defaultModel.provider} / ${app.defaultModel.model}）` : '跟随工作空间默认' }}
+              </option>
               <option
                 v-for="item in models"
                 :key="modelKey(item.provider, item.model)"
@@ -137,7 +142,7 @@ function modelKey(provider: string, model: string): string {
                 min="0"
                 max="2"
                 class="input num"
-                placeholder="默认"
+                :placeholder="`默认 (${app.currentWorkspace?.default_temperature ?? 0.7})`"
                 @input="emit('update:temperatureDraft', ($event.target as HTMLInputElement).value)"
               />
             </UiField>
@@ -149,7 +154,7 @@ function modelKey(provider: string, model: string): string {
                 min="1"
                 max="32000"
                 class="input num"
-                placeholder="默认"
+                :placeholder="`默认 (${app.currentWorkspace?.default_max_tokens ?? 8192})`"
                 @input="emit('update:maxTokensDraft', ($event.target as HTMLInputElement).value)"
               />
             </UiField>
@@ -191,6 +196,7 @@ function modelKey(provider: string, model: string): string {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  overflow: hidden;
   background: var(--bg-sunken);
 }
 

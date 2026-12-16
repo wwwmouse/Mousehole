@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ActivityCenter from '@/components/ActivityCenter.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
+import { createTask } from '@/api/endpoints'
 import { useAppStore } from '@/stores/app'
 
 interface NavItem {
@@ -32,6 +33,7 @@ const router = useRouter()
 
 const workspaceOpen = ref(false)
 const workspaceRef = ref<HTMLElement | null>(null)
+const quickCreating = ref(false)
 
 const isTaskRoute = computed(() => route.name === 'task')
 
@@ -99,6 +101,20 @@ watch(
   },
 )
 
+async function createQuickTask(): Promise<void> {
+  if (quickCreating.value) return
+  quickCreating.value = true
+  try {
+    const task = await createTask({ title: '未命名任务' })
+    app.notify('success', '任务已创建')
+    void router.push({ name: 'task', params: { id: task.id } })
+  } catch (err) {
+    app.notifyError(err)
+  } finally {
+    quickCreating.value = false
+  }
+}
+
 onMounted(() => {
   void app.loadWorkspace()
   window.addEventListener('keydown', onGlobalKeydown)
@@ -150,6 +166,17 @@ onBeforeUnmount(() => {
       </div>
 
       <nav class="sidebar-nav" aria-label="主导航">
+        <button
+          type="button"
+          class="sidebar-quick-btn"
+          :disabled="quickCreating"
+          :title="effectiveCollapsed ? '新建任务' : undefined"
+          @click="createQuickTask"
+        >
+          <AppIcon name="plus" :size="16" />
+          <span class="sidebar-quick-btn__label">{{ quickCreating ? '创建中…' : '新建任务' }}</span>
+        </button>
+
         <div class="nav-group">
           <div class="nav-group__label">工作台</div>
           <RouterLink
@@ -163,7 +190,7 @@ onBeforeUnmount(() => {
             ]"
             :title="effectiveCollapsed ? item.label : undefined"
           >
-            <span class="nav-item__icon"><AppIcon :name="item.icon" :size="16" /></span>
+            <span class="nav-item__icon"><AppIcon :name="item.icon" :size="18" /></span>
             <span class="nav-item__label">{{ item.label }}</span>
           </RouterLink>
         </div>
@@ -181,7 +208,7 @@ onBeforeUnmount(() => {
             ]"
             :title="effectiveCollapsed ? item.label : undefined"
           >
-            <span class="nav-item__icon"><AppIcon :name="item.icon" :size="16" /></span>
+            <span class="nav-item__icon"><AppIcon :name="item.icon" :size="18" /></span>
             <span class="nav-item__label">{{ item.label }}</span>
           </RouterLink>
         </div>
@@ -194,7 +221,7 @@ onBeforeUnmount(() => {
           :class="{ 'nav-item--active': route.path.startsWith('/settings') }"
           :title="effectiveCollapsed ? '设置' : undefined"
         >
-          <span class="nav-item__icon"><AppIcon name="settings" :size="16" /></span>
+          <span class="nav-item__icon"><AppIcon :name=" 'settings' " :size="18" /></span>
           <span class="nav-item__label">设置</span>
         </RouterLink>
 
@@ -307,6 +334,12 @@ onBeforeUnmount(() => {
   min-height: 100vh;
 }
 
+.app-shell--task {
+  height: 100vh;
+  max-height: 100vh;
+  overflow: hidden;
+}
+
 /* ------------------------------- sidebar --------------------------------- */
 
 .sidebar {
@@ -401,10 +434,16 @@ onBeforeUnmount(() => {
 
 .app-shell--collapsed .brand-copy,
 .app-shell--collapsed .sidebar-collapse,
+.app-shell--collapsed .sidebar-quick-btn__label,
 .app-shell--collapsed .nav-group__label,
 .app-shell--collapsed .nav-item__label,
 .app-shell--collapsed .ws-chip__name {
   display: none;
+}
+
+.app-shell--collapsed .sidebar-quick-btn {
+  justify-content: center;
+  padding: 0;
 }
 
 .app-shell--collapsed .sidebar-brand {
@@ -416,38 +455,72 @@ onBeforeUnmount(() => {
 
 .sidebar-nav {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 16px 10px;
+  padding: 18px 12px;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
+}
+
+.sidebar-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-soft),
+    border-color var(--dur-1) var(--ease-soft),
+    transform var(--dur-1) var(--ease-spring);
+}
+
+.sidebar-quick-btn:hover:not(:disabled) {
+  background: var(--accent-soft-strong);
+  border-color: var(--accent);
+}
+
+.sidebar-quick-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.sidebar-quick-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .nav-group {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
 }
 
 .nav-group__label {
-  padding: 0 10px 6px;
-  font-size: 11px;
+  padding: 0 12px 6px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
 }
 
 .nav-item {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 11px;
+  gap: 12px;
+  height: 42px;
+  padding: 0 12px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
-  font-size: var(--text-sm);
+  font-size: 14.5px;
   font-weight: 500;
   transition:
     background-color var(--dur-1) var(--ease-soft),
@@ -534,7 +607,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px;
+  padding: 12px;
   border-top: 1px solid var(--rule);
 }
 
@@ -547,13 +620,13 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 9px;
   width: 100%;
-  height: 36px;
-  padding: 0 10px;
+  height: 40px;
+  padding: 0 12px;
   border: 1px solid var(--rule);
   border-radius: var(--radius-sm);
   background: var(--bg-paper);
   color: var(--text-secondary);
-  font-size: var(--text-xs);
+  font-size: 13px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -675,6 +748,13 @@ onBeforeUnmount(() => {
   min-width: 0;
   display: flex;
   flex-direction: column;
+}
+
+.app-shell--task .app-main {
+  height: 100vh;
+  max-height: 100vh;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .topbar {
@@ -844,9 +924,12 @@ onBeforeUnmount(() => {
 }
 
 .app-content--task {
+  flex: 1 1 0;
   max-width: none;
   padding: 0;
-  height: 100vh;
+  height: 100%;
+  max-height: 100vh;
+  min-height: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;

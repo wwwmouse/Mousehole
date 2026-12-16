@@ -1,8 +1,8 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
-import { listWorkspaces, updateWorkspace } from '@/api/endpoints'
-import type { Workspace } from '@/api/types'
+import { getDefaultModel, listWorkspaces, updateWorkspace } from '@/api/endpoints'
+import type { DefaultModelInfo, Workspace } from '@/api/types'
 import { errorDetail, errorMessage } from '@/utils/errors'
 
 export type ToastKind = 'success' | 'error' | 'info'
@@ -65,6 +65,7 @@ export const useAppStore = defineStore('app', () => {
   const aiActivity = ref(false)
   const commandPaletteOpen = ref(false)
   const toasts = ref<Toast[]>([])
+  const defaultModel = ref<DefaultModelInfo | null>(null)
   let toastSeq = 0
 
   applyThemeDom(theme.value)
@@ -86,6 +87,7 @@ export const useAppStore = defineStore('app', () => {
         activeWorkspaceId.value = list[0]?.id ?? null
       }
       workspaceState.value = 'ready'
+      void loadDefaultModel()
     } catch (error) {
       workspaceState.value = 'error'
       workspaceError.value = errorMessage(error)
@@ -135,6 +137,14 @@ export const useAppStore = defineStore('app', () => {
     commandPaletteOpen.value = !commandPaletteOpen.value
   }
 
+  async function loadDefaultModel(): Promise<void> {
+    try {
+      defaultModel.value = await getDefaultModel()
+    } catch {
+      /* ignore */
+    }
+  }
+
   function dismissToast(id: number): void {
     toasts.value = toasts.value.filter((toast) => toast.id !== id)
   }
@@ -161,8 +171,10 @@ export const useAppStore = defineStore('app', () => {
     aiActivity,
     commandPaletteOpen,
     toasts,
+    defaultModel,
     currentWorkspace,
     loadWorkspace,
+    loadDefaultModel,
     renameWorkspace,
     toggleSidebar,
     setTheme,

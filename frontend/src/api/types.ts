@@ -95,6 +95,7 @@ export interface FileChunk {
   content_hash: string
   created_at: string
   updated_at: string | null
+  position?: number | null
 }
 
 export interface ChunkList {
@@ -418,6 +419,12 @@ export interface ModelInfo {
   label: string
 }
 
+export interface DefaultModelInfo {
+  provider: string | null
+  model: string | null
+  explicit: boolean
+}
+
 export type ExecutionStatus =
   | 'pending'
   | 'running'
@@ -529,6 +536,14 @@ export interface Artifact {
 
 export interface ArtifactSeriesDetail extends ArtifactSeries {
   artifacts: Artifact[]
+}
+
+export interface ArtifactRewriteResult {
+  original_text: string
+  rewritten_text: string
+  merged_content: string
+  provider: string
+  model: string
 }
 
 /** Normalised backend error envelope: { error: { code, message, details } }. */

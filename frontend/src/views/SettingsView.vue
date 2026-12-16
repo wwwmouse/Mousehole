@@ -7,12 +7,14 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
 import {
+  listModels,
   listProviders,
+  setDefaultModel,
   testProvider,
   updateProvider,
   updateWorkspace,
 } from '@/api/endpoints'
-import type { Provider, ProviderTestResult, ProviderUpdate } from '@/api/types'
+import type { ModelInfo, Provider, ProviderTestResult, ProviderUpdate } from '@/api/types'
 import { useAppStore } from '@/stores/app'
 import { errorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
@@ -32,6 +34,7 @@ const contextBudgetDraft = ref('')
 const savingDefaults = ref(false)
 
 const providers = ref<Provider[]>([])
+const availableModels = ref<ModelInfo[]>([])
 const loadingProviders = ref(true)
 const providerError = ref<string | null>(null)
 const keyDraft = ref<Record<string, string>>({})
@@ -39,6 +42,8 @@ const baseUrlDraft = ref<Record<string, string>>({})
 const savingProvider = ref<string | null>(null)
 const testingProvider = ref<string | null>(null)
 const testResults = ref<Record<string, ProviderTestResult | null>>({})
+const defaultModelDraft = ref('')
+const savingDefaultModel = ref(false)
 
 const workspace = computed(() => app.currentWorkspace)
 const configuredCount = computed(
@@ -52,8 +57,8 @@ const canSave = computed(() => {
 
 const sections: { id: SectionKey; label: string }[] = [
   { id: 'providers', label: '模型 Provider' },
+  { id: 'defaults', label: '默认模型与参数' },
   { id: 'appearance', label: '外观主题' },
-  { id: 'defaults', label: '默认推理参数' },
   { id: 'workspace', label: '工作空间' },
   { id: 'about', label: '关于' },
 ]
@@ -142,15 +147,49 @@ async function loadProviders(): Promise<void> {
   loadingProviders.value = true
   providerError.value = null
   try {
-    providers.value = await listProviders()
+    const [providerList, modelList] = await Promise.all([
+      listProviders(),
+      listModels(),
+      app.loadDefaultModel(),
+    ])
+    providers.value = providerList
+    availableModels.value = modelList
     for (const provider of providers.value) {
       baseUrlDraft.value[provider.name] = provider.base_url
       if (!(provider.name in keyDraft.value)) keyDraft.value[provider.name] = ''
     }
+    const def = app.defaultModel
+    defaultModelDraft.value =
+      def?.provider && def?.model ? `${def.provider}::${def.model}` : ''
   } catch (error) {
     providerError.value = errorMessage(error)
   } finally {
     loadingProviders.value = false
+  }
+}
+
+watch(
+  () => app.defaultModel,
+  (def) => {
+    defaultModelDraft.value =
+      def?.provider && def?.model ? `${def.provider}::${def.model}` : ''
+  },
+  { immediate: true },
+)
+
+async function saveGlobalDefaultModel(): Promise<void> {
+  if (!defaultModelDraft.value || savingDefaultModel.value) return
+  const [provider, model] = defaultModelDraft.value.split('::')
+  if (!provider || !model) return
+  savingDefaultModel.value = true
+  try {
+    await setDefaultModel(provider, model)
+    await app.loadDefaultModel()
+    app.notify('success', `全局默认模型已设为 ${provider} / ${model}`)
+  } catch (error) {
+    app.notifyError(error)
+  } finally {
+    savingDefaultModel.value = false
   }
 }
 
@@ -189,7 +228,9 @@ async function runTest(name: string): Promise<void> {
   testingProvider.value = name
   testResults.value[name] = null
   try {
-    testResults.value[name] = await testProvider(name)
+    const res = await testProvider(name)
+    testResults.value[name] = res
+    if (res.ok) await loadProviders()
   } catch (error) {
     testResults.value[name] = { ok: false, message: errorMessage(error) }
   } finally {
@@ -208,7 +249,7 @@ onMounted(() => {
     <header class="index-head">
       <div>
         <h1 class="index-head__title font-display">设置</h1>
-        <p class="index-head__desc">管理模型供应商、外观主题、默认推理参数与本地工作空间。</p>
+        <p class="index-head__desc">管理模型供应商、全局默认模型与推理参数、外观主题与工作空间。</p>
       </div>
     </header>
 
@@ -371,19 +412,60 @@ onMounted(() => {
         <!-- Defaults -->
         <section v-else-if="activeSection === 'defaults'" class="settings-section">
           <div class="section-intro">
-            <h2 class="section-title">默认推理参数</h2>
-            <p class="section-desc">当任务未单独覆盖时，对话与正式执行都会使用这组默认值。</p>
+            <h2 class="section-title">默认模型与参数</h2>
+            <p class="section-desc">
+              当任务未单独指定模型、或选择「跟随工作空间默认」时，对话、后台执行与局部改写均使用此默认配置。
+            </p>
+          </div>
+
+          <div class="default-model-box">
+            <UiField
+              label="工作空间默认模型"
+              :hint="
+                app.defaultModel?.provider && app.defaultModel?.model
+                  ? app.defaultModel.explicit
+                    ? `当前已明确指定为：${app.defaultModel.provider} / ${app.defaultModel.model}`
+                    : `当前未显式指定，正自动回退到首个已配置模型：${app.defaultModel.provider} / ${app.defaultModel.model}`
+                  : '尚未配置可用模型，请先在「模型 Provider」中配置 DeepSeek、OpenAI 或 Ollama'
+              "
+            >
+              <div class="ws-form__row">
+                <select
+                  v-model="defaultModelDraft"
+                  class="select"
+                  :disabled="savingDefaultModel || availableModels.length === 0"
+                >
+                  <option value="" disabled>选择工作空间默认模型…</option>
+                  <option
+                    v-for="item in availableModels"
+                    :key="`${item.provider}::${item.model}`"
+                    :value="`${item.provider}::${item.model}`"
+                  >
+                    {{ item.provider }} / {{ item.model }}
+                  </option>
+                </select>
+                <UiButton
+                  variant="primary"
+                  size="sm"
+                  :disabled="savingDefaultModel || !defaultModelDraft"
+                  :loading="savingDefaultModel"
+                  @click="saveGlobalDefaultModel"
+                >
+                  设为默认
+                </UiButton>
+              </div>
+            </UiField>
           </div>
 
           <div class="defaults-grid">
-            <UiField label="默认温度（Temperature）" hint="范围 0 ~ 2，留空使用系统默认">
-              <input v-model="defaultTemperatureDraft" type="number" step="0.1" min="0" max="2" class="input num" />
+            <UiField label="默认温度（Temperature）" hint="范围 0 ~ 2，留空使用系统默认 (0.7)">
+              <input v-model="defaultTemperatureDraft" type="number" step="0.1" min="0" max="2" class="input num" placeholder="0.7" />
             </UiField>
-            <UiField label="默认最大输出（Max Tokens）" hint="范围 1 ~ 32000">
-              <input v-model="defaultMaxTokensDraft" type="number" step="256" min="1" max="32000" class="input num" />
+            <UiField label="默认最大输出（Max Tokens）" hint="范围 1 ~ 32000，系统默认 8192（思考模型会包含思维链开销）">
+              <input v-model="defaultMaxTokensDraft" type="number" step="256" min="1" max="32000" class="input num" placeholder="8192" />
             </UiField>
             <UiField label="上下文预算（Tokens）" hint="范围 2000 ~ 1000000，控制单次请求的资料预算">
-              <input v-model="contextBudgetDraft" type="number" step="1024" min="2000" max="1000000" class="input num" />
+              <input v-model="contextBudgetDraft" type="number" step="1024" min="2000" max="1000000" class="input num" placeholder="32768" />
             </UiField>
           </div>
 
@@ -605,6 +687,11 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 14px;
+}
+
+.default-model-box {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--rule);
 }
 
 .ws-form {

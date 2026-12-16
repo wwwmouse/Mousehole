@@ -21,15 +21,24 @@ const maxTokens = ref(4096)
 const contextBudget = ref(32768)
 
 const DEFAULT_TEMPERATURE = 0.7
-const DEFAULT_MAX_TOKENS = 4096
+const DEFAULT_MAX_TOKENS = 8192
 const DEFAULT_CONTEXT_BUDGET = 32768
 
 const workspace = computed(() => app.currentWorkspace)
 
+const defaultModelHint = computed(() => {
+  const def = app.defaultModel
+  if (def?.provider && def?.model) return `${def.model}`
+  return '默认模型'
+})
+
 const modelLabel = computed(() => {
-  if (!modelValue.value) return '默认模型'
+  if (!modelValue.value) {
+    const def = app.defaultModel
+    return def?.model ? `默认 · ${def.model}` : '默认模型'
+  }
   const [, model] = modelValue.value.split('::')
-  return model || '默认模型'
+  return model || defaultModelHint.value
 })
 
 const effectiveProvider = computed(() => {
@@ -63,6 +72,8 @@ watch(
     props.task.max_tokens,
     props.task.model_provider,
     props.task.model_name,
+    app.currentWorkspace?.default_temperature,
+    app.currentWorkspace?.default_max_tokens,
   ],
   syncFromTask,
 )
@@ -80,7 +91,7 @@ function scheduleSave(): void {
   }, 550)
 }
 
-async function save(): Promise<void> {
+async function saveModel(): Promise<void> {
   const current = props.task
   saving.value = true
   try {
@@ -88,6 +99,20 @@ async function save(): Promise<void> {
     const updated = await updateTask(current.id, {
       model_provider: provider || null,
       model_name: model || null,
+    })
+    emit('task-updated', updated)
+  } catch (error) {
+    emit('notify', errorMessage(error))
+  } finally {
+    saving.value = false
+  }
+}
+
+async function save(): Promise<void> {
+  const current = props.task
+  saving.value = true
+  try {
+    const updated = await updateTask(current.id, {
       temperature: temperature.value,
       max_tokens: maxTokens.value,
     })
@@ -106,7 +131,7 @@ async function save(): Promise<void> {
 }
 
 function onModelChange(): void {
-  void save()
+  void saveModel()
 }
 
 function onClickOutside(event: MouseEvent): void {
@@ -148,7 +173,9 @@ onBeforeUnmount(() => {
       <label class="field">
         <span class="field__label">模型</span>
         <select v-model="modelValue" class="select" @change="onModelChange">
-          <option value="">跟随工作空间默认</option>
+          <option value="">
+            {{ app.defaultModel?.model ? `跟随默认（${app.defaultModel.provider} / ${app.defaultModel.model}）` : '跟随工作空间默认' }}
+          </option>
           <option
             v-for="item in models"
             :key="`${item.provider}::${item.model}`"
@@ -174,11 +201,11 @@ onBeforeUnmount(() => {
         v-model="maxTokens"
         label="Max tokens"
         :min="512"
-        :max="8192"
+        :max="16384"
         :step="256"
         unit=""
         min-label="512"
-        max-label="8192"
+        max-label="16384"
         @update:model-value="scheduleSave"
       />
       <ParticleSlider

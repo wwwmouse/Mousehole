@@ -278,6 +278,7 @@ defineExpose({
 <style scoped>
 .composer {
   position: relative;
+  flex-shrink: 0;
   max-width: 780px;
   width: 100%;
   margin: 2px auto 0;

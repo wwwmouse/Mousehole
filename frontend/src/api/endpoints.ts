@@ -2,12 +2,14 @@ import { request } from './client'
 import type {
   Artifact,
   ArtifactIndexItem,
+  ArtifactRewriteResult,
   ArtifactSeries,
   ArtifactSeriesDetail,
   ChunkList,
   ConversationContext,
   CreateProjectPayload,
   CreateTaskPayload,
+  DefaultModelInfo,
   FileChunk,
   FileContent,
   FileDetail,
@@ -322,6 +324,41 @@ export function renameArtifactSeries(
   )
 }
 
+export function createArtifactVersion(
+  seriesId: string,
+  payload: { content: string; title?: string; source_type?: 'manual' | 'chat' | 'execution' },
+): Promise<Artifact> {
+  return request<Artifact>(
+    `/artifact-series/${encodeURIComponent(seriesId)}/versions`,
+    { method: 'POST', json: payload },
+  )
+}
+
+export function setCurrentArtifact(
+  seriesId: string,
+  artifactId: string,
+): Promise<ArtifactSeries> {
+  return request<ArtifactSeries>(
+    `/artifact-series/${encodeURIComponent(seriesId)}/current`,
+    { method: 'PUT', json: { artifact_id: artifactId } },
+  )
+}
+
+export function rewriteArtifactSelection(
+  artifactId: string,
+  payload: {
+    selected_text: string
+    instruction: string
+    selection_start?: number
+    selection_end?: number
+  },
+): Promise<ArtifactRewriteResult> {
+  return request<ArtifactRewriteResult>(
+    `/artifacts/${encodeURIComponent(artifactId)}/rewrite`,
+    { method: 'POST', json: payload },
+  )
+}
+
 export function getArtifact(artifactId: string): Promise<Artifact> {
   return request<Artifact>(`/artifacts/${encodeURIComponent(artifactId)}`)
 }
@@ -407,6 +444,15 @@ export function listFileChunks(
   })
 }
 
+export function getFileChunk(
+  fileId: string,
+  chunkId: string,
+): Promise<FileChunk> {
+  return request<FileChunk>(
+    `/files/${encodeURIComponent(fileId)}/chunks/${encodeURIComponent(chunkId)}`,
+  )
+}
+
 export function updateFileChunk(
   fileId: string,
   chunkId: string,
@@ -468,6 +514,20 @@ export function listModels(): Promise<ModelInfo[]> {
   return request<ModelInfo[]>('/models')
 }
 
+export function getDefaultModel(): Promise<DefaultModelInfo> {
+  return request<DefaultModelInfo>('/models/default')
+}
+
+export function setDefaultModel(
+  provider: string,
+  model: string,
+): Promise<DefaultModelInfo> {
+  return request<DefaultModelInfo>('/models/default', {
+    method: 'PUT',
+    json: { provider, model },
+  })
+}
+
 /* ------------------------------------ file ----------------------------------- */
 
 export function listFiles(query: FileListQuery = {}): Promise<FileItem[]> {
@@ -482,6 +542,18 @@ export function uploadFile(file: File): Promise<FileItem> {
   const form = new FormData()
   form.append('file', file)
   return request<FileItem>('/files', { method: 'POST', form })
+}
+
+export function importUrlFile(payload: {
+  url: string
+  title?: string
+  project_id?: string
+  task_id?: string
+}): Promise<FileItem> {
+  return request<FileItem>('/files/import-url', {
+    method: 'POST',
+    json: payload,
+  })
 }
 
 export function uploadTaskTemporaryFile(
