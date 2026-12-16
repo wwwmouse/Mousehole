@@ -19,7 +19,12 @@ from fastapi import APIRouter, Query, Response, UploadFile, status
 
 from app.api.deps import DbSession
 from app.modules.file import service
-from app.modules.file.schemas import FileContentRead, FileDetail, FileRead
+from app.modules.file.schemas import (
+    FileContentRead,
+    FileDetail,
+    FileRead,
+    UrlImportRequest,
+)
 from app.modules.ocr import service as ocr_service
 
 router = APIRouter()
@@ -29,6 +34,20 @@ router = APIRouter()
 def upload_file(db: DbSession, file: UploadFile) -> FileRead:
     """Upload a PDF / Markdown / TXT file into the Global Library."""
     return service.upload_file(db, file)
+
+
+@router.post(
+    "/import-url", response_model=FileRead, status_code=status.HTTP_201_CREATED
+)
+def import_url(db: DbSession, payload: UrlImportRequest) -> FileRead:
+    """抓取公网网页正文转 Markdown 并存入 Global Library。"""
+    return service.import_url_file(
+        db,
+        url=payload.url,
+        title=payload.title,
+        project_id=payload.project_id,
+        task_id=payload.task_id,
+    )
 
 
 @router.get("", response_model=list[FileRead])

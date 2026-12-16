@@ -12,8 +12,12 @@ from app.modules.artifact import service as artifact_service
 from app.modules.artifact.schemas import (
     ArtifactIndexItem,
     ArtifactRead,
+    ArtifactRewriteRequest,
+    ArtifactRewriteResponse,
     ArtifactSeriesDetail,
     ArtifactSeriesRead,
+    ArtifactVersionCreate,
+    SeriesCurrentUpdate,
     SeriesUpdate,
 )
 from app.modules.file.schemas import FileRead
@@ -73,6 +77,57 @@ def rename_series(
     # 事务由 Service 负责提交；API 只做 DTO 转换。
     updated = artifact_service.rename_series(db, series, payload.title)
     return ArtifactSeriesRead.model_validate(updated)
+
+
+@router.post(
+    "/artifact-series/{series_id}/versions",
+    response_model=ArtifactRead,
+    status_code=201,
+)
+def create_series_version(
+    series_id: uuid.UUID, payload: ArtifactVersionCreate, db: DbSession
+) -> ArtifactRead:
+    """手动编辑或采纳改写后追加新版本，不覆盖历史版本。"""
+    series = artifact_service.get_series(db, series_id)
+    artifact = artifact_service.create_manual_version(
+        db,
+        series,
+        content=payload.content,
+        title=payload.title,
+        source_type=payload.source_type,
+    )
+    return ArtifactRead.model_validate(artifact)
+
+
+@router.put(
+    "/artifact-series/{series_id}/current", response_model=ArtifactSeriesRead
+)
+def set_series_current(
+    series_id: uuid.UUID, payload: SeriesCurrentUpdate, db: DbSession
+) -> ArtifactSeriesRead:
+    """将同系列内指定版本设为当前版本。"""
+    series = artifact_service.get_series(db, series_id)
+    updated = artifact_service.switch_current_artifact(db, series, payload.artifact_id)
+    return ArtifactSeriesRead.model_validate(updated)
+
+
+@router.post(
+    "/artifacts/{artifact_id}/rewrite", response_model=ArtifactRewriteResponse
+)
+async def rewrite_artifact(
+    artifact_id: uuid.UUID, payload: ArtifactRewriteRequest, db: DbSession
+) -> ArtifactRewriteResponse:
+    """针对成果选中片段生成 AI 局部改写预览（不直接落库）。"""
+    artifact = artifact_service.get_artifact(db, artifact_id)
+    result = await artifact_service.rewrite_artifact_selection(
+        db,
+        artifact,
+        selected_text=payload.selected_text,
+        instruction=payload.instruction,
+        selection_start=payload.selection_start,
+        selection_end=payload.selection_end,
+    )
+    return ArtifactRewriteResponse.model_validate(result)
 
 
 @router.get("/artifacts", response_model=list[ArtifactIndexItem])

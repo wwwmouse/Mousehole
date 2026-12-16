@@ -603,3 +603,62 @@ def cleanup_project_private_files(session: Session, project_id: uuid.UUID) -> No
     )
     for file_id in file_ids:
         _discard_project_private_file_if_unused(session, project_id, file_id)
+
+
+def import_url_file(
+    session: Session,
+    *,
+    url: str,
+    title: str | None = None,
+    project_id: uuid.UUID | None = None,
+    task_id: uuid.UUID | None = None,
+    transport=None,
+) -> FileRead:
+    """抓取公网网页正文并保存为 Global Library Markdown 文件，可选直接挂入项目或任务。"""
+    from app.modules.file.models import ProjectFile
+    from app.modules.file.url_importer import fetch_url_content, html_to_markdown
+    from app.modules.project.models import Project
+    from app.modules.task.models import Task
+
+    target_task: Task | None = None
+    if task_id is not None:
+        target_task = session.get(Task, task_id)
+        if target_task is None:
+            raise NotFoundError("任务不存在", details={"task_id": str(task_id)})
+    if project_id is not None:
+        target_project = session.get(Project, project_id)
+        if target_project is None:
+            raise NotFoundError("项目不存在", details={"project_id": str(project_id)})
+
+    final_url, content_type, raw_text = fetch_url_content(url, transport=transport)
+    filename, markdown = html_to_markdown(
+        raw_text,
+        source_url=final_url,
+        title_override=title,
+        content_type=content_type,
+    )
+    file_read = create_global_text_file(session, filename=filename, content=markdown)
+
+    if project_id is not None:
+        if repository.get_project_file(session, project_id, file_read.id) is None:
+            session.add(ProjectFile(project_id=project_id, file_id=file_read.id))
+            session.commit()
+
+    if target_task is not None:
+        inherited = (
+            target_task.project_id is not None
+            and repository.get_project_file(
+                session, target_task.project_id, file_read.id
+            )
+            is not None
+        )
+        if not inherited:
+            apply_task_override(
+                session,
+                task_id=target_task.id,
+                project_id=target_task.project_id,
+                file_id=file_read.id,
+                action="include",
+            )
+
+    return file_read

@@ -67,4 +67,11 @@ class TaskFileOverrideRequest(BaseModel):
     action: Literal["include", "exclude"]
 
 
+class UrlImportRequest(BaseModel):
+    url: str = Field(min_length=4, max_length=2048)
+    title: str | None = Field(default=None, max_length=200)
+    project_id: uuid.UUID | None = None
+    task_id: uuid.UUID | None = None
+
+
 FileDetail.model_rebuild()

@@ -201,6 +201,23 @@ def get_chunk(
     ).first()
 
 
+def get_chunk_position(
+    session: Session, file_id: uuid.UUID, chunk_index: int
+) -> int:
+    """返回指定切片在文件切片列表（按 chunk_index 升序）中的 0-based 位置。"""
+    return int(
+        session.scalar(
+            select(func.count())
+            .select_from(FileChunk)
+            .where(
+                FileChunk.file_id == file_id,
+                FileChunk.chunk_index < chunk_index,
+            )
+        )
+        or 0
+    )
+
+
 def next_manual_index(session: Session, file_id: uuid.UUID) -> int:
     """人工/QA 切片从 1,000,000 起编号，避免与自动切片索引冲突。"""
     current = session.scalar(

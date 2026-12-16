@@ -66,6 +66,10 @@ def get_chunk(session: Session, file_id, chunk_id) -> FileChunk:
     return chunk
 
 
+def get_chunk_position(session: Session, chunk: FileChunk) -> int:
+    return repository.get_chunk_position(session, chunk.file_id, chunk.chunk_index)
+
+
 def update_chunk(
     session: Session,
     chunk: FileChunk,

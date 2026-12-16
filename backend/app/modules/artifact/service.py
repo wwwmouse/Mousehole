@@ -19,7 +19,12 @@ from app.modules.artifact.models import Artifact, ArtifactSeries
 from app.modules.file import service as file_service
 from app.modules.file.schemas import FileRead
 from app.modules.task.models import Task
-from app.shared.exceptions import ConflictError, NotFoundError, UnprocessableError
+from app.shared.exceptions import (
+    ConflictError,
+    NotFoundError,
+    ProviderError,
+    UnprocessableError,
+)
 
 
 def attach_source_message(
@@ -162,3 +167,143 @@ def export_to_library(session: Session, artifact: Artifact) -> FileRead:
         filename=filename,
         content=artifact.content,
     )
+
+
+def create_manual_version(
+    session: Session,
+    series: ArtifactSeries,
+    *,
+    content: str,
+    title: str | None = None,
+    source_type: str = "manual",
+) -> Artifact:
+    """基于系列追加新版本（画布编辑 / AI 改写采纳），永不覆盖历史。"""
+    if not content.strip():
+        raise UnprocessableError("成果内容不能为空")
+    resolved_title = (title or "").strip() or series.title
+    artifact = append_artifact(
+        session,
+        series,
+        title=resolved_title,
+        content=content,
+        source_type=source_type,
+    )
+    session.commit()
+    session.refresh(artifact)
+    return artifact
+
+
+def switch_current_artifact(
+    session: Session,
+    series: ArtifactSeries,
+    artifact_id: uuid.UUID,
+) -> ArtifactSeries:
+    """切换系列当前指向的版本。"""
+    updated = set_current_artifact(session, series, artifact_id)
+    session.commit()
+    session.refresh(updated)
+    return updated
+
+
+def _locate_selection(
+    content: str,
+    selected_text: str,
+    selection_start: int | None,
+    selection_end: int | None,
+) -> tuple[int, int]:
+    if (
+        selection_start is not None
+        and selection_end is not None
+        and 0 <= selection_start < selection_end <= len(content)
+        and content[selection_start:selection_end] == selected_text
+    ):
+        return selection_start, selection_end
+
+    normalized = selected_text
+    idx = content.find(normalized)
+    if idx != -1:
+        return idx, idx + len(normalized)
+
+    trimmed = selected_text.strip()
+    if trimmed:
+        idx = content.find(trimmed)
+        if idx != -1:
+            return idx, idx + len(trimmed)
+
+    raise UnprocessableError(
+        "选中内容在当前成果中未找到，请刷新后重新选择",
+        details={"selected_length": len(selected_text)},
+    )
+
+
+async def rewrite_artifact_selection(
+    session: Session,
+    artifact: Artifact,
+    *,
+    selected_text: str,
+    instruction: str,
+    selection_start: int | None = None,
+    selection_end: int | None = None,
+) -> dict[str, str]:
+    """针对成果的选中片段生成局部改写预览；仅返回结果，不直接落库。"""
+    content = artifact.content or ""
+    if not content.strip():
+        raise UnprocessableError("当前成果内容为空，无法局部改写")
+    clean_instruction = instruction.strip()
+    if not clean_instruction:
+        raise UnprocessableError("改写指令不能为空")
+
+    start, end = _locate_selection(
+        content, selected_text, selection_start, selection_end
+    )
+    exact_original = content[start:end]
+
+    from app.modules.model import service as model_service
+    from app.modules.task import service as task_service
+
+    series = get_series(session, artifact.series_id)
+    task = task_service.get_task(session, series.task_id)
+    provider, model, _config = model_service.resolve_model(
+        task.model_provider, task.model_name
+    )
+
+    context_before = content[max(0, start - 600) : start]
+    context_after = content[end : min(len(content), end + 600)]
+    system_prompt = (
+        "你是一个严谨的文档编辑助手。用户会给你一份 Markdown 成果的局部上下文、"
+        "其中一段被选中的原文以及一条改写指令。\n"
+        "请严格按照指令仅改写「选中原文」，保持与上下文一致的 Markdown 结构、语言风格与事实口径。\n"
+        "重要约束：只输出改写后的替换片段正文，不要附带开场白、解释说明，也不要在最外层额外包裹 ```markdown 代码块。"
+    )
+    user_prompt = (
+        f"成果标题：{artifact.title}\n\n"
+        f"【选中前文参考（勿重复输出）】\n{context_before or '（无）'}\n\n"
+        f"【需要改写的选中原文】\n{exact_original}\n\n"
+        f"【选中后文参考（勿重复输出）】\n{context_after or '（无）'}\n\n"
+        f"【改写指令】\n{clean_instruction}"
+    )
+
+    result = await model_service.complete_chat(
+        provider,
+        model,
+        [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        temperature=task.temperature,
+        max_tokens=task.max_tokens,
+    )
+    rewritten = (result.get("content") or "").strip()
+    if not rewritten:
+        raise ProviderError(
+            "模型未返回改写结果，请调整指令后重试",
+            details={"provider": provider, "model": model},
+        )
+    merged = content[:start] + rewritten + content[end:]
+    return {
+        "original_text": exact_original,
+        "rewritten_text": rewritten,
+        "merged_content": merged,
+        "provider": provider,
+        "model": model,
+    }

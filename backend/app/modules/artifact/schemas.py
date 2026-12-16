@@ -3,6 +3,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -40,6 +42,31 @@ class ArtifactSeriesDetail(ArtifactSeriesRead):
 
 class SeriesUpdate(BaseModel):
     title: str = Field(min_length=1, max_length=300)
+
+
+class SeriesCurrentUpdate(BaseModel):
+    artifact_id: uuid.UUID
+
+
+class ArtifactVersionCreate(BaseModel):
+    content: str = Field(min_length=1)
+    title: str | None = Field(default=None, max_length=300)
+    source_type: Literal["manual", "chat", "execution"] = "manual"
+
+
+class ArtifactRewriteRequest(BaseModel):
+    selected_text: str = Field(min_length=1, max_length=20000)
+    instruction: str = Field(min_length=1, max_length=2000)
+    selection_start: int | None = Field(default=None, ge=0)
+    selection_end: int | None = Field(default=None, ge=0)
+
+
+class ArtifactRewriteResponse(BaseModel):
+    original_text: str
+    rewritten_text: str
+    merged_content: str
+    provider: str
+    model: str
 
 
 class ArtifactIndexItem(BaseModel):

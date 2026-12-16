@@ -90,6 +90,19 @@ def list_file_chunks(
     )
 
 
+@router.get(
+    "/files/{file_id}/chunks/{chunk_id}", response_model=FileChunkRead
+)
+def get_file_chunk(
+    file_id: uuid.UUID, chunk_id: uuid.UUID, db: DbSession
+) -> FileChunkRead:
+    """按 ID 获取单条切片，供前端引用溯源抽屉高亮展示与跨页定位。"""
+    file_service.get_file(db, file_id)
+    chunk = chunk_service.get_chunk(db, file_id, chunk_id)
+    pos = chunk_service.get_chunk_position(db, chunk)
+    return FileChunkRead.model_validate(chunk).model_copy(update={"position": pos})
+
+
 @router.patch(
     "/files/{file_id}/chunks/{chunk_id}", response_model=FileChunkRead
 )

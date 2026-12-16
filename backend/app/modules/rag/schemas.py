@@ -26,6 +26,7 @@ class FileChunkRead(BaseModel):
     content_hash: str
     created_at: datetime
     updated_at: datetime | None = None
+    position: int | None = None
 
 
 class ChunkListRead(BaseModel):
