@@ -90,7 +90,7 @@ def test_chat_uses_task_model_parameters(
         "POST", f"/api/v1/tasks/{task_id}/messages", json={"content": "hi"}
     ) as response:
         "".join(response.iter_text())
-    assert captured_params[-1] == {"temperature": 0.7, "max_tokens": 4096}
+    assert captured_params[-1] == {"temperature": 0.7, "max_tokens": 8192}
 
     patched = client.patch(
         f"/api/v1/tasks/{task_id}",
@@ -468,3 +468,43 @@ def test_chat_without_configured_provider_returns_422(
     )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "model_required"
+
+
+def test_chat_recovers_when_thinking_exhausts_max_tokens(
+    client: TestClient, monkeypatch
+) -> None:
+    calls: list[bool | None] = []
+
+    async def _stream_with_thinking_exhaustion(
+        provider, model, messages, *, temperature=None, max_tokens=None, thinking=None
+    ):
+        calls.append(thinking)
+        if thinking is None:
+            yield {"type": "reasoning", "text": "很长的一段推理思考过程" * 20}
+            yield {"type": "finish", "reason": "length"}
+            return
+        yield {"type": "delta", "text": "已切换非思考模式给出最终分析结论。"}
+        yield {
+            "type": "usage",
+            "usage": {"prompt_tokens": 20, "completion_tokens": 12, "total_tokens": 32},
+        }
+
+    monkeypatch.setattr(model_service, "resolve_model", fake_resolve)
+    monkeypatch.setattr(
+        model_service, "stream_chat", _stream_with_thinking_exhaustion
+    )
+    task_id = _create_task(client)
+
+    with client.stream(
+        "POST",
+        f"/api/v1/tasks/{task_id}/messages",
+        json={"content": "分析培养计划", "mode": "chat"},
+    ) as response:
+        body = "".join(response.iter_text())
+
+    assert calls == [None, False]
+    assert "event: done" in body
+    assert "已切换非思考模式给出最终分析结论。" in body
+    messages = client.get(f"/api/v1/tasks/{task_id}/messages").json()["messages"]
+    assert messages[-1]["role"] == "assistant"
+    assert "最终分析结论" in messages[-1]["content"]

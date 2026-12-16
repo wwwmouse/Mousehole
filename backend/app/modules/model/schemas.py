@@ -31,3 +31,14 @@ class ModelInfo(BaseModel):
     provider: str
     model: str
     label: str
+
+
+class DefaultModelRead(BaseModel):
+    provider: str | None = None
+    model: str | None = None
+    explicit: bool = False
+
+
+class DefaultModelUpdate(BaseModel):
+    provider: str = Field(min_length=1)
+    model: str = Field(min_length=1)

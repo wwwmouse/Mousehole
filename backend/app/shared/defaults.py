@@ -9,4 +9,4 @@ Keep these in sync with the frontend composer defaults so "unset" never means
 from __future__ import annotations
 
 DEFAULT_TEMPERATURE = 0.7
-DEFAULT_MAX_TOKENS = 4096
+DEFAULT_MAX_TOKENS = 8192

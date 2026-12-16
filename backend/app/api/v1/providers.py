@@ -71,6 +71,7 @@ async def test_provider(name: str) -> ProviderTestResult:
     except (ValueError, AttributeError):
         models = []
 
+    models = provider_config.filter_chat_models(models)
     if models:
         update: dict = {"models": models}
         if not config.get("default_model") or config["default_model"] not in models:

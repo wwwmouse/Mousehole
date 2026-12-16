@@ -51,6 +51,7 @@ async def stream_chat(
     *,
     temperature: float | None = None,
     max_tokens: int | None = None,
+    thinking: bool | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     config = provider_config.get_provider(provider)
     async for event in adapters.stream(
@@ -59,6 +60,7 @@ async def stream_chat(
         messages,
         temperature=temperature,
         max_tokens=max_tokens,
+        thinking=thinking,
     ):
         yield event
 
@@ -87,3 +89,11 @@ async def complete_chat(
 
 def list_models() -> list[dict[str, str]]:
     return provider_config.available_models()
+
+
+def get_default_model() -> dict[str, Any]:
+    return provider_config.get_default_model()
+
+
+def set_default_model(provider: str, model: str) -> dict[str, Any]:
+    return provider_config.set_default_model(provider, model)

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import time
@@ -380,6 +381,7 @@ async def run_chat_turn(
                 getattr(exc, "details", None),
             )
             tools_ok = False
+            tool_trace.clear()
             degraded.append(
                 {
                     "kind": "tools",
@@ -426,16 +428,31 @@ async def run_chat_turn(
                 }
             )
 
+        def _open_stream(thinking: bool | None = None):
+            kwargs: dict[str, Any] = {
+                "temperature": plan.temperature,
+                "max_tokens": plan.max_tokens,
+            }
+            if thinking is not None:
+                sig = inspect.signature(model_service.stream_chat)
+                accepts_thinking = "thinking" in sig.parameters or any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD
+                    for p in sig.parameters.values()
+                )
+                if accepts_thinking:
+                    kwargs["thinking"] = thinking
+            return model_service.stream_chat(
+                plan.provider,
+                plan.model,
+                final_messages,
+                **kwargs,
+            )
+
         buffer = ""
         emitted = False
         markup_detected = False
-        stream = model_service.stream_chat(
-            plan.provider,
-            plan.model,
-            final_messages,
-            temperature=plan.temperature,
-            max_tokens=plan.max_tokens,
-        )
+        finish_reason: str | None = None
+        stream = _open_stream()
         async for event in _stream_with_heartbeat(stream):
             if event["type"] == "thinking":
                 yield ChatTurnEvent("thinking", {"phase": "stream"})
@@ -444,6 +461,9 @@ async def run_chat_turn(
                 # DeepSeek 思考模式的思维链：留存给下一次带工具的请求，
                 # 绝不作为回答渲染。
                 reasoning_chunks.append(event["text"])
+                continue
+            if event["type"] == "finish":
+                finish_reason = event.get("reason")
                 continue
             if event["type"] == "delta":
                 text = event["text"]
@@ -481,18 +501,69 @@ async def run_chat_turn(
         elif not emitted and buffer:
             chunks.append(buffer)
             yield ChatTurnEvent("delta", {"text": buffer})
+
+        # 思考模型常见场景：长思考耗尽 max_tokens 后未产出可见正文，自动切到非思考模式重试一次。
+        if not "".join(chunks).strip() and reasoning_chunks:
+            logger.warning(
+                "chat stream produced reasoning without visible content "
+                "(%s/%s, finish=%s, reasoning_chars=%d, max_tokens=%s); "
+                "retrying without thinking",
+                plan.provider,
+                plan.model,
+                finish_reason,
+                sum(len(piece) for piece in reasoning_chunks),
+                plan.max_tokens,
+            )
+            retry_stream = _open_stream(thinking=False)
+            async for event in _stream_with_heartbeat(retry_stream):
+                if event["type"] == "thinking":
+                    yield ChatTurnEvent("thinking", {"phase": "stream"})
+                elif event["type"] == "delta":
+                    text = event["text"]
+                    if text:
+                        chunks.append(text)
+                        yield ChatTurnEvent("delta", {"text": text})
+                elif event["type"] == "usage":
+                    usage = add_usage(usage, event["usage"]) or usage
     except Exception as exc:  # noqa: BLE001 - 将 Provider 错误显式返回给客户端
         code = getattr(exc, "code", "provider_error")
         message = getattr(exc, "message", str(exc))
+        logger.warning(
+            "chat stream failed (%s/%s): %s: %s",
+            plan.provider,
+            plan.model,
+            exc.__class__.__name__,
+            message,
+        )
         yield ChatTurnEvent("error", {"code": code, "message": message})
         return
 
     content = "".join(chunks).strip()
     if not content:
-        yield ChatTurnEvent(
-            "error",
-            {"code": "empty_response", "message": "模型没有返回任何内容"},
+        logger.warning(
+            "chat stream ended with empty content (%s/%s, finish=%s, reasoning_chars=%d, max_tokens=%s)",
+            plan.provider,
+            plan.model,
+            finish_reason,
+            sum(len(piece) for piece in reasoning_chunks),
+            plan.max_tokens,
         )
+        if reasoning_chunks:
+            yield ChatTurnEvent(
+                "error",
+                {
+                    "code": "reasoning_exhausted",
+                    "message": (
+                        f"模型在思考阶段耗尽了最大输出上限（max_tokens={plan.max_tokens}），"
+                        "未能输出正式回答；请在右侧「配置」中调高 Max Tokens 后重试"
+                    ),
+                },
+            )
+        else:
+            yield ChatTurnEvent(
+                "error",
+                {"code": "empty_response", "message": "模型没有返回任何内容"},
+            )
         return
 
     citations = extract_citations(content, plan.file_context)

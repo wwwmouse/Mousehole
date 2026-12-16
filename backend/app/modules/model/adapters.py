@@ -27,6 +27,7 @@ async def stream_openai(
     *,
     temperature: float | None = None,
     max_tokens: int | None = None,
+    thinking: bool | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     api_key = config.get("api_key") or ""
     if not api_key:
@@ -49,6 +50,8 @@ async def stream_openai(
         payload["temperature"] = temperature
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
+    if thinking is False and "deepseek" in (config.get("base_url") or ""):
+        payload["thinking"] = {"type": "disabled"}
     usage: dict[str, int] | None = None
     try:
         async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
@@ -81,6 +84,9 @@ async def stream_openai(
                         text = delta.get("content")
                         if text:
                             yield {"type": "delta", "text": text}
+                        finish_reason = choices[0].get("finish_reason")
+                        if finish_reason:
+                            yield {"type": "finish", "reason": finish_reason}
                     if event.get("usage"):
                         usage = normalize_usage(event["usage"])
     except httpx.HTTPError as exc:
@@ -173,6 +179,8 @@ async def complete_openai(
         payload["temperature"] = temperature
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
+    if thinking is False and "deepseek" in (config.get("base_url") or ""):
+        payload["thinking"] = {"type": "disabled"}
     # DeepSeek V4 thinking mode: when tools are used, all prior reasoning_content
     # must be passed back. Callers that cannot provide complete reasoning history
     # can explicitly disable thinking for that request.
@@ -327,11 +335,17 @@ async def stream(
     *,
     temperature: float | None = None,
     max_tokens: int | None = None,
+    thinking: bool | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     kind = config.get("kind")
     if kind == "openai":
         async for event in stream_openai(
-            config, model, messages, temperature=temperature, max_tokens=max_tokens
+            config,
+            model,
+            messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            thinking=thinking,
         ):
             yield event
     elif kind == "ollama":

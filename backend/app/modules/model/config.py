@@ -37,12 +37,59 @@ PROVIDER_DEFINITIONS: dict[str, dict[str, Any]] = {
 
 CONFIG_FILENAME = "provider_config.json"
 
+# 非对话/系统专用模型关键字（嵌入、重排、语音、生图、安全审核）
+NON_CHAT_MODEL_TOKENS: tuple[str, ...] = (
+    "embed",
+    "bge-",
+    "rerank",
+    "whisper",
+    "tts-",
+    "dall-e",
+    "moderation",
+)
+
+
+def _normalize_model_key(name: str) -> str:
+    cleaned = name.strip().lower()
+    if cleaned.endswith(":latest"):
+        cleaned = cleaned[: -len(":latest")]
+    return cleaned
+
+
+def is_chat_model(model_name: str) -> bool:
+    """判断模型是否适合作为对话/推理模型展示（排除嵌入、OCR VLM 与非文本生成模型）。"""
+    normalized = _normalize_model_key(model_name)
+    if not normalized:
+        return False
+    settings = get_settings()
+    system_dedicated = {
+        _normalize_model_key(settings.rag_embedding_model),
+        _normalize_model_key(settings.ocr_vlm_model),
+    }
+    system_dedicated.discard("")
+    if normalized in system_dedicated:
+        return False
+    return not any(token in normalized for token in NON_CHAT_MODEL_TOKENS)
+
+
+def filter_chat_models(models: list[str]) -> list[str]:
+    """过滤非对话模型并去重保持原序。"""
+    seen: set[str] = set()
+    result: list[str] = []
+    for item in models:
+        cleaned = str(item).strip()
+        if not cleaned or cleaned in seen or not is_chat_model(cleaned):
+            continue
+        seen.add(cleaned)
+        result.append(cleaned)
+    return result
+
 
 def config_path() -> Path:
     return get_settings().data_dir / CONFIG_FILENAME
 
 
-def _load() -> dict[str, dict[str, Any]]:
+def _load_raw() -> dict[str, Any]:
     path = config_path()
     if not path.exists():
         return {}
@@ -50,30 +97,50 @@ def _load() -> dict[str, dict[str, Any]]:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
-    providers = raw.get("providers")
+    return raw if isinstance(raw, dict) else {}
+
+
+def _load() -> dict[str, dict[str, Any]]:
+    providers = _load_raw().get("providers")
     return providers if isinstance(providers, dict) else {}
 
 
-def _save(providers: dict[str, dict[str, Any]]) -> None:
+def _save_raw(raw: dict[str, Any]) -> None:
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".tmp")
     temp.write_text(
-        json.dumps({"providers": providers}, ensure_ascii=False, indent=2),
+        json.dumps(raw, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
     os.replace(temp, path)
 
 
+def _save(providers: dict[str, dict[str, Any]]) -> None:
+    raw = _load_raw()
+    raw["providers"] = providers
+    _save_raw(raw)
+
+
 def _merged(name: str, stored: dict[str, Any]) -> dict[str, Any]:
     definition = PROVIDER_DEFINITIONS[name]
+    raw_models = stored.get("models")
+    models = filter_chat_models(
+        list(raw_models) if isinstance(raw_models, list) and raw_models else list(definition["models"])
+    )
+    candidate_default = stored.get("default_model") or definition["default_model"]
+    default_model = (
+        candidate_default
+        if candidate_default and candidate_default in models
+        else (models[0] if models else None)
+    )
     merged = {
         "name": name,
         "kind": definition["kind"],
         "base_url": stored.get("base_url") or definition["base_url"],
         "api_key": stored.get("api_key") or "",
-        "models": stored.get("models") or list(definition["models"]),
-        "default_model": stored.get("default_model") or definition["default_model"],
+        "models": models,
+        "default_model": default_model,
         "stored": bool(stored),
     }
     return merged
@@ -164,13 +231,72 @@ def available_models() -> list[dict[str, str]]:
     return models
 
 
-def default_selection() -> tuple[str, str] | None:
-    """Pick a sensible provider/model when the Task has none configured yet."""
+def get_default_model() -> dict[str, Any]:
+    """返回全局生效的工作空间默认模型。
+
+    优先读取 `provider_config.json` 中显式设置的 `default`；若未设置或所属 Provider
+    不再可用，则回退到首个已配置 Provider 的默认模型（explicit=False）。
+    """
+    raw = _load_raw()
+    explicit = raw.get("default")
+    if isinstance(explicit, dict):
+        provider_name = str(explicit.get("provider") or "").strip()
+        model_name = str(explicit.get("model") or "").strip()
+        if (
+            provider_name in PROVIDER_DEFINITIONS
+            and is_configured(provider_name)
+            and model_name
+        ):
+            models = get_provider(provider_name).get("models") or []
+            if model_name in models:
+                return {
+                    "provider": provider_name,
+                    "model": model_name,
+                    "explicit": True,
+                }
+
     for provider in list_providers():
         if provider["configured"]:
-            model = provider["default_model"] or (provider["models"][0] if provider["models"] else None)
+            model = provider["default_model"] or (
+                provider["models"][0] if provider["models"] else None
+            )
             if model:
-                return provider["name"], model
+                return {
+                    "provider": provider["name"],
+                    "model": model,
+                    "explicit": False,
+                }
+    return {"provider": None, "model": None, "explicit": False}
+
+
+def set_default_model(provider: str, model: str) -> dict[str, Any]:
+    """显式设置全局默认模型，对未覆盖模型的新/旧任务生效。"""
+    provider_name = provider.strip()
+    model_name = model.strip()
+    if provider_name not in PROVIDER_DEFINITIONS:
+        raise NotFoundError("未知的模型 Provider", details={"provider": provider_name})
+    if not is_configured(provider_name):
+        raise UnprocessableError(
+            f"Provider {provider_name} 尚未配置完成，请先保存其配置后再设为默认",
+            details={"provider": provider_name},
+        )
+    available = get_provider(provider_name).get("models") or []
+    if not model_name or model_name not in available:
+        raise UnprocessableError(
+            f"模型 {model_name} 不在 {provider_name} 的可用模型列表中",
+            details={"provider": provider_name, "model": model_name, "models": available},
+        )
+    raw = _load_raw()
+    raw["default"] = {"provider": provider_name, "model": model_name}
+    _save_raw(raw)
+    return {"provider": provider_name, "model": model_name, "explicit": True}
+
+
+def default_selection() -> tuple[str, str] | None:
+    """Pick the workspace default provider/model when the Task has none configured."""
+    resolved = get_default_model()
+    if resolved["provider"] and resolved["model"]:
+        return str(resolved["provider"]), str(resolved["model"])
     return None
 
 
