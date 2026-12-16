@@ -8,15 +8,17 @@
 
 ## 1. 北极星
 
-mousehole 是面向个人用户的 **Local-first AI Workspace**：让资料、任务、执行和成果在同一个工作空间里持续积累，**越用越值钱**。
+mousehole 既是面向个人用户的 **Local-first AI Workspace**，也是一个**「强主张内核 + 薄扩展缝」的可扩展工作台基座（Opinionated AI Workspace Core）**：既可开箱即用承担深度知识研究与文档交付，也能在不改动内核的前提下快速长出垂直 AI 应用场景。
+
+明确边界（非目标）：不做自主修改本地代码库的 Coding Agent，也不做 Dify/Coze 式的重型可视化拖拽连线工作流编排平台。
 
 任何阶段都不破坏的三条底线：
 
 1. **成果独立可追溯**：Artifact 不依附聊天，版本不覆盖历史。
 2. **上下文显式受预算约束**：可用上下文 ≠ 实际输入。
-3. **工具受控**：只允许 allowlist 内工具，无 Shell、无任意文件系统、无未经确认的外部写。
+3. **工具受控**：无论内置工具还是通过标准 MCP Client 接入的外部工具，统一纳入 allowlist 白名单执行；无 Shell、无任意文件系统、无未经人工确认的外部写。
 
-新功能只回答三个问题：是否强化“资料 → 任务 → 执行 → 成果 → 复用”的闭环？是否让结果更可核对、可复现？是否仍符合单用户、local-first、桌面优先？
+新功能只回答四个问题：是否强化“资料 → 任务 → 执行 → 成果 → 复用”的闭环？是否让结果更可核对、可复现？是否通过清晰的扩展缝（MCP / Typed Artifact / 声明式场景包）扩展能力而非把垂直业务逻辑硬编码进内核？是否仍符合单用户、local-first、桌面优先？
 
 ---
 
@@ -34,8 +36,10 @@ mousehole 是面向个人用户的 **Local-first AI Workspace**：让资料、�
 | `v0.5.1` | Phase 7 | 知识库与数据治理 | 补丁：向量 + 词法混合召回（RRF）、RRF k 可配、ChatPanel/FilePreviewModal 拆分、Docker 上传上限对齐 | `3b5cd56` | 已完成 |
 | `v0.6.0` | Phase 8 | 正式版 UI（Atelier UI 2.0） | Alabaster Studio / Obsidian Slate 双主题、双动效语域、自托管字体与 `lucide-vue-next` 图标、UI 原语库、命令面板（`Ctrl+K`）、后台任务中心、三栏工作台、全局成果馆（`GET /api/v1/artifacts`）、PDF 解析构成可视化与 Markdown 增强 | `b17e4bc` | 已完成 |
 | `v0.6.1` | Phase 8 补丁 | 索引并发稳定性与 UI 收口 | 索引与页面准备合并单一入口、Worker 租约保护与心跳保活、Home 极简开工台与全宽 7 日统计、成果馆 4 列排版与全站文案一致性修正 | `4a38187` | 已完成 |
-| `v0.7.0` | Phase 9 | 集成与自动化（候选） | Office 导出、只读 MCP、GitHub/仓库分析、IDE/CLI 导出、外部 Agent 接入 | — | 未排期 |
-| `v0.8.0` | Phase 10 | 能力体系（候选） | Skill 版本/组合、轻量 Workflow 模板、Mini Eval、成本报表、`save_skill` 自动化 | — | 未排期 |
+| `v0.7.0` | Phase 9 | 内核体验与信任闭环 | Artifact 画布化（直接编辑生成新版本、局部改写、版本 Diff）、引用点击直达原文页与切片高亮、URL 网页抓取入库 | — | 已规划 |
+| `v0.8.0` | Phase 10 | 外部连接能力（MCP Client） | 标准 MCP Client 接入（`stdio` / Streamable HTTP）、外部工具动态发现并纳入统一白名单；默认只读工具直通，副作用/写操作走人工审批卡片 | — | 候选 |
+| `v0.9.0` | Phase 11 | 脚手架扩展体系 | Typed Artifact（文档 + 结构化表格/审查清单与前端渲染注册表）、Skill 2.0 升级为声明式场景包（Manifest）、2 个轻量官方示例包验证扩展接口 | — | 候选 |
+| `v1.0.0` | Phase 12 | 基座工程化收口 | 整项目便携导出（反数据锁定）、模型与 MCP 一键健康诊断面板、「基于 mousehole 搭建新场景」开发者手册（自 v1.0.0 起正式打 Git tag） | — | 候选 |
 
 > v0.5.1（Phase 7 补丁）与 v0.6.1（Phase 8 补丁）分别沿用对应阶段主题；补丁明细见 [CHANGELOG](CHANGELOG.md)。
 
@@ -55,13 +59,17 @@ mousehole 是面向个人用户的 **Local-first AI Workspace**：让资料、�
 
 ---
 
-## 4. 后续阶段候选
+## 4. 后续阶段规划与候选
 
-- **Phase 9 集成与自动化（v0.7.0）**：Office 导出、只读 MCP、GitHub/仓库分析、IDE/CLI 导出、外部 Agent 接入（先有权限与审批模型）。
-- **Phase 10 能力体系（v0.8.0）**：Skill 版本/组合、轻量 Workflow 模板、Mini Eval、成本报表、`save_skill` 自动化。
-- **Phase 7 后续增强**：重排模型、query rewrite、DOCX/PDF 导出、pgvector 评估、OCR 文本基线复核。
+> 明确非目标：不演进为自主编写/修改本地代码的 Coding Agent，也不建设可视化拖拽 DAG 工作流编排器。
 
-均不承诺时间；触发条件满足后按阶段重新写“问题 / 手段 / 结果”三节。
+- **Phase 9 内核体验与信任闭环（v0.7.0，已规划）**：Artifact 画布化（Markdown 直接编辑保存新版本、选中段落局部改写、版本间 Diff 对比）、点击引用直达原文页视图与命中的切片高亮、URL 网页抓取正文转 Markdown 入库。
+- **Phase 10 外部连接能力（v0.8.0，候选）**：接入标准 MCP Client（支持 `stdio` 与 Streamable HTTP），动态发现外部 MCP Server 工具并纳入统一白名单，默认允许只读工具直通以引入活数据，有副作用的写操作通过结构化人工审批卡片放行。
+- **Phase 11 脚手架扩展体系（v0.9.0，候选）**：引入 Typed Artifact（在文档型之外支持结构化表格/审查清单及前端 `ArtifactRendererRegistry` 渲染扩展点），将 Skill 2.0 升级为声明式场景包（Manifest），并附带 2 个轻量官方示例包作为扩展契约验收。
+- **Phase 12 基座工程化收口（v1.0.0，候选）**：整项目便携导出（原文件 + 全部 Artifact 版本 + 引用索引，反数据锁定）、模型与 MCP 一键健康诊断面板、「基于 mousehole 搭建垂直场景」开发者手册；从 v1.0.0 起按约定正式打 Git tag。
+- **可选按需增强**：DOCX / PDF 导出、重排模型（reranker）、只读 MCP Server 对外暴露知识库、本地目录监听增量同步。
+
+候选阶段不承诺固定排期；正式开工前按阶段补充“问题 / 手段 / 结果”三节与对应 ADR。
 
 ---
 

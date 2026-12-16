@@ -5,9 +5,9 @@
 
 ## 1. 项目本质（先记住这一句）
 
-mousehole 是**面向个人用户的 Local-first AI Workspace**，不是聊天客户端，也不是 Agent 平台。
+mousehole 是**面向个人用户的 Local-first AI Workspace，同时定位为「强主张内核 + 薄扩展缝」的可扩展工作台基座**（不是聊天壳子，不是自主改代码的 Coding Agent，也不是重型低代码拖拽编排平台；扩展走统一扩展缝，不将垂直业务逻辑硬编码进内核）。
 骨架：Workspace → Project → Task → Execution → Artifact；File 提供资料，Conversation 记录交流。
-MVP 只验证一条闭环：建 Project → 传多份文档 → 建 Task → AI 分析 → 存 Markdown Artifact → 重启后仍可复用。
+核心闭环：建 Project → 组织资料与上下文 → 建 Task → 流式对话 / 后台执行 → 沉淀独立版本化 Artifact → 跨任务复用。
 
 当前状态：**v0.6.1 已交付**（Phase 8「正式版 UI（Atelier UI 2.0）」补丁收口）：Alabaster Studio（浅色默认）+ Obsidian Slate（暗色）双主题设计系统、双动效语域、基础组件原语库、命令面板（`Ctrl+K`）、后台任务中心、三栏任务工作台、全局成果馆与只读索引接口 `GET /api/v1/artifacts`、PDF 解析构成可视化与 Markdown 增强，以及索引/OCR 并发租约稳定性和 UI 收口。post-MVP 的规划与验收记录在 `docs/ROADMAP.md`；已交付阶段的完整规格归档在 `docs/archive/phase-N/`；难逆决策记 `docs/adr/`；版本变更记 `docs/CHANGELOG.md`。
 MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPMENT_PLAN`）已归档冻结在 `docs/archive/mvp/`，只读；`ARCHITECTURE` / `DATA_MODEL` 为技术现状文档，可包含已确认但尚未实现的阶段增量（必须标注"未实现"），阶段交付后回填实装补充。
@@ -31,7 +31,7 @@ MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPME
 - 更换既定技术栈（Vue 3 / FastAPI / PostgreSQL / SSE / 进程内 Scheduler）；
 - 修改核心实体、字段、关系或状态枚举；
 - 调整模块职责、依赖方向、分层规则；
-- 扩大或缩小 MVP / 当前阶段的范围；
+- 扩大或缩小当前阶段的范围；
 - 引入大型依赖或新基础设施（消息队列、缓存、向量库、组件库、ORM 变更等）；
 - 执行 `git commit` / `push` / 切分支 / 改远程仓库（Git 只读，改动留在工作区）。
 
@@ -45,7 +45,7 @@ MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPME
 6. 前端不得直连数据库或模型供应商；所有业务规则在后端。
 7. API Key、完整文件内容、Prompt 全文不得写入日志；`.env`、`data/`、`storage/` 不入 Git。
 8. Execution 状态只能由 Execution Service 修改，前端只读。
-9. 模型可调用的工具必须走 TOOLS_SPEC allowlist 执行，禁止任意文件系统、Shell、外部写操作；系统提示里的工具说明必须从 TOOLS_SPEC 动态生成，不得硬编码。
+9. 模型可调用的工具（含未来通过 MCP Client 接入的外部工具）必须走统一工具白名单（当前为 TOOLS_SPEC allowlist）执行，禁止任意文件系统访问、Shell 执行及未经人工确认的外部写操作（当前 v0.6.1 仅内置任务内工具，无任何外部写）；系统提示里的工具说明必须从工具注册表动态生成，不得硬编码。
 
 ## 5. 代码与工程约定
 
@@ -64,7 +64,7 @@ MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPME
 
 ## 7. 验证方式
 
-- 前端：`npm run dev` 能打开核心页面。
+- 前端：`npm run typecheck`、`npm run test:unit`、`npm run build` 通过，且 `npm run dev` 能打开核心页面。
 - 后端：`pytest` 通过；`uvicorn` 可启动；`/api/v1/health` 正常。
 - 数据：`alembic upgrade head` 成功；重启后数据仍在。
 - 部署：`docker compose up` 可启动（Docker 命令需非沙箱执行）。
