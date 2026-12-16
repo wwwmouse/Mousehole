@@ -35,9 +35,25 @@ _FENCE = chr(96) * 3
 _PROSE_TYPES = frozenset(
     {BLOCK_PARAGRAPH, BLOCK_LIST, BLOCK_QUOTE, "mixed"}
 )
+_PERSISTED_BLOCK_TYPES = frozenset(
+    {
+        BLOCK_PARAGRAPH,
+        BLOCK_LIST,
+        BLOCK_TABLE,
+        BLOCK_CODE,
+        BLOCK_MATH,
+        BLOCK_TABLE_PAGE,
+        "mixed",
+    }
+)
 _SENTENCE_RE = re.compile(r"(?<=[。！？；!?;])")
 _TABLE_CONTINUED = "*(表格续)*"
 _CODE_CONTINUED = "*(代码续)*"
+
+
+def _normalize_block_type(block_type: str) -> str:
+    """将块类型归一化到 file_chunks.block_type 约束允许的集合（如 blockquote → paragraph）。"""
+    return block_type if block_type in _PERSISTED_BLOCK_TYPES else BLOCK_PARAGRAPH
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +97,7 @@ def _to_drafts(pieces: list[_Piece]) -> list[ChunkDraft]:
                 page_start=piece.page_start,
                 page_end=piece.page_end,
                 heading_path=piece.heading_path,
-                block_type=piece.block_type,
+                block_type=_normalize_block_type(piece.block_type),
                 text=text,
                 char_count=len(text),
                 content_hash=_content_hash(text),

@@ -180,6 +180,18 @@ def should_use_rag(
     )
 
 
+def all_files_indexed(
+    session: Session, file_ids: list[uuid.UUID]
+) -> bool:
+    """当所有可用文件都已生成切片时返回 True，供小文档全量切片注入使用。"""
+    unique = {fid for fid in file_ids}
+    if not unique:
+        return False
+    return len(repository.indexed_file_ids(session, list(unique))) == len(
+        unique
+    )
+
+
 def build_chat_context(
     session: Session,
     file_ids: list[uuid.UUID],
@@ -198,6 +210,21 @@ def build_chat_context(
         budget_tokens=budget_tokens,
         client=client,
         **kwargs,
+    )
+
+
+def build_full_chunks_context(
+    session: Session,
+    file_ids: list[uuid.UUID],
+    *,
+    budget_tokens: int | None = None,
+):
+    from app.modules.rag.context import build_full_chunks_context as _build
+
+    return _build(
+        session,
+        file_ids,
+        budget_tokens=budget_tokens,
     )
 
 

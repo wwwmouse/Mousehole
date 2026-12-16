@@ -1,15 +1,17 @@
-# 模块职责：统计 PDF 页级图片覆盖率，决定每页走文本层还是 OCR。
+# 模块职责：统计 PDF 页级图片覆盖率与原生文本字数，决定每页走文本层还是 OCR。
 # 对外函数：
-# - inspect_pdf(data, *, threshold=70.0)：返回页数、全文档平均图片覆盖率、逐页 PageStats 和 text/ocr/mixed 路由。
+# - inspect_pdf(data, *, threshold=70.0, sparse_text_max_chars=30, sparse_text_min_image_coverage=15.0)：
+#   返回页数、全文档平均图片覆盖率、逐页 PageStats 和 text/ocr/mixed 路由。
 # 对外类型：
 # - PageStats：单页覆盖率、文本字符数、路由。
 # - PdfInspection：全文档统计与页列表。
-"""PDF 路由：用图像覆盖率决定每页走 OCR 还是文本层。
+"""PDF 路由：用图像覆盖率与文本层字数决定每页走 OCR 还是文本层。
 
-规则（产品约定）：
+规则：
     每页 α = 该页图片覆盖面积 / 该页面积 × 100
-    α >= 70  → OCR 页：渲染页面为图片，交给 VLM 识别
-    α <  70  → 文本页：直接用 PyMuPDF 读取文字层
+    1) α >= 70 → OCR 页：整页以图片为主，渲染后交给 VLM 识别；
+    2) text_chars < 30 且 α >= 15 → OCR 页（纯扫描页无字兜底，覆盖半页扫描/留白大等场景）；
+    3) 其余情况 → 文本页：直接用 PyMuPDF 读取文字层。
 
 文档可能混合两种页：逐页判定，最后按页码合并；
 doc.route 为 text / ocr / mixed。
@@ -29,6 +31,9 @@ ROUTE_MIXED = "mixed"
 
 # 产品阈值：图像覆盖率 >= 70% 的页视为扫描页。
 DEFAULT_IMAGE_COVERAGE_THRESHOLD = 70.0
+# 纯扫描页无字兜底：文本字符极少（如仅页码或空白）且有显著图片（半页扫描/留白）时走 OCR。
+DEFAULT_SPARSE_TEXT_MAX_CHARS = 30
+DEFAULT_SPARSE_TEXT_MIN_IMAGE_COVERAGE = 15.0
 
 
 @dataclass(frozen=True)
@@ -124,6 +129,8 @@ def inspect_pdf(
     data: bytes,
     *,
     threshold: float = DEFAULT_IMAGE_COVERAGE_THRESHOLD,
+    sparse_text_max_chars: int = DEFAULT_SPARSE_TEXT_MAX_CHARS,
+    sparse_text_min_image_coverage: float = DEFAULT_SPARSE_TEXT_MIN_IMAGE_COVERAGE,
 ) -> PdfInspection:
     """统计图片覆盖率并给出路由；覆盖率使用全文档面积加权。"""
     if not 0 <= threshold <= 100:
@@ -144,9 +151,13 @@ def inspect_pdf(
             total_text_chars += text_chars
             coverage = (image_area / page_area * 100) if page_area > 0 else 0.0
             page_coverage = min(100.0, coverage)
+            is_sparse_text_scan = (
+                text_chars < sparse_text_max_chars
+                and page_coverage >= sparse_text_min_image_coverage
+            )
             page_route = (
                 ROUTE_OCR
-                if page_coverage >= threshold
+                if (page_coverage >= threshold or is_sparse_text_scan)
                 else ROUTE_TEXT
             )
             page_stats.append(

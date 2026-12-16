@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 import pymupdf
 
+from app.modules.document.pdf_markdown import extract_page_markdown
 from app.modules.document.pdf_router import (
     ROUTE_OCR,
     ROUTE_TEXT,
@@ -143,7 +144,7 @@ def process_pdf(
                 progress(page_no, total)
 
             if page_routes[page_no] == ROUTE_TEXT:
-                text = _normalize(page.get_text("text"))
+                text = _normalize(extract_page_markdown(page))
                 source = "native"
             else:
                 assert client is not None

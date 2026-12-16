@@ -160,3 +160,19 @@ def test_upload_gb18030_txt_content(client: TestClient) -> None:
     content = client.get(f"/api/v1/files/{uploaded.json()['id']}/content")
     assert content.status_code == 200, content.text
     assert content.json()["text"] == "中文资料"
+
+
+def test_parse_csv_converts_to_markdown_table_with_truncation_notice() -> None:
+    from app.modules.document.parsers import parse_csv_to_markdown
+
+    csv_bytes = (
+        '\ufeff部门,指标,"备注,说明"\n研发 | 组,"1,200","第一行\n第二行"\n市场部,800,常规'
+    ).encode("utf-8")
+    md = extract_text("csv", csv_bytes)
+    assert "| 部门 | 指标 | 备注,说明 |" in md
+    assert "| --- | --- | --- |" in md
+    assert "| 研发 \\| 组 | 1,200 | 第一行<br>第二行 |" in md
+
+    truncated = parse_csv_to_markdown(csv_bytes, max_rows=2, max_cols=2)
+    assert "市场部" not in truncated
+    assert "已截断：仅前 2 行 / 2 列" in truncated

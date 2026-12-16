@@ -302,6 +302,20 @@ def chunk_count(session: Session, file_ids: list[uuid.UUID]) -> int:
     )
 
 
+def indexed_file_ids(
+    session: Session, file_ids: list[uuid.UUID]
+) -> set[uuid.UUID]:
+    """返回至少拥有一条切片的 file_id 集合，用于判断任务资料是否全部已索引。"""
+    if not file_ids:
+        return set()
+    rows = session.scalars(
+        select(FileChunk.file_id)
+        .where(FileChunk.file_id.in_(file_ids))
+        .distinct()
+    ).all()
+    return set(rows)
+
+
 def list_chunks_with_embeddings(
     session: Session,
     file_ids: list[uuid.UUID],

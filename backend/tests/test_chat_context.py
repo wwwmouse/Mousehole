@@ -125,3 +125,102 @@ def test_chat_context_reads_full_article(
     assert "TAIL-MARKER" in context.text
     assert "已截断" not in context.text
     assert context.files[0]["status"] == "included"
+
+
+def test_chat_context_uses_full_chunks_for_small_indexed_file(
+    db_session, workspace
+) -> None:
+    from app.modules.rag import repository as rag_repository
+
+    now = datetime.now(timezone.utc)
+    roadmap = _file("ROADMAP.md", now)
+    project = Project(workspace_id=workspace.id, name="SmallIndexed")
+    db_session.add_all([roadmap, project])
+    db_session.flush()
+    db_session.add(ProjectFile(project_id=project.id, file_id=roadmap.id))
+    task = Task(
+        workspace_id=workspace.id, project_id=project.id, title="Roadmap QA"
+    )
+    db_session.add(task)
+    db_session.flush()
+
+    chunks = []
+    for idx, body in enumerate(("阶段一：工作台基座。", "阶段二：引用定位。", "阶段三：MCP 扩展。")):
+        chunks.append(
+            rag_repository.add_chunk(
+                db_session,
+                file_id=roadmap.id,
+                chunk_index=idx,
+                page_start=1,
+                page_end=1,
+                text=body,
+                char_count=len(body),
+                content_hash=f"hash-{idx}",
+                heading_path=f"路线图 > 第 {idx + 1} 部分",
+                block_type="paragraph",
+            )
+        )
+    db_session.commit()
+    db_session.refresh(task)
+
+    context = build_file_context(db_session, task, query="阶段二做了什么？")
+    assert context is not None
+    assert context.kind == "full_chunks"
+    assert "[S1]" in context.text
+    assert "[S2]" in context.text
+    assert "[S3]" in context.text
+    assert len(context.citations) == 3
+    assert context.citations[1]["source_id"] == "S2"
+    assert context.citations[1]["chunk_id"] == str(chunks[1].id)
+    assert context.citations[1]["heading_path"] == "路线图 > 第 2 部分"
+
+
+def test_chat_context_mixed_indexed_and_unindexed_falls_back_without_dropping(
+    monkeypatch, db_session, workspace
+) -> None:
+    from app.modules.rag import repository as rag_repository
+
+    now = datetime.now(timezone.utc)
+    indexed = _file("indexed.md", now)
+    unindexed = _file("unindexed.md", now - timedelta(minutes=5))
+    project = Project(workspace_id=workspace.id, name="Mixed")
+    db_session.add_all([indexed, unindexed, project])
+    db_session.flush()
+    db_session.add_all(
+        [
+            ProjectFile(project_id=project.id, file_id=indexed.id),
+            ProjectFile(project_id=project.id, file_id=unindexed.id),
+        ]
+    )
+    task = Task(
+        workspace_id=workspace.id, project_id=project.id, title="Mixed files"
+    )
+    db_session.add(task)
+    db_session.flush()
+    rag_repository.add_chunk(
+        db_session,
+        file_id=indexed.id,
+        chunk_index=0,
+        page_start=1,
+        page_end=1,
+        text="已索引内容",
+        char_count=5,
+        content_hash="h-indexed",
+    )
+    db_session.commit()
+    db_session.refresh(task)
+
+    monkeypatch.setattr(
+        "app.modules.conversation.chat_context._read_excerpt",
+        lambda storage, file_row: (
+            "来自已索引文件的原文"
+            if file_row.id == indexed.id
+            else "来自未索引文件的原文"
+        ),
+    )
+
+    context = build_file_context(db_session, task, query="比较两个文件")
+    assert context is not None
+    assert context.kind == "full_text"
+    assert "来自已索引文件的原文" in context.text
+    assert "来自未索引文件的原文" in context.text

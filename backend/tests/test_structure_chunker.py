@@ -215,3 +215,58 @@ def test_compat_split_pages_keeps_legacy_contract() -> None:
     assert {chunk.page_no for chunk in chunks} == {1, 2}
     assert all(chunk.char_count == len(chunk.text) for chunk in chunks)
     assert [chunk.chunk_index for chunk in chunks] == list(range(len(chunks)))
+
+
+def test_blockquote_chunk_normalizes_and_satisfies_db_constraint(db_session) -> None:
+    """表格后紧跟独立引用块时，block_type 必须归一化到 FileChunk CHECK 约束允许值。"""
+    import uuid
+
+    from app.modules.file.models import File
+    from app.modules.rag import repository as rag_repository
+
+    md = (
+        "# 演进路线\n\n"
+        "## 阶段与版本总览\n\n"
+        "| 版本 | 状态 |\n"
+        "| --- | --- |\n"
+        "| v0.7.0 | 开发中 |\n\n"
+        "> **发版约定（v1.0.0 前）**：版本以本表为准，不强行在 GitHub 打 tag。"
+    )
+    drafts = split_markdown([(1, md)], target=800, min_chars=200)
+
+    allowed = {"paragraph", "list", "table", "code", "math", "table_page", "mixed"}
+    assert len(drafts) == 2
+    assert {draft.block_type for draft in drafts} <= allowed
+    assert drafts[0].block_type == "table"
+    assert drafts[1].block_type == "paragraph"
+    assert "发版约定" in drafts[1].text
+
+    file_row = File(
+        filename="ROADMAP.md",
+        storage_key=f"objects/test/{uuid.uuid4().hex}.md",
+        file_type="md",
+        mime_type="text/markdown",
+        size=len(md.encode("utf-8")),
+        content_hash=uuid.uuid4().hex * 2,
+    )
+    db_session.add(file_row)
+    db_session.flush()
+
+    for draft in drafts:
+        rag_repository.add_chunk(
+            db_session,
+            file_id=file_row.id,
+            chunk_index=draft.chunk_index,
+            page_start=draft.page_start,
+            page_end=draft.page_end,
+            text=draft.text,
+            char_count=draft.char_count,
+            content_hash=draft.content_hash,
+            heading_path=draft.heading_path,
+            block_type=draft.block_type,
+        )
+    db_session.commit()
+
+    persisted = rag_repository.list_chunks(db_session, file_row.id)
+    assert len(persisted) == 2
+    assert [chunk.block_type for chunk in persisted] == ["table", "paragraph"]

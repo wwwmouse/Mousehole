@@ -279,19 +279,28 @@ def _try_rag_context(
     try:
         from app.modules.rag import service as rag_service
 
-        if not rag_service.should_use_rag(session, file_ids):
-            return None, None
-        context = rag_service.build_chat_context(
-            session,
-            file_ids,
-            query,
-            budget_tokens=min(
-                budget_tokens,
-                get_settings().rag_context_budget_tokens,
-            ),
-            queries=queries,
-        )
-        return context, None
+        if rag_service.should_use_rag(session, file_ids):
+            context = rag_service.build_chat_context(
+                session,
+                file_ids,
+                query,
+                budget_tokens=min(
+                    budget_tokens,
+                    get_settings().rag_context_budget_tokens,
+                ),
+                queries=queries,
+            )
+            return context, None
+
+        if rag_service.all_files_indexed(session, file_ids):
+            context = rag_service.build_full_chunks_context(
+                session,
+                file_ids,
+                budget_tokens=budget_tokens,
+            )
+            return context, None
+
+        return None, None
     except Exception as exc:  # noqa: BLE001 - RAG 失败应回退到全文，不阻断聊天
         import logging
 

@@ -181,3 +181,74 @@ def test_vlm_client_openai_payload_and_content_parsing() -> None:
     content = captured["json"]["messages"][0]["content"]
     assert content[1]["image_url"]["url"].startswith("data:image/png;base64,")
     assert captured["json"]["model"] == "qwen3-vl:4b"
+
+
+def test_half_page_scan_and_sparse_text_scan_fallback_to_ocr() -> None:
+    doc = pymupdf.open()
+    # 第 1 页：无文字，仅占 ~36% 面积的图片（低于 70% 阈值，必须触发无字兜底走 OCR）
+    p1 = doc.new_page(width=400, height=400)
+    p1.insert_image(pymupdf.Rect(40, 40, 280, 280), stream=PNG_1PX)
+    # 第 2 页：仅页码 + 占 ~36% 面积的图片（< 30 字），也应走 OCR
+    p2 = doc.new_page(width=400, height=400)
+    p2.insert_text((180, 380), "- 2 -", fontsize=10)
+    p2.insert_image(pymupdf.Rect(40, 40, 280, 280), stream=PNG_1PX)
+    # 第 3 页：少量文字 + 小 Logo（< 15% 图片面积），保持走 text
+    p3 = doc.new_page(width=400, height=400)
+    p3.insert_text((40, 60), "Cover", fontsize=14)
+    p3.insert_image(pymupdf.Rect(10, 10, 70, 70), stream=PNG_1PX)
+    # 第 4 页：纯空白页（0% 图片），保持走 text
+    doc.new_page(width=400, height=400)
+    data = doc.tobytes()
+    doc.close()
+
+    inspection = inspect_pdf(data)
+    assert inspection.pages[0].route == ROUTE_OCR
+    assert inspection.pages[1].route == ROUTE_OCR
+    assert inspection.pages[2].route == ROUTE_TEXT
+    assert inspection.pages[3].route == ROUTE_TEXT
+    assert inspection.route == "mixed"
+
+
+def test_native_pdf_vector_table_converts_to_markdown_without_duplication() -> None:
+    from app.modules.document.pdf_markdown import extract_page_markdown
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=500, height=400)
+    page.insert_text((40, 40), "Intro paragraph before table", fontsize=12)
+
+    # 绘制 3x2 网格线表格
+    x_cols = [40, 180, 320]
+    y_rows = [70, 100, 130, 160]
+    for y in y_rows:
+        page.draw_line((x_cols[0], y), (x_cols[-1], y))
+    for x in x_cols:
+        page.draw_line((x, y_rows[0]), (x, y_rows[-1]))
+    cells = [
+        ("Dept", "Budget"),
+        ("Cloud", "480"),
+        ("Security", "110"),
+    ]
+    for r_idx, row in enumerate(cells):
+        for c_idx, val in enumerate(row):
+            page.insert_text((x_cols[c_idx] + 8, y_rows[r_idx] + 20), val, fontsize=11)
+
+    page.insert_text((40, 210), "Outro paragraph after table", fontsize=12)
+    data = doc.tobytes()
+    doc.close()
+
+    with pymupdf.open(stream=data, filetype="pdf") as parsed_doc:
+        md = extract_page_markdown(parsed_doc[0])
+
+    assert "| Dept | Budget |" in md
+    assert "| Cloud | 480 |" in md
+    assert "| Security | 110 |" in md
+    assert "Intro paragraph before table" in md
+    assert "Outro paragraph after table" in md
+    assert md.index("Intro paragraph before table") < md.index("| Dept | Budget |")
+    assert md.index("| Security | 110 |") < md.index("Outro paragraph after table")
+    # 表格正文不应被当作纯文本再重复输出一次
+    assert md.count("Cloud") == 1
+
+    result = process_pdf(data, filename="vec_table.pdf")
+    assert result.route == ROUTE_TEXT
+    assert "| Cloud | 480 |" in result.pages[0].text

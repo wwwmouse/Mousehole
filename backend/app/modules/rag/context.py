@@ -192,3 +192,104 @@ def build_chat_context(
         # 来源路径标记：本轮上下文来自检索片段，而不是文件全文。
         kind="rag",
     )
+
+
+def build_full_chunks_context(
+    session: Session,
+    file_ids: list[uuid.UUID],
+    *,
+    budget_tokens: int | None = None,
+):
+    """小文档已索引时按原文顺序全量注入切片，兼顾全文无损与 [S1] 引用。"""
+    from app.modules.conversation.chat_context import ChatFileContext
+
+    if not file_ids:
+        return None
+    settings = get_settings()
+    budget = (
+        budget_tokens
+        if budget_tokens is not None
+        else settings.rag_context_budget_tokens
+    )
+
+    unique_ids: list[uuid.UUID] = []
+    seen_ids: set[uuid.UUID] = set()
+    for fid in file_ids:
+        if fid not in seen_ids:
+            seen_ids.add(fid)
+            unique_ids.append(fid)
+
+    lines = [
+        "## 文档全文切片（按原文顺序）",
+        "以下片段涵盖当前 Task 资料的完整内容。回答使用其中事实时，"
+        "必须在句末引用对应片段编号（如 [S1]、[S2]）；"
+        "片段标题已给出文件名、章节与页码，不要自行改写；"
+        "片段没有覆盖的事实不要编造来源。",
+    ]
+    citations: list[dict] = []
+    files: list[dict] = []
+    used_tokens = 0
+    source_index = 0
+    budget_exhausted = False
+
+    for fid in unique_ids:
+        if budget_exhausted:
+            break
+        file_row = session.get(File, fid)
+        if file_row is None:
+            continue
+        chunks = repository.list_chunks(session, fid)
+        if not chunks:
+            continue
+
+        file_included = False
+        file_truncated = False
+        for chunk in chunks:
+            next_index = source_index + 1
+            source_id = f"S{next_index}"
+            header = _source_header(source_id, file_row.filename, chunk)
+            block = f"{header}\n{chunk.text}"
+            tokens = estimate_tokens(block)
+            if used_tokens + tokens > budget and next_index > 1:
+                file_truncated = True
+                budget_exhausted = True
+                break
+            source_index = next_index
+            used_tokens += tokens
+            file_included = True
+            lines.append(block)
+            citations.append(
+                {
+                    "source_id": source_id,
+                    "chunk_id": str(chunk.id),
+                    "file_id": str(file_row.id),
+                    "filename": file_row.filename,
+                    "page_no": chunk.page_start,
+                    "page_start": chunk.page_start,
+                    "page_end": chunk.page_end,
+                    "heading_path": chunk.heading_path,
+                    "chunk_kind": chunk.chunk_kind,
+                }
+            )
+        if file_included:
+            files.append(
+                {
+                    "file_id": str(file_row.id),
+                    "filename": file_row.filename,
+                    "source": "rag",
+                    "status": "included",
+                    "truncated": file_truncated,
+                }
+            )
+
+    if budget_exhausted:
+        lines.append("（超出本次对话文件预算，其余切片未展开）")
+
+    if not citations:
+        return None
+    return ChatFileContext(
+        text="\n\n".join(lines),
+        files=files,
+        citations=citations,
+        kind="full_chunks",
+    )

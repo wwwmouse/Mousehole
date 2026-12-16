@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 from app.infrastructure.database.session import get_session_factory
+from app.modules.document.pdf_markdown import extract_page_markdown
 from app.modules.document.pdf_router import (
     ROUTE_OCR,
     ROUTE_TEXT,
@@ -376,7 +377,7 @@ def run_job(
 
                 page_route = routes.get(page_no, ROUTE_TEXT)
                 if page_route == ROUTE_TEXT:
-                    text = _normalize(page.get_text("text"))
+                    text = _normalize(extract_page_markdown(page))
                     source = "native"
                     native_page_count += 1
                 else:

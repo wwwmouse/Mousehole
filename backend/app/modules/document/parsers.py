@@ -15,9 +15,13 @@ caller can never mistake an empty string for successfully extracted content.
 
 from __future__ import annotations
 
+import csv
+import io
 import re
 from io import BytesIO
 
+from app.core.config import get_settings
+from app.modules.document.pdf_markdown import extract_page_markdown
 from app.shared.exceptions import FileParseError
 
 _MULTI_BLANK_LINE = re.compile(r"\n{3,}")
@@ -73,7 +77,7 @@ def parse_pdf(data: bytes) -> str:
             if doc.needs_pass:
                 raise FileParseError("PDF 已加密，当前不支持带密码读取")
             page_count = doc.page_count
-            pages = [page.get_text("text") or "" for page in doc]
+            pages = [extract_page_markdown(page) for page in doc]
         finally:
             doc.close()
     except FileParseError:
@@ -115,3 +119,62 @@ def parse_text(data: bytes) -> str:
 def parse_markdown(data: bytes) -> str:
     """Markdown is text; the MVP does not strip markup."""
     return parse_text(data)
+
+
+def parse_csv_to_markdown(
+    data: bytes,
+    *,
+    max_rows: int | None = None,
+    max_cols: int | None = None,
+) -> str:
+    """把 CSV / TSV 转为标准 Markdown 表格；超限显式附截断说明。"""
+    raw = _decode_text(data).lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    stripped = raw.strip()
+    if not stripped:
+        raise FileParseError("CSV 文件中没有可提取的表格内容")
+
+    first_line = stripped.split("\n", 1)[0]
+    delimiter = "\t" if ("," not in first_line and "\t" in first_line) else ","
+
+    settings = get_settings()
+    rows_limit = max_rows or settings.office_max_rows_per_sheet
+    cols_limit = max_cols or settings.office_max_cols_per_sheet
+
+    reader = csv.reader(io.StringIO(raw), delimiter=delimiter)
+    parsed_rows = [
+        row for row in reader if any(cell.strip() for cell in row)
+    ]
+    if not parsed_rows:
+        raise FileParseError("CSV 文件中没有可提取的表格内容")
+
+    total_rows = len(parsed_rows)
+    total_cols = max((len(row) for row in parsed_rows), default=0)
+    if total_cols <= 0:
+        raise FileParseError("CSV 文件中没有可提取的表格内容")
+
+    rows = min(total_rows, rows_limit)
+    cols = min(total_cols, cols_limit)
+
+    def _clean(val: str) -> str:
+        return val.replace("\r\n", "\n").replace("\r", "\n").replace("|", "\\|").replace("\n", "<br>").strip()
+
+    matrix = [
+        [_clean(row[idx] if idx < len(row) else "") for idx in range(cols)]
+        for row in parsed_rows[:rows]
+    ]
+    header = matrix[0]
+    if not any(header):
+        header = [f"列{index + 1}" for index in range(cols)]
+
+    lines = [
+        "| " + " | ".join(header) + " |",
+        "| " + " | ".join("---" for _ in range(cols)) + " |",
+    ]
+    for row in matrix[1:]:
+        lines.append("| " + " | ".join(row) + " |")
+
+    if total_rows > rows or total_cols > cols:
+        lines.append("")
+        lines.append(f"*（已截断：仅前 {rows} 行 / {cols} 列）*")
+
+    return "\n".join(lines)
