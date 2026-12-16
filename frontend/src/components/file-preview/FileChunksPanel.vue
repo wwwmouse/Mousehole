@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 
 import type { FileChunk } from '@/api/types'
 
-defineProps<{
+const props = defineProps<{
   chunks: FileChunk[]
   chunkTotal: number
   chunkOffset: number
@@ -12,6 +12,7 @@ defineProps<{
   chunkBusy: boolean
   qaBusy: boolean
   chunkError: string | null
+  highlightChunkId?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -47,9 +48,34 @@ function resetQa(): void {
   qaAnswer.value = ''
 }
 
+const listEl = ref<HTMLUListElement | null>(null)
+
+async function scrollToChunk(chunkId?: string | null): Promise<void> {
+  const targetId = chunkId ?? props.highlightChunkId
+  if (!targetId) return
+  await nextTick()
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  })
+  const target = listEl.value?.querySelector<HTMLElement>(
+    `[data-chunk-id="${targetId}"]`,
+  )
+  target?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+}
+
+watch(
+  () => [props.highlightChunkId, props.chunksLoading, props.chunks] as const,
+  async ([id, loading, list]) => {
+    if (!id || loading || list.length === 0) return
+    await scrollToChunk(id)
+  },
+  { immediate: true },
+)
+
 defineExpose({
   closeEditor,
   resetQa,
+  scrollToChunk,
 })
 </script>
 
@@ -95,8 +121,14 @@ defineExpose({
     <div v-else-if="chunks.length === 0" class="chunk-empty">
       还没有切片。完成索引后，这里会显示每个切片的结构、页码与来源。
     </div>
-    <ul v-else class="chunk-list">
-      <li v-for="chunk in chunks" :key="chunk.id" class="chunk-item">
+    <ul v-else ref="listEl" class="chunk-list">
+      <li
+        v-for="chunk in chunks"
+        :key="chunk.id"
+        :data-chunk-id="chunk.id"
+        class="chunk-item"
+        :class="{ 'chunk-item--highlighted': highlightChunkId === chunk.id }"
+      >
         <div class="chunk-item__head">
           <span class="chip">#{{ chunk.chunk_index }}</span>
           <span v-if="chunk.heading_path" class="chunk-item__heading">
@@ -274,6 +306,11 @@ defineExpose({
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--bg-raised);
+}
+
+.chunk-item--highlighted {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .chunk-item .chip {

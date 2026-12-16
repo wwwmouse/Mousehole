@@ -1,15 +1,25 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount } from 'vue'
 
+import type { Citation } from '@/api/types'
 import { renderMarkdown } from '@/utils/markdown'
 
-const props = defineProps<{ text: string }>()
+const props = defineProps<{ text: string; citations?: Citation[] }>()
+const emit = defineEmits<{ 'open-citation': [citation: Citation] }>()
 
-const html = computed(() => renderMarkdown(props.text))
+const html = computed(() => renderMarkdown(props.text, props.citations))
 const resetTimers = new WeakMap<HTMLElement, number>()
 
 async function handleClick(event: MouseEvent): Promise<void> {
   const target = event.target as HTMLElement | null
+  const citeBtn = target?.closest<HTMLButtonElement>('button[data-cite-idx]')
+  if (citeBtn) {
+    const idx = Number(citeBtn.dataset.citeIdx)
+    const citation = Number.isInteger(idx) ? props.citations?.[idx] : undefined
+    if (citation) emit('open-citation', citation)
+    return
+  }
+
   const button = target?.closest<HTMLButtonElement>('button[data-copy-code]')
   if (!button) return
 
@@ -258,5 +268,30 @@ onBeforeUnmount(() => {
 
 .md-content :deep(.md-table tr:last-child td) {
   border-bottom: 0;
+}
+
+.md-content :deep(.md-cite) {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  margin: 0 2px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.55;
+  vertical-align: baseline;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-soft),
+    border-color var(--dur-1) var(--ease-soft);
+}
+
+.md-content :deep(.md-cite:hover) {
+  border-color: var(--accent);
+  background: var(--accent-soft-strong);
 }
 </style>

@@ -13,6 +13,7 @@ import TaskInspectorPane, {
   type InspectorTab,
 } from '@/components/task/TaskInspectorPane.vue'
 import TaskSourcesPane from '@/components/task/TaskSourcesPane.vue'
+import UrlImportModal from '@/components/UrlImportModal.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiSplitPane from '@/components/ui/UiSplitPane.vue'
 import {
@@ -28,6 +29,7 @@ import {
   updateTaskFile,
 } from '@/api/endpoints'
 import type {
+  Citation,
   FileItem,
   ModelInfo,
   Project,
@@ -73,9 +75,9 @@ const statusDraft = ref<string>('active')
 const statusUpdating = ref(false)
 
 const pickerOpen = ref(false)
+const urlImportOpen = ref(false)
 const previewFile = ref<FileItem | null>(null)
-const citationPreviewId = ref<string | null>(null)
-const citationPreviewPage = ref<number | undefined>(undefined)
+const activeCitation = ref<Citation | null>(null)
 const fileActionBusy = ref<string | null>(null)
 const addingFiles = ref(false)
 
@@ -117,7 +119,10 @@ const visibleFileRows = computed<FileRow[]>(() =>
 
 const modelLabel = computed(() => {
   const current = task.value
-  if (!current || !current.model_name) return '默认模型'
+  if (!current || !current.model_name) {
+    const def = app.defaultModel
+    return def?.provider && def?.model ? `默认 · ${def.provider} / ${def.model}` : '工作空间默认'
+  }
   return current.model_provider
     ? `${current.model_provider} / ${current.model_name}`
     : current.model_name
@@ -413,9 +418,13 @@ function onUsageUpdated(usage: TaskUsage | null): void {
   if (task.value) task.value = { ...task.value, usage }
 }
 
-function openCitation(fileId: string, page: number): void {
-  citationPreviewId.value = fileId
-  citationPreviewPage.value = page
+function openCitation(citation: Citation): void {
+  activeCitation.value = citation
+}
+
+async function onUrlImported(file: FileItem): Promise<void> {
+  app.notify('success', `已导入网页并加入当前任务：「${file.filename}」`)
+  await loadFileContext()
 }
 
 function openArtifactsInspector(): void {
@@ -584,6 +593,7 @@ onMounted(() => {
           :nav-project-groups="navProjectGroups"
           @update:file-filter="fileFilter = $event"
           @open-picker="pickerOpen = true"
+          @open-url-import="urlImportOpen = true"
           @retry-files="loadFileContext"
           @preview-file="previewFile = $event"
           @file-action="handleFileAction"
@@ -645,9 +655,12 @@ onMounted(() => {
       />
 
       <FilePreviewModal
-        :file-id="citationPreviewId"
-        :page="citationPreviewPage"
-        @close="citationPreviewId = null"
+        :file-id="activeCitation?.file_id ?? null"
+        :page="activeCitation?.page_no"
+        :chunk-id="activeCitation?.chunk_id ?? null"
+        :heading-path="activeCitation?.heading_path ?? null"
+        :source-id="activeCitation?.source_id ?? null"
+        @close="activeCitation = null"
       />
 
       <FilePickerModal
@@ -659,6 +672,13 @@ onMounted(() => {
         @close="pickerOpen = false"
         @selected="addExtraFiles"
       />
+
+      <UrlImportModal
+        :open="urlImportOpen"
+        :task-id="task.id"
+        @close="urlImportOpen = false"
+        @imported="onUrlImported"
+      />
     </template>
   </div>
 </template>
@@ -669,6 +689,7 @@ onMounted(() => {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  overflow: hidden;
 }
 
 .bench-state {
@@ -806,12 +827,14 @@ onMounted(() => {
   flex: 1;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   display: flex;
 }
 
 .bench-chat {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--bg);

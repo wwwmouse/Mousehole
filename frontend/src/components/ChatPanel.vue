@@ -19,6 +19,7 @@ import {
 import type {
   Artifact,
   ChatMessage,
+  Citation,
   ModelInfo,
   Skill,
   Task,
@@ -40,7 +41,7 @@ const emit = defineEmits<{
   'task-updated': [task: Task]
   'open-artifacts': []
   'artifacts-created': []
-  'open-citation': [fileId: string, page: number]
+  'open-citation': [citation: Citation]
 }>()
 
 const app = useAppStore()
@@ -367,7 +368,7 @@ onBeforeUnmount(() => {
       :tool-events="toolEvents"
       :context-divider-index="contextDividerIndex"
       @retry="load"
-      @open-citation="(fileId, page) => emit('open-citation', fileId, page)"
+      @open-citation="emit('open-citation', $event)"
       @notify-info="app.notify('info', $event)"
     />
 
@@ -426,10 +427,16 @@ onBeforeUnmount(() => {
   gap: 10px;
   height: 100%;
   min-height: 0;
+  overflow: hidden;
   padding: 12px 20px 14px;
 }
 
+.chat-panel > .notice {
+  flex-shrink: 0;
+}
+
 .chat-telemetry {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -494,6 +501,7 @@ onBeforeUnmount(() => {
 }
 
 .chat-context {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -515,6 +523,7 @@ onBeforeUnmount(() => {
 }
 
 .artifact-receipt {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -561,6 +570,7 @@ onBeforeUnmount(() => {
 }
 
 .chat-error {
+  flex-shrink: 0;
   max-width: 780px;
   width: 100%;
   margin: 2px auto 0;

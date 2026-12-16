@@ -49,4 +49,24 @@ describe('markdown renderer', () => {
     expect(stripDuplicateHeading('# 总结报告\n\n正文内容', '总结报告')).toBe('正文内容')
     expect(stripDuplicateHeading('# 其他标题\n\n正文内容', '总结报告')).toBe('# 其他标题\n\n正文内容')
   })
+
+  it('renders matched inline citations as clickable buttons while keeping inline code raw', () => {
+    const html = renderMarkdown(
+      '结论成立 [S1]，详见 [report.pdf p.3]，但 `[S1]` 代码内不转换。',
+      [
+        {
+          file_id: 'f1',
+          filename: 'report.pdf',
+          page_no: 3,
+          source_id: 'S1',
+          chunk_id: 'c1',
+          heading_path: '第二章 > 核心结论',
+        },
+      ],
+    )
+    expect(html).toContain('class="md-cite" data-cite-idx="0"')
+    expect(html).toContain('>[S1]</button>')
+    expect(html).toContain('>[report.pdf p.3]</button>')
+    expect(html).toContain('<code>[S1]</code>')
+  })
 })

@@ -7,6 +7,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import FilePreviewModal from '@/components/FilePreviewModal.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import Modal from '@/components/Modal.vue'
+import UrlImportModal from '@/components/UrlImportModal.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
@@ -50,6 +51,7 @@ const uploadName = ref<string | null>(null)
 
 const previewFileId = ref<string | null>(null)
 const previewTab = ref<'content' | 'chunks'>('content')
+const urlImportOpen = ref(false)
 
 const deleteTarget = ref<FileItem | null>(null)
 const deleteBusy = ref(false)
@@ -156,6 +158,14 @@ function openPreview(file: FileItem, tab: 'content' | 'chunks' = 'content'): voi
   previewFileId.value = file.id
 }
 
+async function onUrlImported(file: FileItem): Promise<void> {
+  app.notify('success', `已导入网页资料：「${file.filename}」`)
+  if (search.value.trim()) search.value = ''
+  if (typeFilter.value && typeFilter.value !== 'md') typeFilter.value = ''
+  await load()
+  openPreview(file, 'content')
+}
+
 async function confirmDelete(): Promise<void> {
   const target = deleteTarget.value
   if (!target) return
@@ -237,6 +247,10 @@ onBeforeUnmount(() => {
         <UiButton variant="ghost" size="sm" icon-only title="刷新" @click="load">
           <AppIcon name="refresh" :size="15" />
         </UiButton>
+        <UiButton variant="secondary" size="sm" @click="urlImportOpen = true">
+          <AppIcon name="globe" :size="14" />
+          导入网页
+        </UiButton>
         <UiButton variant="primary" size="sm" :loading="uploading" @click="fileInput?.click()">
           <AppIcon v-if="!uploading" name="upload" :size="14" />
           {{ uploading ? `上传中 ${uploadName ?? ''}` : '上传资料' }}
@@ -316,6 +330,10 @@ onBeforeUnmount(() => {
       description="上传 PDF、Word、Excel 或 Markdown 文档，即可在任意项目与任务中引用并建立知识库索引。"
     >
       <template #actions>
+        <UiButton variant="secondary" size="sm" @click="urlImportOpen = true">
+          <AppIcon name="globe" :size="14" />
+          导入网页
+        </UiButton>
         <UiButton variant="primary" size="sm" @click="fileInput?.click()">
           <AppIcon name="upload" :size="14" />
           上传第一份资料
@@ -393,6 +411,8 @@ onBeforeUnmount(() => {
       :initial-tab="previewTab"
       @close="previewFileId = null"
     />
+
+    <UrlImportModal :open="urlImportOpen" @close="urlImportOpen = false" @imported="onUrlImported" />
 
     <ConfirmDialog
       :open="Boolean(deleteTarget)"

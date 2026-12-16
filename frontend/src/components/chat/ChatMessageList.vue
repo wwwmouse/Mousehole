@@ -5,7 +5,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import MarkdownText from '@/components/MarkdownText.vue'
 import type { ChatToolEvent } from '@/composables/useChatStream'
-import type { ChatMessage } from '@/api/types'
+import type { ChatMessage, Citation } from '@/api/types'
 import {
   chainDuration,
   fileSourceLabel,
@@ -31,7 +31,7 @@ defineProps<{
 
 const emit = defineEmits<{
   retry: []
-  'open-citation': [fileId: string, page: number]
+  'open-citation': [citation: Citation]
   'notify-info': [message: string]
 }>()
 
@@ -200,7 +200,12 @@ defineExpose({
           </div>
 
           <div class="chat-message__body">
-            <MarkdownText v-if="message.role === 'assistant'" :text="message.content" />
+            <MarkdownText
+              v-if="message.role === 'assistant'"
+              :text="message.content"
+              :citations="message.metadata?.citations"
+              @open-citation="emit('open-citation', $event)"
+            />
             <p v-else class="chat-message__text">{{ message.content }}</p>
           </div>
           <div
@@ -213,8 +218,8 @@ defineExpose({
               :key="`${citation.file_id}-${citation.page_no}-${citeIndex}`"
               type="button"
               class="chip chip--citation"
-              :title="`打开 ${citation.filename} 第 ${citation.page_no} 页`"
-              @click="emit('open-citation', citation.file_id, citation.page_no)"
+              :title="`打开 ${citation.filename} 第 ${citation.page_no} 页${citation.heading_path ? ' · ' + citation.heading_path : ''}`"
+              @click="emit('open-citation', citation)"
             >
               {{ citation.source_id ? `[${citation.source_id}] ` : '' }}{{ citation.filename }} p.{{ citation.page_no }}
             </button>

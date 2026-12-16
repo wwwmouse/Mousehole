@@ -6,6 +6,8 @@
  * inline code, bold and italic. (Preview does not need full CommonMark.)
  */
 
+import type { Citation } from '@/api/types'
+
 export function escapeHtml(input: string): string {
   return input
     .replace(/&/g, '&amp;')
@@ -15,7 +17,27 @@ export function escapeHtml(input: string): string {
     .replace(/'/g, '&#39;')
 }
 
-function renderInline(text: string): string {
+function findCitationIndex(
+  rawBracketInner: string,
+  citations: Citation[],
+): number {
+  const sMatch = /^S(\d+)$/.exec(rawBracketInner)
+  if (sMatch) {
+    const sid = `S${sMatch[1]}`
+    return citations.findIndex((c) => c.source_id === sid)
+  }
+  const pageMatch = /^(.+?)\s+p\.(\d+)$/.exec(rawBracketInner)
+  if (pageMatch) {
+    const escapedFilename = pageMatch[1].trim()
+    const pageNo = Number(pageMatch[2])
+    return citations.findIndex(
+      (c) => escapeHtml(c.filename) === escapedFilename && c.page_no === pageNo,
+    )
+  }
+  return -1
+}
+
+function renderInline(text: string, citations?: Citation[]): string {
   const codeSpans: string[] = []
   const protectedText = text.replace(/`([^`]+)`/g, (_match, code: string) => {
     const token = `\u0000CODE_${codeSpans.length}\u0000`
@@ -23,9 +45,24 @@ function renderInline(text: string): string {
     return token
   })
 
-  const formatted = protectedText
+  let formatted = protectedText
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
+
+  if (citations?.length) {
+    formatted = formatted.replace(
+      /\[([^\[\]\n]{1,300}?)\]/g,
+      (full, inner: string) => {
+        const idx = findCitationIndex(inner, citations)
+        if (idx < 0) return full
+        const cite = citations[idx]
+        const titleParts = [`${cite.filename} 第 ${cite.page_no} 页`]
+        if (cite.heading_path) titleParts.push(cite.heading_path)
+        const title = escapeHtml(titleParts.join(' · '))
+        return `<button type="button" class="md-cite" data-cite-idx="${idx}" title="${title}">[${inner}]</button>`
+      },
+    )
+  }
 
   return formatted.replace(/\u0000CODE_(\d+)\u0000/g, (_match, idx: string) => {
     return codeSpans[Number(idx)] ?? ''
@@ -75,7 +112,7 @@ export function stripDuplicateHeading(content: string, title: string): string {
   return content
 }
 
-export function renderMarkdown(source: string): string {
+export function renderMarkdown(source: string, citations?: Citation[]): string {
   const escaped = escapeHtml(source.replace(/\r\n?/g, '\n'))
   const lines = escaped.split('\n')
   const out: string[] = []
@@ -94,7 +131,7 @@ export function renderMarkdown(source: string): string {
 
   const closeQuote = () => {
     if (quoteLines.length > 0) {
-      const inner = quoteLines.map((item) => renderInline(item)).join('<br />')
+      const inner = quoteLines.map((item) => renderInline(item, citations)).join('<br />')
       out.push(`<blockquote><p>${inner}</p></blockquote>`)
       quoteLines = []
     }
@@ -141,12 +178,12 @@ export function renderMarkdown(source: string): string {
         cursor += 1
       }
       out.push('<div class="md-table-wrap"><table class="md-table"><thead><tr>')
-      for (const cell of header) out.push(`<th>${renderInline(cell)}</th>`)
+      for (const cell of header) out.push(`<th>${renderInline(cell, citations)}</th>`)
       out.push('</tr></thead><tbody>')
       for (const row of rows) {
         out.push('<tr>')
         for (let column = 0; column < header.length; column += 1) {
-          out.push(`<td>${renderInline(row[column] ?? '')}</td>`)
+          out.push(`<td>${renderInline(row[column] ?? '', citations)}</td>`)
         }
         out.push('</tr>')
       }
@@ -174,7 +211,7 @@ export function renderMarkdown(source: string): string {
     if (heading) {
       closeList()
       const level = heading[1].length
-      out.push(`<h${level}>${renderInline(heading[2])}</h${level}>`)
+      out.push(`<h${level}>${renderInline(heading[2], citations)}</h${level}>`)
       continue
     }
 
@@ -185,7 +222,7 @@ export function renderMarkdown(source: string): string {
         out.push('<ul>')
         listTag = 'ul'
       }
-      out.push(`<li>${renderInline(unordered[1])}</li>`)
+      out.push(`<li>${renderInline(unordered[1], citations)}</li>`)
       continue
     }
 
@@ -196,7 +233,7 @@ export function renderMarkdown(source: string): string {
         out.push('<ol>')
         listTag = 'ol'
       }
-      out.push(`<li>${renderInline(ordered[1])}</li>`)
+      out.push(`<li>${renderInline(ordered[1], citations)}</li>`)
       continue
     }
 
@@ -206,7 +243,7 @@ export function renderMarkdown(source: string): string {
     }
 
     closeList()
-    out.push(`<p>${renderInline(line.replace(/\s+$/, ''))}</p>`)
+    out.push(`<p>${renderInline(line.replace(/\s+$/, ''), citations)}</p>`)
   }
 
   if (inCode) {

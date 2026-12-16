@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
 import MarkdownText from '@/components/MarkdownText.vue'
@@ -12,6 +12,7 @@ import {
   deleteFileChunk,
   fileRawUrl,
   getFile,
+  getFileChunk,
   getFileContent,
   getFileIndex,
   getFileOcr,
@@ -34,6 +35,9 @@ import { fileTypeLabel, formatBytes, formatDateTime } from '@/utils/format'
 const props = defineProps<{
   fileId: string | null
   page?: number
+  chunkId?: string | null
+  headingPath?: string | null
+  sourceId?: string | null
   initialTab?: 'content' | 'chunks'
 }>()
 const emit = defineEmits<{ close: [] }>()
@@ -57,6 +61,7 @@ const chunksLoading = ref(false)
 const chunkError = ref<string | null>(null)
 const chunkBusy = ref(false)
 const qaBusy = ref(false)
+const highlightedChunk = ref<FileChunk | null>(null)
 const chunksPanelRef = ref<InstanceType<typeof FileChunksPanel> | null>(null)
 let pollTimer: number | null = null
 let indexPollTimer: number | null = null
@@ -285,6 +290,7 @@ async function load(fileId: string): Promise<void> {
   chunkTotal.value = 0
   chunkOffset.value = 0
   chunkError.value = null
+  highlightedChunk.value = null
   chunksPanelRef.value?.closeEditor()
   viewTab.value = props.initialTab ?? 'content'
   pdfTab.value = 'preview'
@@ -292,6 +298,13 @@ async function load(fileId: string): Promise<void> {
     const fileDetail = await getFile(fileId)
     detail.value = fileDetail
     await loadIndex(fileId)
+    if (props.chunkId) {
+      try {
+        highlightedChunk.value = await getFileChunk(fileId, props.chunkId)
+      } catch {
+        highlightedChunk.value = null
+      }
+    }
     if (viewTab.value === 'chunks') await loadChunks(0)
     if (fileDetail.file_type === 'pdf') {
       ocrJob.value = await getFileOcr(fileId)
@@ -311,6 +324,19 @@ async function load(fileId: string): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+async function jumpToHighlightedChunk(): Promise<void> {
+  const target = highlightedChunk.value
+  if (!props.fileId || !target) return
+  const pos = target.position ?? 0
+  const targetOffset = Math.max(0, Math.floor(pos / chunkLimit) * chunkLimit)
+  if (!chunks.value.some((item) => item.id === target.id)) {
+    await loadChunks(targetOffset)
+  }
+  viewTab.value = 'chunks'
+  await nextTick()
+  await chunksPanelRef.value?.scrollToChunk(target.id)
 }
 
 watch(
@@ -404,6 +430,37 @@ onBeforeUnmount(() => {
       </nav>
 
       <template v-if="viewTab === 'content'">
+        <div
+          v-if="highlightedChunk || sourceId || page"
+          class="citation-evidence"
+          role="region"
+          aria-label="本次引用命中证据"
+        >
+          <div class="citation-evidence__head">
+            <span class="citation-evidence__badge num">
+              {{ sourceId ? `[${sourceId}]` : '引用定位' }}
+            </span>
+            <span class="citation-evidence__loc num">
+              第 {{ highlightedChunk?.page_start ?? page ?? 1 }} 页
+            </span>
+            <span
+              v-if="highlightedChunk?.heading_path ?? headingPath"
+              class="citation-evidence__path"
+            >
+              {{ highlightedChunk?.heading_path ?? headingPath }}
+            </span>
+            <button
+              v-if="highlightedChunk"
+              type="button"
+              class="btn btn--ghost btn--sm citation-evidence__jump"
+              @click="jumpToHighlightedChunk"
+            >
+              在切片列表中定位
+            </button>
+          </div>
+          <pre v-if="highlightedChunk" class="citation-evidence__text">{{ highlightedChunk.text }}</pre>
+        </div>
+
         <div v-if="content?.truncated || showPdfToggle" class="preview-topbar">
           <p v-if="content?.truncated" class="preview-note">
             内容预览仅显示前 2 万字，知识库索引使用全文。
@@ -452,6 +509,7 @@ onBeforeUnmount(() => {
         :chunk-busy="chunkBusy"
         :qa-busy="qaBusy"
         :chunk-error="chunkError"
+        :highlight-chunk-id="highlightedChunk?.id ?? chunkId ?? null"
         @refresh="loadChunks(chunkOffset)"
         @page="loadChunks($event)"
         @save-chunk="saveChunk"
@@ -625,5 +683,59 @@ onBeforeUnmount(() => {
   margin: 10px 0 0;
   font-size: var(--text-xs);
   color: var(--text-muted);
+}
+
+.citation-evidence {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent-border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+
+.citation-evidence__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-xs);
+}
+
+.citation-evidence__badge {
+  padding: 1px 7px;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.citation-evidence__loc {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.citation-evidence__path {
+  color: var(--text-secondary);
+}
+
+.citation-evidence__jump {
+  margin-left: auto;
+}
+
+.citation-evidence__text {
+  margin: 10px 0 0;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 </style>

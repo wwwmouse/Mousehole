@@ -29,6 +29,7 @@ defineProps<{
 const emit = defineEmits<{
   'update:fileFilter': [filter: FileFilter]
   'open-picker': []
+  'open-url-import': []
   'retry-files': []
   'preview-file': [file: FileItem]
   'file-action': [row: FileRow]
@@ -63,16 +64,27 @@ function filterCount(
           <span>可用资料</span>
           <UiBadge tone="accent" mono>{{ totalAvailable }}</UiBadge>
         </div>
-        <button
-          type="button"
-          class="btn btn--ghost btn--sm"
-          :disabled="addingFiles"
-          title="从资料库引入文件"
-          @click="emit('open-picker')"
-        >
-          <AppIcon name="plus" :size="13" />
-          引入
-        </button>
+        <div class="sources-head__actions">
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            title="抓取公开网页链接并加入当前任务"
+            @click="emit('open-url-import')"
+          >
+            <AppIcon name="globe" :size="13" />
+            网页
+          </button>
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            :disabled="addingFiles"
+            title="从资料库引入文件"
+            @click="emit('open-picker')"
+          >
+            <AppIcon name="plus" :size="13" />
+            引入
+          </button>
+        </div>
       </header>
 
       <div
@@ -261,6 +273,12 @@ function filterCount(
   font-weight: 600;
   color: var(--text-secondary);
   letter-spacing: 0.02em;
+}
+
+.sources-head__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .sources-meter {
