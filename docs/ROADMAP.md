@@ -1,7 +1,7 @@
 # ROADMAP.md — mousehole 演进路线
 
-**文档版本：** v0.6.1（Phase 8：正式版 UI 补丁收口）
-**状态：** v0.6.1（Phase 8 补丁版）已交付；在 v0.6.0 正式版 UI 基础上完成 PDF 索引/OCR 并发与租约修复、单一「开始索引」入口编排、Home 极简开工台及全站文案排版收口；15 条固定评测 Recall@20 86.7%、context recall 93.3%（v0.5.1 基线）
+**文档版本：** v0.7.0（Phase 9：内核体验与信任闭环）
+**状态：** v0.7.0（Phase 9）已交付；在 Atelier UI 2.0 基础上补齐 Artifact 画布编辑/局部改写与 Diff、引用原句置顶与原文表格渲染/跨页切片直达、小文档全量切片引用、URL 网页抓取入库、PDF 原生表格与 CSV 转 Markdown、纯扫描页无字兜底及全局默认模型配置；15 条固定评测 Recall@20 86.7%、context recall 93.3%（v0.5.1 基线）
 **定位：** 只写「接下来做什么」与「已交付阶段的一句话结果」。完整阶段规格见 `docs/archive/phase-N/`，决策理由见 `docs/adr/`，每版变更见 `docs/CHANGELOG.md`。
 
 ---
@@ -36,7 +36,7 @@ mousehole 既是面向个人用户的 **Local-first AI Workspace**，也是一�
 | `v0.5.1` | Phase 7 | 知识库与数据治理 | 补丁：向量 + 词法混合召回（RRF）、RRF k 可配、ChatPanel/FilePreviewModal 拆分、Docker 上传上限对齐 | `3b5cd56` | 已完成 |
 | `v0.6.0` | Phase 8 | 正式版 UI（Atelier UI 2.0） | Alabaster Studio / Obsidian Slate 双主题、双动效语域、自托管字体与 `lucide-vue-next` 图标、UI 原语库、命令面板（`Ctrl+K`）、后台任务中心、三栏工作台、全局成果馆（`GET /api/v1/artifacts`）、PDF 解析构成可视化与 Markdown 增强 | `b17e4bc` | 已完成 |
 | `v0.6.1` | Phase 8 补丁 | 索引并发稳定性与 UI 收口 | 索引与页面准备合并单一入口、Worker 租约保护与心跳保活、Home 极简开工台与全宽 7 日统计、成果馆 4 列排版与全站文案一致性修正 | `4a38187` | 已完成 |
-| `v0.7.0` | Phase 9 | 内核体验与信任闭环 | Artifact 画布化（直接编辑生成新版本、局部改写、版本 Diff）、引用点击直达原文页与切片高亮、URL 网页抓取入库 | — | 已规划 |
+| `v0.7.0` | Phase 9 | 内核体验与信任闭环 | Artifact 画布化（编辑追加版本、局部改写、LCS Diff）、引用原句置顶与表格/切片直达、小文档全量切片引用、URL 网页导入、PDF 表格/CSV 转 Markdown、纯扫描页无字兜底、全局默认模型与工作台视口锁死 | `6d7dd0b` | 已完成 |
 | `v0.8.0` | Phase 10 | 外部连接能力（MCP Client） | 标准 MCP Client 接入（`stdio` / Streamable HTTP）、外部工具动态发现并纳入统一白名单；默认只读工具直通，副作用/写操作走人工审批卡片 | — | 候选 |
 | `v0.9.0` | Phase 11 | 脚手架扩展体系 | Typed Artifact（文档 + 结构化表格/审查清单与前端渲染注册表）、Skill 2.0 升级为声明式场景包（Manifest）、2 个轻量官方示例包验证扩展接口 | — | 候选 |
 | `v1.0.0` | Phase 12 | 基座工程化收口 | 整项目便携导出（反数据锁定）、模型与 MCP 一键健康诊断面板、「基于 mousehole 搭建新场景」开发者手册（自 v1.0.0 起正式打 Git tag） | — | 候选 |
@@ -54,6 +54,7 @@ mousehole 既是面向个人用户的 **Local-first AI Workspace**，也是一�
 | Phase 6 | v0.4.0 | 长文档与 RAG：PDF OCR、Citation、RAG 全链路、15 条评测 | [archive/phase-6](archive/phase-6/README.md) |
 | Phase 7 | v0.5.0 | 知识库与数据治理：Word/Excel、Markdown 结构分块、可恢复队列、切片 HITL | [archive/phase-7](archive/phase-7/README.md) |
 | Phase 8 | v0.6.0 | 正式版 UI（Atelier UI 2.0）：双主题、双动效语域、三栏工作台、命令面板、成果馆、PDF 解析构成可视化 | [archive/phase-8](archive/phase-8/README.md) |
+| Phase 9 | v0.7.0 | 内核体验与信任闭环：Artifact 画布与 Diff、引用原句置顶与表格/切片直达、小文档全量切片引用、URL 网页导入与 Markdown 中间层补全 | [archive/phase-9](archive/phase-9/README.md) |
 
 > v0.5.1（Phase 7 补丁）与 v0.6.1（Phase 8 补丁）明细见 [CHANGELOG](CHANGELOG.md#061---2026-12-15)。
 
@@ -63,7 +64,6 @@ mousehole 既是面向个人用户的 **Local-first AI Workspace**，也是一�
 
 > 明确非目标：不演进为自主编写/修改本地代码的 Coding Agent，也不建设可视化拖拽 DAG 工作流编排器。
 
-- **Phase 9 内核体验与信任闭环（v0.7.0，已规划）**：Artifact 画布化（Markdown 直接编辑保存新版本、选中段落局部改写、版本间 Diff 对比）、点击引用直达原文页视图与命中的切片高亮、URL 网页抓取正文转 Markdown 入库。
 - **Phase 10 外部连接能力（v0.8.0，候选）**：接入标准 MCP Client（支持 `stdio` 与 Streamable HTTP），动态发现外部 MCP Server 工具并纳入统一白名单，默认允许只读工具直通以引入活数据，有副作用的写操作通过结构化人工审批卡片放行。
 - **Phase 11 脚手架扩展体系（v0.9.0，候选）**：引入 Typed Artifact（在文档型之外支持结构化表格/审查清单及前端 `ArtifactRendererRegistry` 渲染扩展点），将 Skill 2.0 升级为声明式场景包（Manifest），并附带 2 个轻量官方示例包作为扩展契约验收。
 - **Phase 12 基座工程化收口（v1.0.0，候选）**：整项目便携导出（原文件 + 全部 Artifact 版本 + 引用索引，反数据锁定）、模型与 MCP 一键健康诊断面板、「基于 mousehole 搭建垂直场景」开发者手册；从 v1.0.0 起按约定正式打 Git tag。

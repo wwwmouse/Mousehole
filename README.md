@@ -2,7 +2,7 @@
 
 > 面向个人用户的 **Local-first AI Workspace**：把资料、任务、执行过程和成果沉淀在同一个持续存在的工作空间里；同时定位为「强主张内核 + 薄扩展缝」的可扩展 AI 工作台基座，既可开箱自用，也可快速孵化垂直 AI 应用场景。
 
-**状态：v0.6.1 已交付（Phase 8「正式版 UI」）：Alabaster Studio / Obsidian Slate 双主题工作室、双动效语域、全局命令面板（`Ctrl+K`）、后台任务中心、三栏任务工作台、全局成果馆与 PDF 解析构成可视化。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)，变更记录见 [CHANGELOG](docs/CHANGELOG.md)。
+**状态：v0.7.0 已交付（Phase 9「内核体验与信任闭环」）：Artifact 交互画布与版本 Diff、引用原句置顶与直达原文表格/切片、小文档全量切片引用、URL 网页抓取入库、PDF/CSV 全链路 Markdown 化与全局默认模型配置。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)，变更记录见 [CHANGELOG](docs/CHANGELOG.md)。
 
 ## 核心闭环
 

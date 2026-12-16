@@ -1,8 +1,8 @@
 # DATA_MODEL.md — mousehole 数据模型
 
-**文档版本：** v0.6.1（Phase 8：正式版 UI 补丁，无表结构变更）
+**文档版本：** v0.7.0（Phase 9：内核体验与信任闭环，无表结构变更）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-15
+**最后更新：** 2026-12-17
 **定位：** 核心实体、关系、不变量、删除规则与迁移策略。**字段级定义以 `backend/app/modules/*/models.py` 和 `backend/alembic/versions/` 为准**，本文不复制完整字段表。  
 **相关文档：** `ARCHITECTURE.md`（模块与流程）、`ROADMAP.md`（阶段规划）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）。
 
@@ -305,7 +305,7 @@ erDiagram
 规则：
 
 - **切片不跨页**：`page_start/page_end` 同页（PDF 代码块等跨页原子块除外），保证 citation 页码正确；
-- **结构优先**：真实 Markdown 表格 / 代码 / 公式为原子块，内部不截断；PDF 表格页是启发式文本行，按行切到 900 字，不丢行；
+- **结构优先**：真实 Markdown 表格 / 代码 / 公式为原子块，内部不截断；PDF 表格页是启发式文本行，按行切到 900 字，不丢行；分块出口将 `blockquote` 等非持久化块类型归一化为 `paragraph` 以满足 CHECK 约束；
 - **人工编号隔离**：人工/QA 切片 `chunk_index >= 1,000,000`，自动切片使用 0..N-1；编辑自动切片时移入人工区间，避免重索引撞唯一索引；
 - **重索引只重建自动切片**：删除条件为 `chunk_kind = 'auto' AND is_manual = false`；人工与 QA 永久保留；
 - **QA 补丁**：`chunk_kind = 'qa'`，文本为 `Q: ... / A: ...`，参与召回并在 rerank 中加权。
@@ -335,7 +335,8 @@ erDiagram
 
 ### 8.3 Citation 元数据（无新表）
 
-- `messages.metadata.citations` 增加可选 `heading_path`、`chunk_kind`；RAG 路径仍用 `[S#]`，全文路径兼容 `[文件名 p.N]`；
+- `messages.metadata.citations` 增加可选 `heading_path`、`chunk_kind`；RAG 召回路径与小文档已索引全量切片路径（`full_chunks`）统一使用 `[S#]`，未索引全文路径兼容 `[文件名 p.N]`；
+- 全局默认对话模型（`default_model`）持久化于本机 `data/provider_config.json`，不新增数据库表。
 - 引用由服务端按上下文编号生成并校验，不接受模型自报的 file_id；
 - Word/Excel 无真实页码（`page_no = 1`），以 `heading_path` 作为可核对定位。
 

@@ -1,8 +1,8 @@
 # ARCHITECTURE.md — mousehole 系统架构
 
-**文档版本：** v0.6.1（Phase 8：正式版 UI 补丁）
+**文档版本：** v0.7.0（Phase 9：内核体验与信任闭环）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-16
+**最后更新：** 2026-12-17
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）、`AGENTS.md`（工程约束）。
 
@@ -23,7 +23,6 @@ mousehole 是面向个人用户的 **Local-first AI Workspace**，同时也是**
 
 **已确认的未来扩展缝（未实现，规划见 `ROADMAP.md`）：**
 
-- **内容画布与溯源缝（v0.7.0，未实现）**：Artifact 交互式画布编辑/Diff、引用标记直达原始文档页与切片高亮、URL 网页入库。
 - **外部连接缝（v0.8.0，未实现）**：标准 MCP Client 接入（`stdio` / Streamable HTTP），动态工具纳入统一白名单，默认只读工具直通、写操作走人工审批卡片。
 - **交付扩展缝（v0.9.0，未实现）**：Typed Artifact 多形态成果（文档 + 结构化表格/审查清单）与前端 `ArtifactRendererRegistry` 渲染注册表。
 - **场景打包缝（v0.9.0，未实现）**：Skill 2.0 升级为声明式场景包（Manifest），以配置驱动输入槽位、提示词规则、工具白名单与目标成果类型。
@@ -114,12 +113,13 @@ frontend/src/
 │                   task/{TaskSourcesPane, TaskInspectorPane}；
 │                   ChatPanel + chat/{ChatComposer, ChatMessageList}；
 │                   FilePreviewModal + file-preview/{FileIndexCard, FileChunksPanel}；
-│                   TaskArtifacts / RunProgress
+│                   UrlImportModal / TaskArtifacts / RunProgress
 ├── views/          HomeView / TasksView / ProjectsView / ProjectDetailView / TaskView /
 │                   LibraryView / ArtifactsView / SkillsView / SettingsView
 ├── stores/         app.ts（工作空间/主题/命令面板/通知）、knowledge.ts（后台知识库任务轮询）
 ├── styles/         main.css（Atelier 浅/暗双主题设计令牌与全局基础样式）
-└── utils/          sse.ts / markdown.ts / ui.ts / format.ts / taskFiles.ts / taskNav.ts
+└── utils/          sse.ts / markdown.ts / diff.ts / citation.ts / documentLocator.ts /
+                    ui.ts / format.ts / taskFiles.ts / taskNav.ts
 ```
 
 ### 3.3 后端 API 核心路由
@@ -128,30 +128,30 @@ frontend/src/
 backend/app/api/v1/
 ├── chat.py          Chat HTTP/SSE
 ├── ocr.py           OCR / 页文本
-├── files.py         文件 / Library
+├── files.py         文件 / Library / URL 网页抓取入库（POST /files/import-url）
 ├── executions.py    Execution 创建/查询/SSE
 ├── tasks.py         Task CRUD
 ├── task_files.py    Task 可用文件
 ├── projects.py      Project / 项目文件
-├── artifacts.py     成果系列/版本/导出/全局只读索引（GET /api/v1/artifacts）
-├── rag.py           知识库任务 / 切片治理
-└── supporting       skills / providers / models / stats / health
+├── artifacts.py     成果系列/版本/画布改写与切换/导出/全局只读索引（GET /api/v1/artifacts）
+├── rag.py           知识库任务 / 切片治理 / 单切片位置查询（GET /files/{id}/chunks/{chunk_id}）
+└── supporting       skills / providers / models（含 default）/ stats / health
 ```
 
 ### 3.4 后端 modules 核心模块
 
 ```text
 backend/app/modules/
-├── conversation/    Chat 主干（chat_turn/chat_context/chat_prompts/tools）
+├── conversation/    Chat 主干（chat_turn/chat_context/chat_prompts/citations/tools）
 ├── context/         Task 可用文件与预算（service/builder）
-├── document/        PDF/Word/Excel 解析（service/parsers/parsers_office/pdf_router/ocr_service/vlm_ocr）
+├── document/        PDF/Word/Excel/CSV 解析（service/parsers/parsers_office/pdf_markdown/pdf_router/ocr_service/vlm_ocr）
 ├── ocr/             页文本与页面准备任务（service）
-├── file/            文件与存储（service/storage）
-├── model/           Provider 与模型（service/adapters）
+├── file/            文件、内容寻址存储与网页入库（service/storage/url_importer）
+├── model/           Provider、默认模型与适配器（service/config/adapters）
 ├── rag/             知识库流水线（markdown_blocks/structure_chunker/queue/worker/
 │                    service/chunk_service/embeddings/retriever/reranker/context）
 ├── execution/       状态机与流水线（service/pipeline/scheduler）
-├── artifact/        成果系列/版本（service）
+├── artifact/        成果系列/版本/局部改写（service）
 └── supporting       task / project / skill / workspace / stats
 ```
 
@@ -201,8 +201,8 @@ Markdown / Citation / 进度渲染
 | 迁移 | Alembic | 表结构版本 |
 | 数据库驱动 | pg8000 | PostgreSQL 连接 |
 | 外部调用 | httpx | Provider、Ollama、VLM |
-| PDF 处理 | PyMuPDF + pypdf | 页文本、页图渲染 |
-| Office 解析 | python-docx + openpyxl | Word/Excel → Markdown |
+| PDF 处理 | PyMuPDF + pypdf | 页文本、原生矢量表格提取（`find_tables`）、页图渲染 |
+| Office 与网页 | python-docx + openpyxl + lxml | Word/Excel/网页正文 → Markdown |
 | RAG | 结构分片 + bge-m3 | 分片、embedding、检索 |
 | 后台任务 | asyncio worker + ThreadPoolExecutor | 索引队列、OCR 任务、失联回收 |
 | 测试 | pytest + TestClient | 单元与 API 集成测试 |
@@ -347,8 +347,9 @@ flowchart TD
 - 历史只取 `context_start_sequence` 之后、最近 `CHAT_HISTORY_LIMIT` 条。
 - 工具失败显式回传，不伪装成功。
 - 自动文件上下文与工具读取是两条路径：前者由 `conversation/chat_context.py` 处理，后者由模型主动调用 `read_task_file`。
-- 长文档优先 RAG（已索引块 ≥ `rag_min_chunks`）；小文档继续全文，不能把两者混成一条无预算的全文拼接。
-- RAG 路径只允许引用本轮片段编号 `[S#]`，全文路径兼容 `[文件名 p.N]`；服务端校验后才写入 `metadata.citations`。
+- 长文档优先 RAG（已索引块 ≥ `rag_min_chunks`）；全部已索引但切片数较少的小文档按原文顺序注入全量 `[S#]` 切片（`full_chunks`）；含未索引文件时回退全文，不能把两者混成一条无预算的全文拼接。
+- RAG 与全量切片路径只允许引用本轮片段编号 `[S#]`，全文路径兼容 `[文件名 p.N]`；服务端校验后才写入 `metadata.citations`。
+- 前端点击引用时提取对应回答原句固定展示于预览顶部，在「文件内容」自动高亮目标段落或表格行并内部平滑滚动；切至「切片治理」则按切片 `position` 跨页直达。
 - `citation_status` 为 `missing/partial` 时前端显示“未找到可核验引用/部分引用无法核验”，不把无依据回答伪装成有来源。
 
 #### 5.2.2 文件与页面准备
@@ -361,9 +362,9 @@ flowchart TD
     A["rag/service.py::_collect_pages<br/>PDF 缺页文本时调用 prepare_file"] --> B["ocr/service.py::prepare_file<br/>等待/复用已有任务，否则创建"]
     B --> C["ocr/service.py::run_job<br/>索引 worker 内同步执行页面准备"]
     C --> D["document/pdf_router.py::inspect_pdf<br/>逐页计算图片覆盖率"]
-    D --> E{"coverage >= 70?"}
-    E -->|是| F["document/vlm_ocr.py::VlmOcrClient.recognize_page<br/>Qwen3-VL 识别页图"]
-    E -->|否| G["ocr/service.py::run_job<br/>PyMuPDF 提取文本层"]
+    D --> E{"coverage >= 70 或<br/>(文字 < 30 且 coverage >= 15)?"}
+    E -->|是| F["document/vlm_ocr.py::VlmOcrClient.recognize_page<br/>Qwen3-VL 识别页图并输出 Markdown"]
+    E -->|否| G["document/pdf_markdown.py::extract_page_markdown<br/>PyMuPDF 提取文本层与矢量表格"]
     F --> H["file_pages 表<br/>写入页文本"]
     G --> H
     H --> I["ocr/service.py::run_job<br/>完成任务、记录失败页"]
@@ -373,7 +374,7 @@ flowchart TD
 
 - 文件只存一份：`file/service.py::upload_file` 负责哈希与内容寻址；Library、项目私有、Task 临时文件共用 `files` 表，通过 `ProjectFile` / `TaskFileOverride` 区分作用域。
 - 项目私有文件通过 `is_temporary` + `owner_project_id` 标识，不进入 Library；Task 临时文件在轮次结束后清理。
-- PDF 按页判断文本层或 OCR：覆盖率低于阈值走 VLM，页文本写入 `file_pages`；Word/Excel/Markdown 由 `document/service.py::extract_text` 转为文本。
+- PDF 按页判断文本层或 OCR：图片覆盖率 ≥ 70% 或无文字层半页扫描（`text_chars < 30` 且覆盖率 ≥ 15%）走 VLM OCR 并输出 Markdown；其余走 PyMuPDF 提取文本层与矢量表格，页文本写入 `file_pages`。Word/Excel/CSV/Markdown 由 `document/service.py::extract_text` 统一转为 Markdown 中间表示；公网网页经 `file/url_importer.py` 做 SSRF 校验并提取正文转 Markdown 入库。
 - 页文本是派生数据，原文件仍是唯一事实源；重新页面准备会让旧 RAG 索引失效。
 - 前端只有一个「开始索引」入口：索引任务在缺页文本时自动编排页面准备（OCR/文本层）。`POST /files/{id}/ocr` 仅保留为兼容/测试入口；索引进行中会返回 409。`prepare_file` 发现已有 OCR 任务时会等待并复用，不再并发创建第二个任务。
 
@@ -460,7 +461,7 @@ flowchart LR
     H --> I["chat_turn.py / execution/pipeline.py<br/>引用时进入上下文"]
 ```
 
-- Artifact 按系列追加版本，`current` 指针只移动、不覆盖历史；`export_to_library` 导出的是当前版本快照，之后改版本不影响已导出文件。
+- Artifact 按系列追加版本，`current` 指针只移动、不覆盖历史；前端 `TaskArtifacts.vue` 提供交互式画布（直接编辑保存新版本、选中段落 AI 局部改写、按版本切换当前态与 LCS 行级 Diff）；`export_to_library` 导出的是当前版本快照，之后改版本不影响已导出文件。
 - Skill 是全局能力库，文件附件与 System Prompt 在引用时进入本轮上下文；不直接写入 Artifact。
 
 ---
@@ -528,8 +529,9 @@ api/v1
 ### 7.3 安全
 
 - 工具只访问当前 Task 的可用文件/成果/执行。
-- 无 Shell、无任意文件系统、无未经人工确认的外部写（当前 v0.6.1 仅内置任务内工具，无任何外部写）。
-- API Key 只存 `data/provider_config.json`；日志不写 Key/全文/Prompt。
+- 无 Shell、无任意文件系统、无未经人工确认的外部写（当前 v0.7.0 仅内置任务内工具，无任何外部写）。
+- URL 网页抓取仅允许 `http/https` 并严格校验解析 IP，禁止访问私网、回环、链路本地及保留网段（SSRF 防护）。
+- API Key 与全局 `default_model` 存本地 `data/provider_config.json`；日志不写 Key/全文/Prompt；模型下拉自动过滤 embedding / rerank / vision-only 等非对话模型。
 - 单用户本地部署；无登录/权限系统。
 
 ---
@@ -548,7 +550,7 @@ api/v1
 ### 8.2 失败与降级可见
 
 - 显式失败优先。只有具备明确兜底语义的降级才允许继续，且必须写进可观测位置：
-  - Chat：`done` 事件与 assistant `metadata.degraded`（`kind` = `tools` / `context`）；`metadata.context.kind` 标明 `rag` / `full_text`；
+  - Chat：`done` 事件与 assistant `metadata.degraded`（`kind` = `tools` / `context`）；`metadata.context.kind` 标明 `rag` / `full_chunks` / `full_text`；
   - Execution：降级原因写入对应 `ExecutionStep.output_summary`；
   - 知识库：`index_jobs.error_code / retryable / retry_hint` + 页级失败计数；
   - 后台任务：失败写任务的 error 字段，不能只留日志。
@@ -577,10 +579,10 @@ api/v1
 
 ### 8.6 基线测试
 
-- SQLite：**241 passed**（`pytest -m "not postgres"`）。
+- SQLite：**265 passed**（`pytest -m "not postgres"`）。
 - Postgres：**62 passed**（需要一次性测试库；`scripts/test.ps1 -Postgres`，Phase 7 收口记录）。
-- 前端：单元测试 **99 passed**（Vitest）、Playwright E2E 核心闭环通过（3 passed，1 skipped: real-model；Mock API）。
-- 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期、UI 原语与 Markdown 渲染）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py`、`tests/unit/ui.spec.ts`、`tests/unit/markdown.spec.ts` 是示例。
+- 前端：单元测试 **115 passed**（Vitest 13 个文件）、Playwright E2E 核心闭环通过（3 passed；Mock API）。
+- 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期与块类型约束、UI 原语与 Markdown/Diff/引文定位）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py`、`tests/unit/ui.spec.ts`、`tests/unit/markdown.spec.ts`、`tests/unit/citation.spec.ts`、`tests/unit/documentLocator.spec.ts` 是示例。
 
 ---
 

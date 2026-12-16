@@ -3,6 +3,35 @@
 > 本文件记录每个版本的用户可见变更。版本号以 [docs/ROADMAP.md](ROADMAP.md) 的版本表为准；v1.0.0 前不打 Git tag。
 > 格式参考 Keep a Changelog；每个阶段的完整规格见 [docs/archive/phase-N/](archive/)。
 
+## [0.7.0] - 2026-12-17
+
+> Phase 9「内核体验与信任闭环」：Artifact 画布与 Diff · 引用原句置顶与直达表格/切片 · URL 网页导入 · 全链路 Markdown 中间层 · 全局默认模型。
+
+### Added
+
+- **Artifact 交互式画布与版本 Diff**（阶段归档 [archive/phase-9](archive/phase-9/README.md)）：新增 `POST /api/v1/artifact-series/{series_id}/versions`、`PATCH /api/v1/artifact-series/{series_id}/current` 与 `POST /api/v1/artifacts/{artifact_id}/rewrite`；前端支持直接编辑正文追加新版本、选中片段局部改写、版本切换与 LCS 行级 Diff 对比（`frontend/src/utils/diff.ts`）。
+- **引用原句置顶、原文表格高亮与跨页切片直达**：新增 `GET /api/v1/files/{file_id}/chunks/{chunk_id}`（返回 0-based `position`）；点击行内 `[S1]`/`[filename p.N]` 或底部 `来源` 芯片时，自动提取回答原句（`utils/citation.ts`）固定展示在文件预览切换栏上方；「文件内容」标签自动滚动并高亮命中的段落或表格行（`utils/documentLocator.ts`），点击「切片治理」自动计算分页 `offset` 居中直达对应切片，并将 Markdown/CSV 表格切片渲染为可读 HTML 表格。
+- **小文档全量切片引用（`full_chunks`）**：当任务可用文件全部已索引但总切片数 `< rag_min_chunks`（默认 20）时，按原文 `chunk_index` 顺序全量注入带 `[S1]..[Sk]` 编号的切片，兼顾小文档全文无损与引用核验。
+- **URL 网页抓取入库**：新增 `POST /api/v1/files/import-url` 与前端 `UrlImportModal.vue`，抓取公网网页正文转 Markdown 存入资料库或绑定当前任务（内置 `http/https` 校验与 SSRF 私网/回环地址防护）。
+- **全局默认模型配置接口**：新增 `GET/PUT /api/v1/models/default`（持久化于 `data/provider_config.json`），在设置页显式区分并配置工作空间默认对话模型。
+
+### Changed
+
+- **Markdown 中间层全面落地**：PyMuPDF 原生 PDF 矢量表格通过 `find_tables()` 转为标准 Markdown 管道表并去重表格区文本块（`pdf_markdown.py`）；CSV 通过 `parse_csv_to_markdown` 转 Markdown 表格；VLM OCR Prompt 明确输出 Markdown 表格；前端 PDF「文字」视图同步支持 Markdown 表格渲染与页标题定位。
+- **PDF 纯扫描页无字兜底路由**：`inspect_pdf` 在 `image_coverage >= 70%` 基础上补充 `text_chars < 30 and image_coverage >= 15%` 判定为 OCR 页，覆盖半页扫描与大留白扫描件。
+- **侧边栏与工作台视口稳定性**：精简侧边栏（移除冗余「最近任务」、优化字号与留白）；锁死 `TaskView` 与 `UiSplitPane` 视口高度，确保对话输入框固定在底部，长成果或长对话不再撑走输入区。
+- **模型过滤与默认上限**：模型列表自动过滤 `bge-m3`、`vl` 等非对话（embedding / rerank / vision-only）模型；Provider 列表移除冗余默认标识；`DEFAULT_MAX_TOKENS` 提升至 `8192`。
+
+### Fixed
+
+- 修复 `structure_chunker.py` 将独立 Markdown 引用块输出为 `block_type = "blockquote"` 时违反 `file_chunks` CHECK 约束导致索引失败的问题，在落库前统一归一化至 `paragraph`。
+- 修复 DeepSeek 思考模式下因 `max_tokens` 偏小或工具链耗尽导致空正文并报「本次对话失败」的问题，以及前端 `ModelControls.vue` 未同步最新 `DEFAULT_MAX_TOKENS` 默认值标签的问题。
+- 修复跨页切片引用点击进入「切片治理」时仅高光而未自动切页滚动定位到目标切片的问题，以及 Markdown 表格内转义竖线 `\|` 与 `<br>` 换行的渲染问题。
+
+### Verification
+
+- 后端 SQLite `265 passed`（`pytest tests -q -m "not postgres"`；62 Postgres 用例待联库验证）/ 前端单测 `115 passed`（13 个文件，`vue-tsc` + `vite build` 通过）/ Playwright E2E `3 passed` 并完成表格/引用定位浏览器实测。
+
 ## [0.6.1] - 2026-12-15
 
 ### Changed
@@ -182,3 +211,4 @@
 | v0.5.1 | 2026-12-13 | `3b5cd56` |
 | v0.6.0 | 2026-12-14 | `b17e4bc` |
 | v0.6.1 | 2026-12-15 | `4a38187` |
+| v0.7.0 | 2026-12-17 | `6d7dd0b` |
