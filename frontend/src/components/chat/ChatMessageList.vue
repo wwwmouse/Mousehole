@@ -5,7 +5,8 @@ import AppIcon from '@/components/AppIcon.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import MarkdownText from '@/components/MarkdownText.vue'
 import type { ChatToolEvent } from '@/composables/useChatStream'
-import type { ChatMessage, Citation } from '@/api/types'
+import type { ChatMessage, Citation, CitationSelection } from '@/api/types'
+import { extractCitationSentenceFromMarkdown } from '@/utils/citation'
 import {
   chainDuration,
   fileSourceLabel,
@@ -31,9 +32,14 @@ defineProps<{
 
 const emit = defineEmits<{
   retry: []
-  'open-citation': [citation: Citation]
+  'open-citation': [payload: CitationSelection]
   'notify-info': [message: string]
 }>()
+
+function onCitationChipClick(message: ChatMessage, citation: Citation): void {
+  const quote = extractCitationSentenceFromMarkdown(message.content, citation)
+  emit('open-citation', { citation, quote })
+}
 
 const listRef = ref<HTMLElement | null>(null)
 const highlightedMessageId = ref<string | null>(null)
@@ -219,7 +225,7 @@ defineExpose({
               type="button"
               class="chip chip--citation"
               :title="`打开 ${citation.filename} 第 ${citation.page_no} 页${citation.heading_path ? ' · ' + citation.heading_path : ''}`"
-              @click="emit('open-citation', citation)"
+              @click="onCitationChipClick(message, citation)"
             >
               {{ citation.source_id ? `[${citation.source_id}] ` : '' }}{{ citation.filename }} p.{{ citation.page_no }}
             </button>

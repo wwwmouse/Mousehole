@@ -29,6 +29,13 @@ import type {
   OcrJob,
 } from '@/api/types'
 import { useKnowledgeStore } from '@/stores/knowledge'
+import {
+  csvToMarkdownTable,
+  hasMarkdownTable,
+  highlightAndScrollRichPreview,
+  locatePlainTextRange,
+  scrollChildIntoContainer,
+} from '@/utils/documentLocator'
 import { errorMessage } from '@/utils/errors'
 import { fileTypeLabel, formatBytes, formatDateTime } from '@/utils/format'
 
@@ -38,6 +45,7 @@ const props = defineProps<{
   chunkId?: string | null
   headingPath?: string | null
   sourceId?: string | null
+  quote?: string | null
   initialTab?: 'content' | 'chunks'
 }>()
 const emit = defineEmits<{ close: [] }>()
@@ -62,18 +70,81 @@ const chunkError = ref<string | null>(null)
 const chunkBusy = ref(false)
 const qaBusy = ref(false)
 const highlightedChunk = ref<FileChunk | null>(null)
+const locationMatched = ref<boolean | null>(null)
 const chunksPanelRef = ref<InstanceType<typeof FileChunksPanel> | null>(null)
+const previewBodyRef = ref<HTMLElement | null>(null)
+const plainHitRef = ref<HTMLElement | null>(null)
 let pollTimer: number | null = null
 let indexPollTimer: number | null = null
 
 const isOpen = computed(() => Boolean(props.fileId))
 const isPdf = computed(() => detail.value?.file_type === 'pdf')
-const rawUrl = computed(() =>
-  props.fileId ? fileRawUrl(props.fileId, props.page) : '',
+const hasCitationContext = computed(() =>
+  Boolean(
+    highlightedChunk.value ||
+      props.sourceId ||
+      props.page ||
+      props.quote ||
+      props.chunkId,
+  ),
 )
-const isMarkdown = computed(() => {
+const effectiveLocationPage = computed(
+  () => highlightedChunk.value?.page_start ?? props.page ?? null,
+)
+const effectiveHeadingPath = computed(
+  () => highlightedChunk.value?.heading_path ?? props.headingPath ?? null,
+)
+const rawUrl = computed(() =>
+  props.fileId
+    ? fileRawUrl(props.fileId, effectiveLocationPage.value ?? undefined)
+    : '',
+)
+const isRichPreview = computed(() => {
   const type = detail.value?.file_type
-  return type === 'md' || type === 'markdown'
+  if (isPdf.value && pdfTab.value === 'text') return true
+  return (
+    type === 'md' ||
+    type === 'markdown' ||
+    type === 'docx' ||
+    type === 'xlsx' ||
+    type === 'csv'
+  )
+})
+const richMarkdown = computed(() => {
+  if (!content.value) return ''
+  if (isPdf.value) {
+    return content.value.text.replace(
+      /^---\s*第\s*(\d+)\s*页\s*---$/gm,
+      '#### 第 $1 页',
+    )
+  }
+  if (detail.value?.file_type === 'csv') {
+    return hasMarkdownTable(content.value.text)
+      ? content.value.text
+      : csvToMarkdownTable(content.value.text)
+  }
+  return content.value.text
+})
+const plainTextSegments = computed(() => {
+  if (
+    !content.value ||
+    isRichPreview.value ||
+    !hasCitationContext.value ||
+    (isPdf.value && pdfTab.value === 'preview')
+  ) {
+    return null
+  }
+  const range = locatePlainTextRange(
+    content.value.text,
+    highlightedChunk.value?.text ?? null,
+    effectiveLocationPage.value,
+  )
+  if (!range) return null
+  return {
+    before: content.value.text.slice(0, range.start),
+    hit: content.value.text.slice(range.start, range.end),
+    after: content.value.text.slice(range.end),
+  }
 })
 const showPdfToggle = computed(
   () => isPdf.value && ocrJob.value?.status === 'completed',
@@ -81,6 +152,7 @@ const showPdfToggle = computed(
 const displayChunkTotal = computed(
   () => chunkTotal.value || indexJob.value?.total_chunks || 0,
 )
+const contentLimitLabel = computed(() => (props.chunkId ? '12 万字' : '2 万字'))
 
 function stopPolling(): void {
   if (pollTimer !== null) {
@@ -248,7 +320,11 @@ async function startIndex(): Promise<void> {
 
 async function loadText(fileId: string): Promise<void> {
   try {
-    content.value = await getFileContent(fileId)
+    const maxChars = props.chunkId ? 120_000 : 20_000
+    content.value = await getFileContent(fileId, maxChars)
+    if (viewTab.value === 'content') {
+      await syncContentLocation()
+    }
   } catch {
     // PDF 页文本尚未就绪时不覆盖原始页面预览。
     content.value = null
@@ -291,6 +367,7 @@ async function load(fileId: string): Promise<void> {
   chunkOffset.value = 0
   chunkError.value = null
   highlightedChunk.value = null
+  locationMatched.value = null
   chunksPanelRef.value?.closeEditor()
   viewTab.value = props.initialTab ?? 'content'
   pdfTab.value = 'preview'
@@ -305,7 +382,6 @@ async function load(fileId: string): Promise<void> {
         highlightedChunk.value = null
       }
     }
-    if (viewTab.value === 'chunks') await loadChunks(0)
     if (fileDetail.file_type === 'pdf') {
       ocrJob.value = await getFileOcr(fileId)
       if (ocrJob.value?.status === 'completed') {
@@ -317,31 +393,79 @@ async function load(fileId: string): Promise<void> {
         startPolling(fileId)
       }
     } else {
-      content.value = await getFileContent(fileId)
+      const maxChars = props.chunkId ? 120_000 : 20_000
+      content.value = await getFileContent(fileId, maxChars)
     }
   } catch (err) {
     error.value = errorMessage(err)
   } finally {
     loading.value = false
+    await nextTick()
+    if (viewTab.value === 'chunks') {
+      await syncChunksLocation()
+    } else {
+      await syncContentLocation()
+    }
   }
 }
 
-async function jumpToHighlightedChunk(): Promise<void> {
-  const target = highlightedChunk.value
-  if (!props.fileId || !target) return
-  const pos = target.position ?? 0
-  const targetOffset = Math.max(0, Math.floor(pos / chunkLimit) * chunkLimit)
-  if (!chunks.value.some((item) => item.id === target.id)) {
-    await loadChunks(targetOffset)
+async function syncContentLocation(): Promise<void> {
+  if (viewTab.value !== 'content' || !detail.value) {
+    locationMatched.value = null
+    return
   }
-  viewTab.value = 'chunks'
+  if (!hasCitationContext.value) {
+    locationMatched.value = null
+    return
+  }
+  if (isPdf.value && pdfTab.value === 'preview') {
+    locationMatched.value = true
+    return
+  }
+  if (!content.value) {
+    locationMatched.value = null
+    return
+  }
   await nextTick()
-  await chunksPanelRef.value?.scrollToChunk(target.id)
+  if (isRichPreview.value) {
+    const res = highlightAndScrollRichPreview(previewBodyRef.value, {
+      chunkText: highlightedChunk.value?.text ?? null,
+      headingPath: effectiveHeadingPath.value,
+      blockType: highlightedChunk.value?.block_type ?? null,
+      pageNo: effectiveLocationPage.value,
+    })
+    locationMatched.value = res.matched
+    return
+  }
+  if (plainTextSegments.value && plainHitRef.value) {
+    scrollChildIntoContainer(previewBodyRef.value, plainHitRef.value)
+    locationMatched.value = true
+    return
+  }
+  locationMatched.value = false
+}
+
+async function syncChunksLocation(): Promise<void> {
+  if (!props.fileId || viewTab.value !== 'chunks') return
+  const target = highlightedChunk.value
+  if (target) {
+    const pos = target.position ?? 0
+    const targetOffset = Math.max(0, Math.floor(pos / chunkLimit) * chunkLimit)
+    if (!chunks.value.some((item) => item.id === target.id)) {
+      await loadChunks(targetOffset)
+    }
+    await nextTick()
+    await chunksPanelRef.value?.scrollToChunk(target.id)
+    return
+  }
+  if (chunks.value.length === 0) {
+    await loadChunks(0)
+  }
 }
 
 watch(
-  () => props.fileId,
-  (value) => {
+  () => [props.fileId, props.chunkId, props.page] as const,
+  ([value]) => {
     if (value) {
       void load(value)
     } else {
@@ -356,14 +480,24 @@ watch(
   () => props.initialTab,
   (value) => {
     if (value) viewTab.value = value
-    if (value === 'chunks' && props.fileId) void loadChunks(0)
+    if (value === 'chunks' && props.fileId && !loading.value) {
+      void syncChunksLocation()
+    }
   },
 )
 
 watch(viewTab, (value) => {
-  if (value === 'chunks' && props.fileId && chunks.value.length === 0) {
-    void loadChunks(0)
+  if (loading.value) return
+  if (value === 'chunks') {
+    void syncChunksLocation()
+  } else {
+    void syncContentLocation()
   }
+})
+
+watch(pdfTab, () => {
+  if (loading.value || viewTab.value !== 'content') return
+  void syncContentLocation()
 })
 
 onBeforeUnmount(() => {
@@ -409,6 +543,35 @@ onBeforeUnmount(() => {
         @retry="retryIndex"
       />
 
+      <div
+        v-if="hasCitationContext"
+        class="citation-quote"
+        role="region"
+        aria-label="当前核验的回答原句"
+      >
+        <div class="citation-quote__meta">
+          <span class="citation-quote__badge num">
+            {{ sourceId ? `[${sourceId}]` : '引用溯源' }}
+          </span>
+          <span class="citation-quote__label">引自回答</span>
+          <span v-if="effectiveLocationPage" class="citation-quote__loc num">
+            第 {{ effectiveLocationPage }} 页
+          </span>
+          <span v-if="effectiveHeadingPath" class="citation-quote__path">
+            {{ effectiveHeadingPath }}
+          </span>
+          <span v-if="highlightedChunk" class="citation-quote__chunk num">
+            #{{ highlightedChunk.chunk_index }}
+          </span>
+        </div>
+        <blockquote v-if="quote" class="citation-quote__body">
+          {{ quote }}
+        </blockquote>
+        <p v-else class="citation-quote__fallback">
+          正在对照原文档第 {{ effectiveLocationPage ?? 1 }} 页核验上下文
+        </p>
+      </div>
+
       <nav class="view-switcher">
         <button
           type="button"
@@ -425,45 +588,25 @@ onBeforeUnmount(() => {
           @click="viewTab = 'chunks'"
         >
           切片治理
+          <span
+            v-if="highlightedChunk"
+            class="view-switcher__dot"
+            title="已定位到对应切片"
+          />
           <span class="view-switcher__count">{{ displayChunkTotal }}</span>
         </button>
       </nav>
 
       <template v-if="viewTab === 'content'">
-        <div
-          v-if="highlightedChunk || sourceId || page"
-          class="citation-evidence"
-          role="region"
-          aria-label="本次引用命中证据"
-        >
-          <div class="citation-evidence__head">
-            <span class="citation-evidence__badge num">
-              {{ sourceId ? `[${sourceId}]` : '引用定位' }}
-            </span>
-            <span class="citation-evidence__loc num">
-              第 {{ highlightedChunk?.page_start ?? page ?? 1 }} 页
-            </span>
-            <span
-              v-if="highlightedChunk?.heading_path ?? headingPath"
-              class="citation-evidence__path"
-            >
-              {{ highlightedChunk?.heading_path ?? headingPath }}
-            </span>
-            <button
-              v-if="highlightedChunk"
-              type="button"
-              class="btn btn--ghost btn--sm citation-evidence__jump"
-              @click="jumpToHighlightedChunk"
-            >
-              在切片列表中定位
-            </button>
-          </div>
-          <pre v-if="highlightedChunk" class="citation-evidence__text">{{ highlightedChunk.text }}</pre>
-        </div>
-
         <div v-if="content?.truncated || showPdfToggle" class="preview-topbar">
-          <p v-if="content?.truncated" class="preview-note">
-            内容预览仅显示前 2 万字，知识库索引使用全文。
+          <p
+            v-if="content?.truncated && hasCitationContext && locationMatched === false"
+            class="preview-note"
+          >
+            内容预览仅加载前 {{ contentLimitLabel }}，当前引用位置超出范围，请切换「切片治理」直接查看对应切片。
+          </p>
+          <p v-else-if="content?.truncated" class="preview-note">
+            内容预览仅显示前 {{ contentLimitLabel }}，知识库索引使用全文。
           </p>
           <span v-else />
           <div v-if="showPdfToggle" class="preview-toggle" role="group" aria-label="PDF 查看方式">
@@ -485,14 +628,15 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-        <div class="preview-body">
+        <div ref="previewBodyRef" class="preview-body">
           <iframe
             v-if="isPdf && pdfTab === 'preview'"
             :src="rawUrl"
             class="preview-pdf"
             title="PDF 原始页面预览"
           />
-          <MarkdownText v-else-if="isMarkdown && content" :text="content.text" />
+          <MarkdownText v-else-if="isRichPreview && content" :text="richMarkdown" />
+          <pre v-else-if="plainTextSegments" class="preview-text">{{ plainTextSegments.before }}<mark ref="plainHitRef" class="preview-hit-mark">{{ plainTextSegments.hit }}</mark>{{ plainTextSegments.after }}</pre>
           <pre v-else-if="content" class="preview-text">{{ content.text }}</pre>
           <p v-else class="preview-empty">没有可显示的内容。</p>
         </div>
@@ -510,6 +654,7 @@ onBeforeUnmount(() => {
         :qa-busy="qaBusy"
         :chunk-error="chunkError"
         :highlight-chunk-id="highlightedChunk?.id ?? chunkId ?? null"
+        :file-type="detail.file_type"
         @refresh="loadChunks(chunkOffset)"
         @page="loadChunks($event)"
         @save-chunk="saveChunk"
@@ -594,7 +739,7 @@ onBeforeUnmount(() => {
 }
 
 .preview-body {
-  max-height: 64vh;
+  max-height: 48vh;
   overflow-y: auto;
   padding: 16px;
   border: 1px solid var(--rule);
@@ -605,7 +750,7 @@ onBeforeUnmount(() => {
 .preview-pdf {
   display: block;
   width: 100%;
-  height: 56vh;
+  height: 48vh;
   border: 1px solid var(--rule);
   border-radius: var(--radius-sm);
   background: #ffffff;
@@ -631,6 +776,51 @@ onBeforeUnmount(() => {
   background: var(--bg-paper);
 }
 
+.preview-body :deep(.md-table) {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-body :deep(.preview-hit) {
+  position: relative;
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.preview-body :deep(p.preview-hit),
+.preview-body :deep(li.preview-hit),
+.preview-body :deep(blockquote.preview-hit),
+.preview-body :deep(h1.preview-hit),
+.preview-body :deep(h2.preview-hit),
+.preview-body :deep(h3.preview-hit),
+.preview-body :deep(h4.preview-hit),
+.preview-body :deep(h5.preview-hit),
+.preview-body :deep(h6.preview-hit) {
+  padding: 6px 10px 6px 12px;
+}
+
+.preview-body :deep(tr.preview-hit) {
+  box-shadow: none;
+}
+
+.preview-body :deep(tr.preview-hit td) {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.preview-body :deep(tr.preview-hit td:first-child) {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.preview-hit-mark {
+  padding: 1px 3px;
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft-strong);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--accent-border);
+}
+
 .preview-empty {
   margin: 0;
   padding: 24px 4px;
@@ -641,7 +831,7 @@ onBeforeUnmount(() => {
 .view-switcher {
   display: flex;
   gap: 4px;
-  margin-top: 14px;
+  margin-top: 12px;
   margin-bottom: 12px;
   padding: 4px;
   border: 1px solid var(--rule);
@@ -650,7 +840,11 @@ onBeforeUnmount(() => {
 }
 
 .view-switcher__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 1;
+  gap: 5px;
   padding: 8px 10px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -672,8 +866,15 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-xs);
 }
 
+.view-switcher__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
 .view-switcher__count {
-  margin-left: 5px;
   font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--text-muted);
@@ -685,16 +886,16 @@ onBeforeUnmount(() => {
   color: var(--text-muted);
 }
 
-.citation-evidence {
-  margin: 0 0 12px;
-  padding: 12px 14px;
+.citation-quote {
+  margin: 12px 0 0;
+  padding: 10px 14px;
   border: 1px solid var(--accent-border);
   border-left: 3px solid var(--accent);
   border-radius: var(--radius);
   background: var(--accent-soft);
 }
 
-.citation-evidence__head {
+.citation-quote__meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -702,7 +903,7 @@ onBeforeUnmount(() => {
   font-size: var(--text-xs);
 }
 
-.citation-evidence__badge {
+.citation-quote__badge {
   padding: 1px 7px;
   border-radius: var(--radius-xs);
   background: var(--accent);
@@ -710,32 +911,38 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-.citation-evidence__loc {
+.citation-quote__label {
   font-weight: 600;
-  color: var(--text);
+  color: var(--accent);
 }
 
-.citation-evidence__path {
+.citation-quote__loc {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.citation-quote__path {
   color: var(--text-secondary);
 }
 
-.citation-evidence__jump {
+.citation-quote__chunk {
   margin-left: auto;
+  color: var(--text-muted);
 }
 
-.citation-evidence__text {
-  margin: 10px 0 0;
-  max-height: 160px;
+.citation-quote__body {
+  margin: 7px 0 0;
+  max-height: 92px;
   overflow-y: auto;
-  padding: 10px 12px;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-sm);
-  background: var(--bg-paper);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.65;
   color: var(--text);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+
+.citation-quote__fallback {
+  margin: 6px 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
 }
 </style>

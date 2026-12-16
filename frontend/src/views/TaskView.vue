@@ -29,7 +29,7 @@ import {
   updateTaskFile,
 } from '@/api/endpoints'
 import type {
-  Citation,
+  CitationSelection,
   FileItem,
   ModelInfo,
   Project,
@@ -77,7 +77,7 @@ const statusUpdating = ref(false)
 const pickerOpen = ref(false)
 const urlImportOpen = ref(false)
 const previewFile = ref<FileItem | null>(null)
-const activeCitation = ref<Citation | null>(null)
+const activeCitation = ref<CitationSelection | null>(null)
 const fileActionBusy = ref<string | null>(null)
 const addingFiles = ref(false)
 
@@ -418,8 +418,8 @@ function onUsageUpdated(usage: TaskUsage | null): void {
   if (task.value) task.value = { ...task.value, usage }
 }
 
-function openCitation(citation: Citation): void {
-  activeCitation.value = citation
+function openCitation(payload: CitationSelection): void {
+  activeCitation.value = payload
 }
 
 async function onUrlImported(file: FileItem): Promise<void> {
@@ -655,11 +655,12 @@ onMounted(() => {
       />
 
       <FilePreviewModal
-        :file-id="activeCitation?.file_id ?? null"
-        :page="activeCitation?.page_no"
-        :chunk-id="activeCitation?.chunk_id ?? null"
-        :heading-path="activeCitation?.heading_path ?? null"
-        :source-id="activeCitation?.source_id ?? null"
+        :file-id="activeCitation?.citation.file_id ?? null"
+        :page="activeCitation?.citation.page_no"
+        :chunk-id="activeCitation?.citation.chunk_id ?? null"
+        :heading-path="activeCitation?.citation.heading_path ?? null"
+        :source-id="activeCitation?.citation.source_id ?? null"
+        :quote="activeCitation?.quote ?? null"
         @close="activeCitation = null"
       />
 

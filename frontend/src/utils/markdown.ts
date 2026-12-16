@@ -81,9 +81,21 @@ function isTableDivider(line: string): boolean {
   )
 }
 
+const _ESCAPED_PIPE = '\u0000PIPE\u0000'
+
 function splitRow(line: string): string[] {
-  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '')
-  return trimmed.split('|').map((cell) => cell.trim())
+  const masked = line.trim().replace(/\\\|/g, _ESCAPED_PIPE)
+  const trimmed = masked.replace(/^\|/, '').replace(/\|$/, '')
+  return trimmed
+    .split('|')
+    .map((cell) => cell.trim().replaceAll(_ESCAPED_PIPE, '|'))
+}
+
+function renderTableCell(cell: string, citations?: Citation[]): string {
+  return renderInline(cell, citations).replace(
+    /&lt;br\s*\/?&gt;/gi,
+    '<br />',
+  )
 }
 
 function buildCodeBlock(codeLines: string[], lang: string): string {
@@ -178,12 +190,12 @@ export function renderMarkdown(source: string, citations?: Citation[]): string {
         cursor += 1
       }
       out.push('<div class="md-table-wrap"><table class="md-table"><thead><tr>')
-      for (const cell of header) out.push(`<th>${renderInline(cell, citations)}</th>`)
+      for (const cell of header) out.push(`<th>${renderTableCell(cell, citations)}</th>`)
       out.push('</tr></thead><tbody>')
       for (const row of rows) {
         out.push('<tr>')
         for (let column = 0; column < header.length; column += 1) {
-          out.push(`<td>${renderInline(row[column] ?? '', citations)}</td>`)
+          out.push(`<td>${renderTableCell(row[column] ?? '', citations)}</td>`)
         }
         out.push('</tr>')
       }

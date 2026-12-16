@@ -38,11 +38,11 @@ describe('markdown renderer', () => {
     expect(html).toContain('<span class="md-code-lang">code</span>')
   })
 
-  it('renders pipe tables with inline formatting', () => {
-    const html = renderMarkdown('| 列 | 值 |\n| --- | --- |\n| **A** | `1` |')
+  it('renders pipe tables with inline formatting, escaped pipes and <br> line breaks', () => {
+    const html = renderMarkdown('| 列 | 值 |\n| --- | --- |\n| **A** \\| 组 | `1`<br>第二行 |')
     expect(html).toContain('<table class="md-table">')
-    expect(html).toContain('<strong>A</strong>')
-    expect(html).toContain('<code>1</code>')
+    expect(html).toContain('<strong>A</strong> | 组')
+    expect(html).toContain('<code>1</code><br />第二行')
   })
 
   it('strips duplicate leading H1 matching artifact title while preserving distinct headings', () => {

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount } from 'vue'
 
-import type { Citation } from '@/api/types'
+import type { Citation, CitationSelection } from '@/api/types'
+import { extractSentenceFromCiteButton } from '@/utils/citation'
 import { renderMarkdown } from '@/utils/markdown'
 
 const props = defineProps<{ text: string; citations?: Citation[] }>()
-const emit = defineEmits<{ 'open-citation': [citation: Citation] }>()
+const emit = defineEmits<{ 'open-citation': [payload: CitationSelection] }>()
 
 const html = computed(() => renderMarkdown(props.text, props.citations))
 const resetTimers = new WeakMap<HTMLElement, number>()
@@ -16,7 +17,10 @@ async function handleClick(event: MouseEvent): Promise<void> {
   if (citeBtn) {
     const idx = Number(citeBtn.dataset.citeIdx)
     const citation = Number.isInteger(idx) ? props.citations?.[idx] : undefined
-    if (citation) emit('open-citation', citation)
+    if (citation) {
+      const quote = extractSentenceFromCiteButton(citeBtn)
+      emit('open-citation', { citation, quote })
+    }
     return
   }
 

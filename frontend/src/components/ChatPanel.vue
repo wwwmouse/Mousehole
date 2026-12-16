@@ -19,7 +19,7 @@ import {
 import type {
   Artifact,
   ChatMessage,
-  Citation,
+  CitationSelection,
   ModelInfo,
   Skill,
   Task,
@@ -41,7 +41,7 @@ const emit = defineEmits<{
   'task-updated': [task: Task]
   'open-artifacts': []
   'artifacts-created': []
-  'open-citation': [citation: Citation]
+  'open-citation': [payload: CitationSelection]
 }>()
 
 const app = useAppStore()

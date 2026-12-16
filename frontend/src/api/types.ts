@@ -242,6 +242,11 @@ export interface Citation {
   chunk_kind?: ChunkKind
 }
 
+export interface CitationSelection {
+  citation: Citation
+  quote?: string | null
+}
+
 export interface OcrJob {
   id: string
   file_id: string

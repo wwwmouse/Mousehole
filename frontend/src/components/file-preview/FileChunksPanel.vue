@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
 
+import MarkdownText from '@/components/MarkdownText.vue'
 import type { FileChunk } from '@/api/types'
+import {
+  csvToMarkdownTable,
+  hasMarkdownTable,
+  scrollChildIntoContainer,
+} from '@/utils/documentLocator'
 
 const props = defineProps<{
   chunks: FileChunk[]
@@ -13,6 +19,7 @@ const props = defineProps<{
   qaBusy: boolean
   chunkError: string | null
   highlightChunkId?: string | null
+  fileType?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -48,6 +55,20 @@ function resetQa(): void {
   qaAnswer.value = ''
 }
 
+function shouldRenderRichChunk(chunk: FileChunk): boolean {
+  if (hasMarkdownTable(chunk.text)) return true
+  if (props.fileType === 'csv') {
+    return chunk.text.includes(',') || chunk.text.includes('\t')
+  }
+  return false
+}
+
+function renderedChunkMarkdown(chunk: FileChunk): string {
+  if (hasMarkdownTable(chunk.text)) return chunk.text
+  if (props.fileType === 'csv') return csvToMarkdownTable(chunk.text, 200, 30)
+  return chunk.text
+}
+
 const listEl = ref<HTMLUListElement | null>(null)
 
 async function scrollToChunk(chunkId?: string | null): Promise<void> {
@@ -57,10 +78,11 @@ async function scrollToChunk(chunkId?: string | null): Promise<void> {
   await new Promise<void>((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   })
-  const target = listEl.value?.querySelector<HTMLElement>(
+  const container = listEl.value
+  const target = container?.querySelector<HTMLElement>(
     `[data-chunk-id="${targetId}"]`,
   )
-  target?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  scrollChildIntoContainer(container, target ?? null)
 }
 
 watch(
@@ -162,7 +184,10 @@ defineExpose({
           </div>
         </template>
         <template v-else>
-          <pre class="chunk-item__text">{{ chunk.text }}</pre>
+          <div v-if="shouldRenderRichChunk(chunk)" class="chunk-item__rich">
+            <MarkdownText :text="renderedChunkMarkdown(chunk)" />
+          </div>
+          <pre v-else class="chunk-item__text">{{ chunk.text }}</pre>
           <div class="chunk-item__actions">
             <button
               type="button"
@@ -244,9 +269,9 @@ defineExpose({
 }
 
 .qa-box {
-  margin-top: 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  margin-top: 4px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
   background: var(--bg-subtle);
 }
 
@@ -272,9 +297,9 @@ defineExpose({
 .field__control {
   width: 100%;
   padding: 7px 9px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
   color: var(--text);
   font-size: 13px;
   line-height: 1.5;
@@ -296,21 +321,27 @@ defineExpose({
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-height: 46vh;
+  overflow-y: auto;
   margin: 0;
-  padding: 0;
+  padding: 2px;
   list-style: none;
 }
 
 .chunk-item {
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg-raised);
+  padding: 11px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--bg-paper);
+  transition:
+    border-color var(--dur-1) var(--ease-soft),
+    background-color var(--dur-1) var(--ease-soft);
 }
 
 .chunk-item--highlighted {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent-border);
 }
 
 .chunk-item .chip {
@@ -341,8 +372,9 @@ defineExpose({
 
 .chunk-item__text {
   margin: 8px 0 0;
-  max-height: 160px;
+  max-height: 180px;
   overflow: auto;
+  font-family: var(--font-sans);
   font-size: 13px;
   line-height: 1.65;
   color: var(--text);
@@ -350,15 +382,36 @@ defineExpose({
   word-break: break-word;
 }
 
+.chunk-item__rich {
+  margin: 8px 0 0;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.chunk-item__rich :deep(.md-table-wrap) {
+  margin: 0;
+  background: var(--bg-paper);
+}
+
+.chunk-item__rich :deep(.md-table) {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chunk-item__rich :deep(.md-table th),
+.chunk-item__rich :deep(.md-table td) {
+  padding: 6px 10px;
+}
+
 .chunk-item__editor {
   width: 100%;
   margin-top: 8px;
   padding: 8px;
   border: 1px solid var(--accent-border);
-  border-radius: 8px;
-  background: var(--bg);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
   color: var(--text);
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.6;
   resize: vertical;
 }
