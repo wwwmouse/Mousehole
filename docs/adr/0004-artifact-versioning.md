@@ -27,3 +27,7 @@
 
 - DATA_MODEL.md §6 Artifact、§7 导出
 - ARCHITECTURE.md §5 成果链路
+
+## 修订记录（2026-12-17）
+
+- **Phase 9（v0.7.0）补充**：在不破坏“不可变版本链与历史不覆盖”的前提下，补齐交互式画布体验——直接编辑正文保存为新版本（`POST /api/v1/artifact-series/{series_id}/versions`）、选中片段 AI 局部改写（`POST /api/v1/artifacts/{artifact_id}/rewrite`）、版本切换 `current` 指针，以及前端纯算法 LCS 行级 Diff 对比（`frontend/src/utils/diff.ts`）。
