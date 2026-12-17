@@ -22,17 +22,21 @@
 | [0002](0002-in-process-scheduler.md) | 单进程调度器，不引入消息队列 | Phase 3 | 2026-11-22 | 已接受 |
 | [0003](0003-content-addressed-files.md) | 文件内容寻址与继承/引用分离 | Phase 1 | 2026-11-22 | 已接受 |
 | [0004](0004-artifact-versioning.md) | Artifact 独立版本化，不写入 Conversation | Phase 1–5 | 2026-11-22 | 已接受 |
-| [0005](0005-context-budget.md) | 上下文预算：可用上下文 ≠ 实际输入 | Phase 1 | 2026-11-22 | 已接受 |
-| [0006](0006-rag-text-and-ocr.md) | RAG 文本来源：页级文本 + 扫描页 OCR | Phase 6 | 2026-11-29 | 已接受 |
-| [0007](0007-rag-chunking.md) | RAG 分块：Markdown 结构优先 + 原子保护 | Phase 6–7 | 2026-12-01 | 已接受 |
+| [0005](0005-context-budget.md) | 上下文预算：可用上下文 ≠ 实际输入 | Phase 1 | 2026-11-22 | 已由 ADR-0018 修订 |
+| [0006](0006-rag-text-and-ocr.md) | RAG 文本来源：页级文本 + 扫描页 OCR | Phase 6 | 2026-11-29 | 已由 ADR-0016 修订 |
+| [0007](0007-rag-chunking.md) | RAG 分块：Markdown 结构优先 + 原子保护 | Phase 6–7 | 2026-12-01 | 已由 ADR-0016 修订 |
 | [0008](0008-rag-index-and-vectors.md) | RAG 索引：bge-m3 + PostgreSQL JSON，不引入 pgvector | Phase 6 | 2026-11-29 | 已接受 |
-| [0009](0009-rag-retrieval.md) | RAG 召回与重排：多查询 + top-k + 邻页扩展 | Phase 6 | 2026-11-29 | 已接受 |
+| [0009](0009-rag-retrieval.md) | RAG 召回与重排：多查询 + top-k + 邻页扩展 | Phase 6 | 2026-11-29 | 已由 ADR-0018 修订 |
 | [0010](0010-rag-evaluation.md) | RAG 评测：15 条固定集与召回指标 | Phase 6 | 2026-11-29 | 已接受 |
 | [0011](0011-knowledge-queue.md) | 知识库队列：SKIP LOCKED + worker 心跳 | Phase 7 | 2026-12-01 | 已接受 |
 | [0012](0012-sse-streaming.md) | 聊天流式用 SSE，不用 WebSocket | Phase 2 | 2026-11-22 | 已接受 |
 | [0013](0013-transitional-ui.md) | 过渡期 UI 不维护设计文档 | Phase 7 后续 | 2026-12-10 | 已被 ADR-0015 取代 |
 | [0014](0014-rag-lexical-channel.md) | RAG 混合召回：独立词法通道（精确 token + 中文 bigram） | Phase 7（v0.5.1） | 2026-12-13 | 已接受 |
 | [0015](0015-atelier-ui-system.md) | 正式版 UI 设计系统（Atelier 双主题 · 双动效语域 · 自托管字体） | Phase 8（v0.6.0） | 2026-12-14 | 已接受 |
+| [0016](0016-document-parsing-and-markdown-boundary.md) | 文档解析边界：Markdown 中间层收敛与 PDF 纯扫描页无字兜底 | Phase 9（v0.7.0） | 2026-12-17 | 已接受 |
+| [0017](0017-opinionated-core-and-thin-extension-seams.md) | 架构定位：强主张内核 + 薄扩展缝 | Phase 9（v0.7.0） | 2026-12-17 | 已接受 |
+| [0018](0018-decoupled-citation-and-full-chunks.md) | 上下文装配与引用溯源解耦（小文档全量切片引用） | Phase 9（v0.7.0） | 2026-12-17 | 已接受 |
+| [0019](0019-static-url-import-and-ssrf-boundary.md) | 网页资料接入：显式静态抓取入库与 SSRF 安全边界 | Phase 9（v0.7.0） | 2026-12-17 | 已接受 |
 
 ## 怎么读
 
