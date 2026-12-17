@@ -1,6 +1,6 @@
 # ADR-0006: RAG 文本来源：页级文本 + 扫描页 OCR
 
-- **状态：** 已接受（Accepted）
+- **状态：** 已修订（Amended by [ADR-0016](0016-document-parsing-and-markdown-boundary.md)）
 - **日期：** 2026-11-29
 - **阶段：** Phase 6
 - **相关：** docs/archive/phase-6/README.md、ARCHITECTURE.md
@@ -30,3 +30,9 @@
 
 - docs/archive/phase-6/README.md §4.2 输入：OCR
 - ARCHITECTURE.md OCR 链路
+
+## 修订记录（2026-12-17）
+
+- **局部修订（由 [ADR-0016](0016-document-parsing-and-markdown-boundary.md) 修订）**：
+  1. 扫描页路由在 `覆盖率 ≥ 70%` 基础上补充**纯扫描页无字兜底**（`text_chars < 30 且 覆盖率 ≥ 15%` 走 OCR）；
+  2. 原生 PDF 文本层现通过 PyMuPDF `find_tables()` 提取矢量表格转标准 Markdown，VLM OCR 提示词亦要求输出标准 Markdown 表格。其余页级存储、失败语义与图像预算决策不变。

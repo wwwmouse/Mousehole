@@ -1,6 +1,6 @@
 # ADR-0007: RAG 分块：Markdown 结构优先 + 原子保护
 
-- **状态：** 已接受（Accepted）
+- **状态：** 已修订（Amended by [ADR-0016](0016-document-parsing-and-markdown-boundary.md)）
 - **日期：** 2026-12-01
 - **阶段：** Phase 6–7
 - **相关：** docs/archive/phase-7/README.md §5.2、ADR-0008
@@ -30,3 +30,7 @@
 
 - docs/archive/phase-7/README.md §5.2 统一中间表示
 - ARCHITECTURE.md 分块链路（structure_chunker / markdown_blocks）
+
+## 修订记录（2026-12-17）
+
+- **局部修订（由 [ADR-0016](0016-document-parsing-and-markdown-boundary.md) 修订）**：Phase 9（v0.7.0）已正式补齐“唯一中间表示”的剩余缺口（原生 PDF 矢量表格、CSV、VLM OCR 与网页正文统一转标准 Markdown），并在 `structure_chunker` 输出层将 `blockquote` 等非持久化块类型归一化为 `paragraph` 以满足数据库约束。核心结构分块规则与参数保持不变。

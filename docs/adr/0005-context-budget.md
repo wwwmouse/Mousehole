@@ -1,6 +1,6 @@
 # ADR-0005: 上下文预算：可用上下文 ≠ 实际输入
 
-- **状态：** 已接受（Accepted）
+- **状态：** 已修订（Amended by [ADR-0018](0018-decoupled-citation-and-full-chunks.md)）
 - **日期：** 2026-11-22
 - **阶段：** Phase 1
 - **相关：** ARCHITECTURE.md §5、ADR-0009
@@ -27,3 +27,7 @@
 
 - ARCHITECTURE.md §5 上下文构建
 - ADR-0009 召回与重排
+
+## 修订记录（2026-12-17）
+
+- **局部修订（由 [ADR-0018](0018-decoupled-citation-and-full-chunks.md) 修订）**：小文档在“全部可用文件均已索引”时不再退回无编号全文，而是走 `full_chunks` 全量 `[S#]` 切片注入以保留引用锚点；仅未索引文件或混合态继续走 `full_text` 原文。其余预算限制、历史截断与“可用 ≠ 实际输入”原则保持不变。
