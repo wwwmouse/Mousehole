@@ -52,6 +52,12 @@ const router = createRouter({
       meta: { title: '技能库' },
     },
     {
+      path: '/tools',
+      name: 'tools',
+      component: () => import('@/views/ToolsView.vue'),
+      meta: { title: '工具库' },
+    },
+    {
       path: '/settings',
       name: 'settings',
       component: () => import('@/views/SettingsView.vue'),

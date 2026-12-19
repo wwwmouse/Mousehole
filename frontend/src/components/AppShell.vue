@@ -25,6 +25,7 @@ const assetNav: NavItem[] = [
   { label: '资料库', to: '/library', icon: 'library', tone: 'teal' },
   { label: '成果', to: '/artifacts', icon: 'layers', tone: 'emerald' },
   { label: '技能库', to: '/skills', icon: 'sparkles', tone: 'violet' },
+  { label: '工具库', to: '/tools', icon: 'plug', tone: 'teal' },
 ]
 
 const app = useAppStore()

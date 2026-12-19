@@ -217,6 +217,10 @@ export interface MessageToolMeta {
   name: string
   ok: boolean
   summary: string
+  source?: 'builtin' | 'mcp'
+  server_name?: string | null
+  display_name?: string | null
+  approval?: 'auto' | 'approved' | 'rejected' | 'timeout' | null
 }
 
 export interface ChatMessageMetadata {
@@ -549,6 +553,107 @@ export interface ArtifactRewriteResult {
   merged_content: string
   provider: string
   model: string
+}
+
+/* ---------------------------------- mcp tools --------------------------------- */
+
+export type McpTransport = 'streamable_http' | 'stdio'
+export type McpToolPolicy = 'allow' | 'ask' | 'deny'
+export type McpRiskLevel = 'read_only' | 'write' | 'destructive' | 'unknown'
+
+export interface McpToolAnnotations {
+  read_only: boolean | null
+  destructive: boolean | null
+  idempotent: boolean | null
+  open_world: boolean | null
+}
+
+export interface McpDiscoveredTool {
+  name: string
+  description: string
+  input_schema: Record<string, unknown>
+  annotations: McpToolAnnotations
+  default_policy: 'allow' | 'ask'
+  override_policy: McpToolPolicy | null
+  effective_policy: McpToolPolicy
+  risk_level: McpRiskLevel
+}
+
+export interface McpServer {
+  id: string
+  name: string
+  description: string
+  transport: McpTransport
+  enabled: boolean
+  url: string | null
+  headers_masked: Record<string, string>
+  command: string | null
+  args: string[]
+  env_masked: Record<string, string>
+  timeout_seconds: number
+  tools: McpDiscoveredTool[]
+  tool_count: number
+  enabled_tool_count: number
+  last_checked_at: string | null
+  last_error: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface McpServerCreatePayload {
+  name: string
+  description?: string
+  transport: McpTransport
+  enabled?: boolean
+  url?: string | null
+  headers?: Record<string, string>
+  command?: string | null
+  args?: string[]
+  env?: Record<string, string>
+  timeout_seconds?: number
+}
+
+export interface McpServerUpdatePayload {
+  name?: string
+  description?: string
+  transport?: McpTransport
+  enabled?: boolean
+  url?: string | null
+  headers?: Record<string, string>
+  clear_headers?: string[]
+  command?: string | null
+  args?: string[]
+  env?: Record<string, string>
+  clear_env?: string[]
+  timeout_seconds?: number
+}
+
+export interface McpTestResult {
+  ok: boolean
+  message: string
+  latency_ms: number
+  tool_count: number
+  tools: McpDiscoveredTool[]
+  server: McpServer
+}
+
+export interface McpPreset {
+  id: string
+  name: string
+  description: string
+  transport: McpTransport
+  url: string | null
+  headers_template: string[]
+  command: string | null
+  args: string[]
+  env_template: string[]
+  hint: string
+}
+
+export interface ToolApprovalDecisionResult {
+  approval_id: string
+  decision: 'approved' | 'rejected'
+  reason: string | null
 }
 
 /** Normalised backend error envelope: { error: { code, message, details } }. */

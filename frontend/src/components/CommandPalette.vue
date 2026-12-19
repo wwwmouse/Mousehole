@@ -96,6 +96,7 @@ const allItems = computed<CommandItem[]>(() => {
     { id: 'nav-library', group: '导航', label: '资料库', meta: '全局文件与知识库', icon: 'library', run: () => router.push('/library') },
     { id: 'nav-artifacts', group: '导航', label: '成果', meta: '全局成果馆', icon: 'layers', run: () => router.push('/artifacts') },
     { id: 'nav-skills', group: '导航', label: '技能库', meta: '全局 Skill', icon: 'sparkles', run: () => router.push('/skills') },
+    { id: 'nav-tools', group: '导航', label: '工具库', meta: 'MCP 外部连接器', icon: 'plug', run: () => router.push('/tools') },
     { id: 'nav-settings', group: '导航', label: '设置', meta: '模型与工作空间', icon: 'settings', run: () => router.push('/settings') },
   ]
 

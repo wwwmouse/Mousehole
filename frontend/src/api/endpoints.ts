@@ -19,6 +19,12 @@ import type {
   ExecutionDetail,
   FileListQuery,
   IndexJob,
+  McpPreset,
+  McpServer,
+  McpServerCreatePayload,
+  McpServerUpdatePayload,
+  McpTestResult,
+  McpToolPolicy,
   ModelInfo,
   OcrJob,
   Project,
@@ -36,6 +42,7 @@ import type {
   TaskFileMutationPayload,
   TaskListQuery,
   TaskMessages,
+  ToolApprovalDecisionResult,
   UpdateProjectPayload,
   UpdateTaskPayload,
   UpdateWorkspacePayload,
@@ -579,4 +586,73 @@ export function getFileContent(
 
 export function deleteFile(id: string): Promise<void> {
   return request<void>(`/files/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+/* ---------------------------------- mcp tools --------------------------------- */
+
+export function listMcpPresets(): Promise<McpPreset[]> {
+  return request<McpPreset[]>('/mcp/presets')
+}
+
+export function listMcpServers(): Promise<McpServer[]> {
+  return request<McpServer[]>('/mcp/servers')
+}
+
+export function getMcpServer(serverId: string): Promise<McpServer> {
+  return request<McpServer>(`/mcp/servers/${encodeURIComponent(serverId)}`)
+}
+
+export function createMcpServer(payload: McpServerCreatePayload): Promise<McpServer> {
+  return request<McpServer>('/mcp/servers', { method: 'POST', json: payload })
+}
+
+export function updateMcpServer(
+  serverId: string,
+  payload: McpServerUpdatePayload,
+): Promise<McpServer> {
+  return request<McpServer>(`/mcp/servers/${encodeURIComponent(serverId)}`, {
+    method: 'PATCH',
+    json: payload,
+  })
+}
+
+export function deleteMcpServer(serverId: string): Promise<void> {
+  return request<void>(`/mcp/servers/${encodeURIComponent(serverId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function testMcpServer(serverId: string): Promise<McpTestResult> {
+  return request<McpTestResult>(`/mcp/servers/${encodeURIComponent(serverId)}/test`, {
+    method: 'POST',
+  })
+}
+
+export function updateMcpToolPolicy(
+  serverId: string,
+  toolName: string,
+  policy: McpToolPolicy | null,
+): Promise<McpServer> {
+  return request<McpServer>(
+    `/mcp/servers/${encodeURIComponent(serverId)}/tools/${encodeURIComponent(toolName)}`,
+    {
+      method: 'PATCH',
+      json: { policy },
+    },
+  )
+}
+
+export function decideToolApproval(
+  taskId: string,
+  approvalId: string,
+  approved: boolean,
+  reason?: string,
+): Promise<ToolApprovalDecisionResult> {
+  return request<ToolApprovalDecisionResult>(
+    `/tasks/${encodeURIComponent(taskId)}/tool-approvals/${encodeURIComponent(approvalId)}`,
+    {
+      method: 'POST',
+      json: { approved, reason: reason || undefined },
+    },
+  )
 }
