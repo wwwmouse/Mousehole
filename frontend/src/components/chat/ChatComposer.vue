@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
 import ModelControls from '@/components/ModelControls.vue'
-import type { ModelInfo, Skill, Task, TaskAvailableFile } from '@/api/types'
+import type { McpServer, ModelInfo, Skill, Task, TaskAvailableFile } from '@/api/types'
 import { SUPPORTED_FILE_ACCEPT } from '@/utils/fileTypes'
 
 const props = defineProps<{
@@ -18,12 +18,15 @@ const props = defineProps<{
   selectedSkill: Skill | null
   librarySkills: Skill[]
   skillPickerOpen: boolean
+  mcpServers?: McpServer[]
+  selectedMcpIds?: string[]
 }>()
 
 const emit = defineEmits<{
   'update:input': [value: string]
   'update:mode': [value: 'chat' | 'work']
   'update:skillPickerOpen': [value: boolean]
+  'update:selectedMcpIds': [value: string[]]
   send: []
   stop: []
   'upload-file': [file: File]
@@ -32,13 +35,17 @@ const emit = defineEmits<{
   'choose-skill': [skill: Skill]
   'clear-skill': []
   'go-skill-library': []
+  'go-tools-library': []
   'task-updated': [task: Task]
   'notify-error': [message: string]
 }>()
 
 const menuOpen = ref(false)
+const mcpMenuOpen = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 const inputRef = ref<HTMLTextAreaElement | null>(null)
+
+const activeMcpCount = computed(() => props.selectedMcpIds?.length ?? 0)
 
 const selectedSkillId = computed(() => props.selectedSkill?.id ?? '')
 const selectedSkillLabel = computed(() => props.selectedSkill?.name ?? '')
@@ -68,7 +75,30 @@ function toggleMenu(): void {
 
 function closeMenus(): void {
   menuOpen.value = false
+  mcpMenuOpen.value = false
   emit('update:skillPickerOpen', false)
+}
+
+function toggleMcpMenu(): void {
+  menuOpen.value = false
+  emit('update:skillPickerOpen', false)
+  mcpMenuOpen.value = !mcpMenuOpen.value
+}
+
+function toggleMcpServer(serverId: string): void {
+  const current = new Set(props.selectedMcpIds ?? [])
+  if (current.has(serverId)) current.delete(serverId)
+  else current.add(serverId)
+  emit('update:selectedMcpIds', Array.from(current))
+}
+
+function clearMcpSelection(): void {
+  emit('update:selectedMcpIds', [])
+}
+
+function goToolsLibrary(): void {
+  mcpMenuOpen.value = false
+  emit('go-tools-library')
 }
 
 function pickFile(): void {
@@ -202,6 +232,53 @@ defineExpose({
             @task-updated="emit('task-updated', $event)"
             @notify="emit('notify-error', $event)"
           />
+          <div v-if="mode === 'work' && mcpServers?.length" class="mcp-toggle-wrap" @click.stop>
+            <button
+              type="button"
+              class="mcp-toggle"
+              :class="{ 'mcp-toggle--active': activeMcpCount > 0 }"
+              :disabled="sending"
+              title="选择本轮对话允许调用的外部 MCP 连接器"
+              @click="toggleMcpMenu"
+            >
+              <AppIcon name="plug" :size="12" />
+              <span>外部工具</span>
+              <span class="num">{{ activeMcpCount }}</span>
+            </button>
+            <Transition name="pop">
+              <div v-if="mcpMenuOpen" class="mcp-popover">
+                <header class="mcp-popover__head">
+                  <span>本轮外部工具</span>
+                  <button
+                    v-if="activeMcpCount > 0"
+                    type="button"
+                    class="mcp-popover__link"
+                    @click="clearMcpSelection"
+                  >
+                    全部关闭
+                  </button>
+                </header>
+                <label
+                  v-for="server in mcpServers"
+                  :key="server.id"
+                  class="mcp-popover__item"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="selectedMcpIds?.includes(server.id)"
+                    @change="toggleMcpServer(server.id)"
+                  />
+                  <span class="mcp-popover__name">{{ server.name }}</span>
+                  <span class="mcp-popover__count num">{{ server.enabled_tool_count }}</span>
+                </label>
+                <footer class="mcp-popover__foot">
+                  <button type="button" class="mcp-popover__link" @click="goToolsLibrary">
+                    管理工具库 →
+                  </button>
+                </footer>
+              </div>
+            </Transition>
+          </div>
         </div>
         <div class="composer__right">
           <div class="composer__mode" role="group" aria-label="对话模式">
@@ -561,5 +638,111 @@ defineExpose({
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mcp-toggle-wrap {
+  position: relative;
+}
+
+.mcp-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color var(--dur-1) var(--ease-soft),
+    background-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft);
+}
+
+.mcp-toggle:hover:not(:disabled) {
+  border-color: var(--tone-teal-border);
+  color: var(--text);
+}
+
+.mcp-toggle--active {
+  border-color: var(--tone-teal-border);
+  background: var(--tone-teal-soft);
+  color: var(--tone-teal);
+}
+
+.mcp-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  min-width: 220px;
+  padding: 8px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mcp-popover__head,
+.mcp-popover__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.mcp-popover__foot {
+  border-top: 1px solid var(--rule);
+  margin-top: 4px;
+  padding-top: 6px;
+}
+
+.mcp-popover__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.mcp-popover__item:hover {
+  background: var(--bg-hover);
+}
+
+.mcp-popover__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcp-popover__count {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.mcp-popover__link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.mcp-popover__link:hover {
+  text-decoration: underline;
 }
 </style>

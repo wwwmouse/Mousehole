@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  approvalLabel,
   chainDuration,
   fileSourceLabel,
   fileStatusHint,
@@ -20,6 +21,18 @@ describe('tool / file source labels', () => {
     expect(toolLabel('read_task_files')).toBe(TOOL_LABELS.read_task_files)
     expect(toolLabel('create_execution')).toBe('启动执行')
     expect(toolLabel('custom_tool')).toBe('custom_tool')
+    expect(toolLabel('mcp__gh__create_issue', 'create_issue', 'GitHub')).toBe(
+      'GitHub · create_issue',
+    )
+    expect(toolLabel('mcp__x__run', 'run')).toBe('run')
+  })
+
+  it('formats approval labels for tool trace metadata', () => {
+    expect(approvalLabel('approved')).toBe('已审批')
+    expect(approvalLabel('rejected')).toBe('已拒绝')
+    expect(approvalLabel('timeout')).toBe('审批超时')
+    expect(approvalLabel('auto')).toBeNull()
+    expect(approvalLabel(null)).toBeNull()
   })
 
   it('maps file sources and falls back to the raw source', () => {

@@ -7,6 +7,7 @@ import {
   type ChatStreamEvent,
   type ChatStreamHandlers,
   type ChatStreamStart,
+  type ChatToolApprovalRequest,
   type ChatToolResult,
 } from '@/api/chat'
 import type { TaskUsage } from '@/api/types'
@@ -18,6 +19,18 @@ export interface ChatToolEvent {
   name: string
   status: ChatToolStatus
   summary: string
+  displayName?: string | null
+  serverName?: string | null
+  source?: 'builtin' | 'mcp'
+  approval?: 'auto' | 'approved' | 'rejected' | 'timeout' | null
+}
+
+export type ChatToolApprovalStatus = 'pending' | 'approved' | 'rejected' | 'timeout'
+
+export interface ChatToolApproval extends ChatToolApprovalRequest {
+  status: ChatToolApprovalStatus
+  reason?: string | null
+  receivedAt: number
 }
 
 /**
@@ -28,6 +41,7 @@ export interface ChatStreamState {
   thinking: boolean
   streamText: string
   toolEvents: ChatToolEvent[]
+  approvals: ChatToolApproval[]
   error: string | null
   started: ChatStreamStart | null
   messageId: string | null
@@ -62,6 +76,7 @@ export function createChatStreamState(): ChatStreamState {
     thinking: false,
     streamText: '',
     toolEvents: [],
+    approvals: [],
     error: null,
     started: null,
     messageId: null,
@@ -87,11 +102,25 @@ export function applyToolResult(
     }
   }
   if (index === -1) return events.map((event) => ({ ...event }))
-  return events.map((event, i) =>
-    i === index
-      ? { ...event, status: result.ok ? ('ok' as const) : ('error' as const), summary: result.summary }
-      : { ...event },
-  )
+  return events.map((event, i) => {
+    if (i !== index) return { ...event }
+    const updated: ChatToolEvent = {
+      ...event,
+      status: result.ok ? ('ok' as const) : ('error' as const),
+      summary: result.summary,
+    }
+    if (result.display_name !== undefined && result.display_name !== null) {
+      updated.displayName = result.display_name
+    }
+    if (result.server_name !== undefined && result.server_name !== null) {
+      updated.serverName = result.server_name
+    }
+    if (result.source !== undefined) updated.source = result.source
+    if (result.approval !== undefined && result.approval !== null) {
+      updated.approval = result.approval
+    }
+    return updated
+  })
 }
 
 /** Pure state transition for one normalised chat stream event. */
@@ -106,16 +135,66 @@ export function reduceChatStream(
       return { ...state, thinking: false, streamText: state.streamText + event.text }
     case 'thinking':
       return { ...state, thinking: true }
-    case 'tool_call':
+    case 'tool_approval_required':
       return {
         ...state,
-        toolEvents: [
-          ...state.toolEvents,
-          { name: event.call.name, status: 'running', summary: '' },
+        thinking: false,
+        approvals: [
+          ...state.approvals,
+          {
+            ...event.approval,
+            status: 'pending',
+            reason: null,
+            receivedAt: Date.now(),
+          },
         ],
       }
-    case 'tool_result':
+    case 'tool_approval_resolved':
+      return {
+        ...state,
+        approvals: state.approvals.map((item) =>
+          item.approval_id === event.resolved.approval_id
+            ? { ...item, status: event.resolved.decision, reason: event.resolved.reason ?? null }
+            : item,
+        ),
+      }
+    case 'tool_call': {
+      const nextCall: ChatToolEvent = {
+        name: event.call.name,
+        status: 'running',
+        summary: '',
+      }
+      if (event.call.display_name) nextCall.displayName = event.call.display_name
+      if (event.call.server_name) nextCall.serverName = event.call.server_name
+      if (event.call.source) nextCall.source = event.call.source
+      return {
+        ...state,
+        toolEvents: [...state.toolEvents, nextCall],
+      }
+    }
+    case 'tool_result': {
+      const hasRunning = state.toolEvents.some(
+        (ev) => ev.name === event.result.name && ev.status === 'running',
+      )
+      if (!hasRunning && (event.result.approval === 'rejected' || event.result.approval === 'timeout')) {
+        return {
+          ...state,
+          toolEvents: [
+            ...state.toolEvents,
+            {
+              name: event.result.name,
+              status: 'error',
+              summary: event.result.summary,
+              displayName: event.result.display_name ?? null,
+              serverName: event.result.server_name ?? null,
+              source: event.result.source,
+              approval: event.result.approval,
+            },
+          ],
+        }
+      }
       return { ...state, toolEvents: applyToolResult(state.toolEvents, event.result) }
+    }
     case 'error':
       return { ...state, thinking: false, failed: true, error: event.error.message }
     case 'done':
@@ -136,7 +215,15 @@ export function reduceChatStream(
 
 /** Clear transient flags once the stream finished (success, error or abort). */
 export function finishChatStream(state: ChatStreamState): ChatStreamState {
-  return { ...state, thinking: false }
+  return {
+    ...state,
+    thinking: false,
+    approvals: state.approvals.map((item) =>
+      item.status === 'pending'
+        ? { ...item, status: 'rejected', reason: item.reason ?? '对话流已结束' }
+        : item,
+    ),
+  }
 }
 
 export function isAbortError(error: unknown): boolean {
@@ -158,6 +245,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
   const thinking = ref(false)
   const streamText = ref('')
   const toolEvents = ref<ChatToolEvent[]>([])
+  const approvals = ref<ChatToolApproval[]>([])
   const error = ref<string | null>(null)
   const started = ref<ChatStreamStart | null>(null)
   const messageId = ref<string | null>(null)
@@ -178,6 +266,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
       thinking: thinking.value,
       streamText: streamText.value,
       toolEvents: toolEvents.value,
+      approvals: approvals.value,
       error: error.value,
       started: started.value,
       messageId: messageId.value,
@@ -194,6 +283,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
     thinking.value = next.thinking
     streamText.value = next.streamText
     toolEvents.value = next.toolEvents
+    approvals.value = next.approvals
     error.value = next.error
     started.value = next.started
     messageId.value = next.messageId
@@ -279,6 +369,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
     thinking,
     streamText,
     toolEvents,
+    approvals,
     error,
     started,
     messageId,

@@ -26,6 +26,9 @@ export interface ChatStreamDone {
 export interface ChatToolCall {
   name: string
   arguments: Record<string, unknown>
+  display_name?: string | null
+  source?: 'builtin' | 'mcp'
+  server_name?: string | null
 }
 
 export interface ChatToolResult {
@@ -34,6 +37,29 @@ export interface ChatToolResult {
   summary: string
   artifact_id: string | null
   execution_id: string | null
+  display_name?: string | null
+  source?: 'builtin' | 'mcp'
+  server_name?: string | null
+  approval?: 'auto' | 'approved' | 'rejected' | 'timeout' | null
+}
+
+export interface ChatToolApprovalRequest {
+  approval_id: string
+  name: string
+  display_name: string
+  server_id: string | null
+  server_name: string | null
+  raw_tool_name: string
+  arguments: Record<string, unknown>
+  risk_level: string
+  expires_in: number
+}
+
+export interface ChatToolApprovalResolved {
+  approval_id: string
+  name: string
+  decision: 'approved' | 'rejected' | 'timeout'
+  reason?: string | null
 }
 
 /**
@@ -46,6 +72,8 @@ export type ChatStreamEvent =
   | { type: 'start'; data: ChatStreamStart }
   | { type: 'delta'; text: string }
   | { type: 'thinking' }
+  | { type: 'tool_approval_required'; approval: ChatToolApprovalRequest }
+  | { type: 'tool_approval_resolved'; resolved: ChatToolApprovalResolved }
   | { type: 'tool_call'; call: ChatToolCall }
   | { type: 'tool_result'; result: ChatToolResult }
   | { type: 'done'; data: ChatStreamDone }
@@ -60,6 +88,8 @@ export interface ChatStreamHandlers {
   onError?: (error: { code: string; message: string }) => void
   onToolCall?: (data: ChatToolCall) => void
   onToolResult?: (data: ChatToolResult) => void
+  onToolApprovalRequired?: (data: ChatToolApprovalRequest) => void
+  onToolApprovalResolved?: (data: ChatToolApprovalResolved) => void
   onThinking?: () => void
 }
 
@@ -76,6 +106,8 @@ export interface ChatPayload {
    * decides whether to use them. Backend defaults to work.
    */
   mode?: ChatMode
+  /** Phase 10: optional per-turn MCP connector filter ([] disables external tools). */
+  mcp_server_ids?: string[]
 }
 
 function asString(value: unknown, fallback = ''): string {
@@ -107,26 +139,67 @@ export function normaliseChatEvent(
   }
   if (event === 'delta') return { type: 'delta', text: asString(data.text) }
   if (event === 'thinking') return { type: 'thinking' }
-  if (event === 'tool_call') {
+  if (event === 'tool_approval_required') {
     return {
-      type: 'tool_call',
-      call: {
+      type: 'tool_approval_required',
+      approval: {
+        approval_id: asString(data.approval_id),
         name: asString(data.name),
+        display_name: asString(data.display_name, asString(data.raw_tool_name, asString(data.name))),
+        server_id: (data.server_id as string | null) ?? null,
+        server_name: (data.server_name as string | null) ?? null,
+        raw_tool_name: asString(data.raw_tool_name, asString(data.name)),
         arguments: (data.arguments as Record<string, unknown> | undefined) ?? {},
+        risk_level: asString(data.risk_level, 'unknown'),
+        expires_in: Number(data.expires_in) || 180,
       },
     }
   }
-  if (event === 'tool_result') {
+  if (event === 'tool_approval_resolved') {
+    const rawDecision = asString(data.decision)
+    const decision =
+      rawDecision === 'approved' || rawDecision === 'timeout' ? rawDecision : 'rejected'
     return {
-      type: 'tool_result',
-      result: {
+      type: 'tool_approval_resolved',
+      resolved: {
+        approval_id: asString(data.approval_id),
         name: asString(data.name),
-        ok: Boolean(data.ok),
-        summary: asString(data.summary),
-        artifact_id: (data.artifact_id as string | null) ?? null,
-        execution_id: (data.execution_id as string | null) ?? null,
+        decision,
+        reason: (data.reason as string | null) ?? null,
       },
     }
+  }
+  if (event === 'tool_call') {
+    const call: ChatToolCall = {
+      name: asString(data.name),
+      arguments: (data.arguments as Record<string, unknown> | undefined) ?? {},
+    }
+    if (data.display_name) call.display_name = asString(data.display_name)
+    if (data.source === 'mcp' || data.source === 'builtin') call.source = data.source
+    if (data.server_name) call.server_name = asString(data.server_name)
+    return { type: 'tool_call', call }
+  }
+  if (event === 'tool_result') {
+    const result: ChatToolResult = {
+      name: asString(data.name),
+      ok: Boolean(data.ok),
+      summary: asString(data.summary),
+      artifact_id: (data.artifact_id as string | null) ?? null,
+      execution_id: (data.execution_id as string | null) ?? null,
+    }
+    if (data.display_name) result.display_name = asString(data.display_name)
+    if (data.source === 'mcp' || data.source === 'builtin') result.source = data.source
+    if (data.server_name) result.server_name = asString(data.server_name)
+    const rawApproval = asString(data.approval)
+    if (
+      rawApproval === 'auto' ||
+      rawApproval === 'approved' ||
+      rawApproval === 'rejected' ||
+      rawApproval === 'timeout'
+    ) {
+      result.approval = rawApproval
+    }
+    return { type: 'tool_result', result }
   }
   if (event === 'done') {
     const citationStatus = asString(data.citation_status)
@@ -192,6 +265,12 @@ export function dispatchChatEvent(
       break
     case 'thinking':
       handlers.onThinking?.()
+      break
+    case 'tool_approval_required':
+      handlers.onToolApprovalRequired?.(event.approval)
+      break
+    case 'tool_approval_resolved':
+      handlers.onToolApprovalResolved?.(event.resolved)
       break
     case 'tool_call':
       handlers.onToolCall?.(event.call)

@@ -9,7 +9,9 @@ import ChatMessageList from '@/components/chat/ChatMessageList.vue'
 import { useChatStream } from '@/composables/useChatStream'
 import type { ChatStreamDone } from '@/api/chat'
 import {
+  decideToolApproval,
   getArtifact,
+  listMcpServers,
   listSkills,
   listTaskMessages,
   removeTaskFileOverride,
@@ -20,6 +22,7 @@ import type {
   Artifact,
   ChatMessage,
   CitationSelection,
+  McpServer,
   ModelInfo,
   Skill,
   Task,
@@ -69,6 +72,9 @@ const selectedSkill = ref<Skill | null>(null)
 const selectedSkillId = computed(() => selectedSkill.value?.id ?? '')
 const runRefreshKey = ref(0)
 const turnArtifacts = ref<Artifact[]>([])
+const mcpServers = ref<McpServer[]>([])
+const selectedMcpIds = ref<string[]>([])
+const resolvingApprovalId = ref<string | null>(null)
 
 const {
   sending,
@@ -76,6 +82,7 @@ const {
   thinking,
   streamText,
   toolEvents,
+  approvals,
   error: streamError,
   begin: beginStream,
   setError: setStreamError,
@@ -115,7 +122,7 @@ watch(sending, (active) => {
   app.setAiActivity(active)
 })
 
-watch([streamText, thinking, toolEvents], () => {
+watch([streamText, thinking, toolEvents, approvals], () => {
   if (sending.value) void scrollToBottom()
 })
 
@@ -221,6 +228,34 @@ function goSkillLibrary(): void {
   void router.push('/skills')
 }
 
+function goToolsLibrary(): void {
+  void router.push('/tools')
+}
+
+async function loadMcpServers(): Promise<void> {
+  try {
+    const all = await listMcpServers()
+    const usable = all.filter((s) => s.enabled && s.enabled_tool_count > 0)
+    mcpServers.value = usable
+    selectedMcpIds.value = usable.map((s) => s.id)
+  } catch {
+    mcpServers.value = []
+    selectedMcpIds.value = []
+  }
+}
+
+async function handleResolveApproval(approvalId: string, approved: boolean): Promise<void> {
+  if (resolvingApprovalId.value) return
+  resolvingApprovalId.value = approvalId
+  try {
+    await decideToolApproval(props.taskId, approvalId, approved)
+  } catch (error) {
+    app.notifyError(error)
+  } finally {
+    resolvingApprovalId.value = null
+  }
+}
+
 async function loadTurnArtifacts(ids: string[]): Promise<void> {
   try {
     const items = await Promise.all(ids.map((id) => getArtifact(id)))
@@ -286,6 +321,7 @@ async function send(): Promise<void> {
     skill_id: skillId,
     file_ids: attachmentIds.length ? attachmentIds : undefined,
     mode: mode.value,
+    mcp_server_ids: mode.value === 'work' ? selectedMcpIds.value : undefined,
   })
   if (outcome === 'aborted') app.notify('info', '已停止生成')
   await load()
@@ -296,6 +332,7 @@ async function send(): Promise<void> {
 
 onMounted(() => {
   void load()
+  void loadMcpServers()
 })
 
 onBeforeUnmount(() => {
@@ -366,9 +403,12 @@ onBeforeUnmount(() => {
       :thinking="thinking"
       :stream-text="streamText"
       :tool-events="toolEvents"
+      :approvals="approvals"
+      :resolving-approval-id="resolvingApprovalId"
       :context-divider-index="contextDividerIndex"
       @retry="load"
       @open-citation="emit('open-citation', $event)"
+      @resolve-approval="handleResolveApproval"
       @notify-info="app.notify('info', $event)"
     />
 
@@ -406,6 +446,8 @@ onBeforeUnmount(() => {
       :extra-files="extraFiles"
       :selected-skill="selectedSkill"
       :library-skills="librarySkills"
+      :mcp-servers="mcpServers"
+      v-model:selected-mcp-ids="selectedMcpIds"
       @send="send"
       @stop="stopStream"
       @upload-file="handleFileUpload"
@@ -414,6 +456,7 @@ onBeforeUnmount(() => {
       @choose-skill="chooseSkill"
       @clear-skill="clearSelectedSkill"
       @go-skill-library="goSkillLibrary"
+      @go-tools-library="goToolsLibrary"
       @task-updated="emit('task-updated', $event)"
       @notify-error="app.notify('error', $event)"
     />

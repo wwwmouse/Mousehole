@@ -21,8 +21,23 @@ export const FILE_SOURCE_LABELS: Record<string, string> = {
   skill_asset: 'Skill 资料',
 }
 
-export function toolLabel(name: string): string {
+export function toolLabel(
+  name: string,
+  displayName?: string | null,
+  serverName?: string | null,
+): string {
+  if (serverName && displayName) return `${serverName} · ${displayName}`
+  if (displayName && displayName !== name) return displayName
   return TOOL_LABELS[name] ?? name
+}
+
+export function approvalLabel(
+  approval: 'auto' | 'approved' | 'rejected' | 'timeout' | null | undefined,
+): string | null {
+  if (approval === 'approved') return '已审批'
+  if (approval === 'rejected') return '已拒绝'
+  if (approval === 'timeout') return '审批超时'
+  return null
 }
 
 export function fileSourceLabel(source: string): string {

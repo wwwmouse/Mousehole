@@ -4,10 +4,12 @@ import { nextTick, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import MarkdownText from '@/components/MarkdownText.vue'
-import type { ChatToolEvent } from '@/composables/useChatStream'
+import ToolApprovalCard from '@/components/chat/ToolApprovalCard.vue'
+import type { ChatToolApproval, ChatToolEvent } from '@/composables/useChatStream'
 import type { ChatMessage, Citation, CitationSelection } from '@/api/types'
 import { extractCitationSentenceFromMarkdown } from '@/utils/citation'
 import {
+  approvalLabel,
   chainDuration,
   fileSourceLabel,
   fileStatusHint,
@@ -27,6 +29,8 @@ defineProps<{
   thinking: boolean
   streamText: string
   toolEvents: ChatToolEvent[]
+  approvals?: ChatToolApproval[]
+  resolvingApprovalId?: string | null
   contextDividerIndex: number
 }>()
 
@@ -34,6 +38,7 @@ const emit = defineEmits<{
   retry: []
   'open-citation': [payload: CitationSelection]
   'notify-info': [message: string]
+  'resolve-approval': [approvalId: string, approved: boolean]
 }>()
 
 function onCitationChipClick(message: ChatMessage, citation: Citation): void {
@@ -156,7 +161,10 @@ defineExpose({
                   class="thought-chain__dot"
                   :class="tool.ok ? 'thought-chain__dot--ok' : 'thought-chain__dot--fail'"
                 />
-                <span>{{ toolLabel(tool.name) }}</span>
+                <span>{{ toolLabel(tool.name, tool.display_name, tool.server_name) }}</span>
+                <span v-if="approvalLabel(tool.approval)" class="thought-chain__approval">
+                  {{ approvalLabel(tool.approval) }}
+                </span>
                 <span v-if="tool.summary" class="thought-chain__detail">{{ tool.summary }}</span>
               </li>
             </ol>
@@ -273,15 +281,33 @@ defineExpose({
           <ul v-if="toolEvents.length" class="tool-events">
             <li v-for="(event, index) in toolEvents" :key="index" class="tool-event">
               <span class="tool-event__dot" :class="`tool-event__dot--${event.status}`" />
-              <span>{{ toolLabel(event.name) }}</span>
+              <span>{{ toolLabel(event.name, event.displayName, event.serverName) }}</span>
+              <span v-if="approvalLabel(event.approval)" class="thought-chain__approval">
+                {{ approvalLabel(event.approval) }}
+              </span>
               <span v-if="event.summary" class="tool-event__summary">{{ event.summary }}</span>
             </li>
           </ul>
         </details>
+        <div v-if="approvals?.length" class="approval-stack">
+          <ToolApprovalCard
+            v-for="item in approvals"
+            :key="item.approval_id"
+            :approval="item"
+            :busy="resolvingApprovalId === item.approval_id"
+            @decide="(id, ok) => emit('resolve-approval', id, ok)"
+          />
+        </div>
         <div class="chat-message__body">
           <MarkdownText v-if="streamText" :text="streamText" />
           <p v-else class="chat-message__placeholder">
-            {{ toolEvents.length ? '正在调用工具…' : '正在生成…' }}
+            {{
+              approvals?.some((item) => item.status === 'pending')
+                ? '等待人工审批…'
+                : toolEvents.length
+                  ? '正在调用工具…'
+                  : '正在生成…'
+            }}
           </p>
         </div>
       </article>
@@ -727,5 +753,20 @@ defineExpose({
   flex: 1;
   height: 1px;
   background: linear-gradient(90deg, transparent, var(--warning-border), transparent);
+}
+
+.thought-chain__approval {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  border: 1px solid var(--rule);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.approval-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 </style>

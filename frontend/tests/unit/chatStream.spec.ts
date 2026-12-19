@@ -361,3 +361,61 @@ describe('useChatStream', () => {
     expect(chat.sending.value).toBe(false)
   })
 })
+
+describe('MCP tool approval stream events', () => {
+  it('tracks tool_approval_required and tool_approval_resolved', () => {
+    const required = normaliseChatEvent('tool_approval_required', {
+      approval_id: 'ap-1',
+      name: 'mcp__gh__create_issue',
+      display_name: 'create_issue',
+      server_id: 'gh',
+      server_name: 'GitHub',
+      raw_tool_name: 'create_issue',
+      arguments: { title: 'Bug' },
+      risk_level: 'write',
+      expires_in: 120,
+    })
+    expect(required).not.toBeNull()
+    const resolved = normaliseChatEvent('tool_approval_resolved', {
+      approval_id: 'ap-1',
+      name: 'mcp__gh__create_issue',
+      decision: 'approved',
+      reason: null,
+    })
+    expect(resolved).not.toBeNull()
+
+    const stateAfterReq = applyAll([required!])
+    expect(stateAfterReq.approvals).toHaveLength(1)
+    expect(stateAfterReq.approvals[0].status).toBe('pending')
+    expect(stateAfterReq.approvals[0].server_name).toBe('GitHub')
+
+    const stateAfterRes = reduceChatStream(stateAfterReq, resolved!)
+    expect(stateAfterRes.approvals[0].status).toBe('approved')
+  })
+
+  it('records rejected MCP tool result even without prior tool_call and closes pending approvals on finish', () => {
+    const required = normaliseChatEvent('tool_approval_required', {
+      approval_id: 'ap-2',
+      name: 'mcp__db__drop_table',
+      raw_tool_name: 'drop_table',
+      risk_level: 'destructive',
+      expires_in: 60,
+    })!
+    const rejectedResult = normaliseChatEvent('tool_result', {
+      name: 'mcp__db__drop_table',
+      ok: false,
+      summary: '用户拒绝执行该外部工具',
+      source: 'mcp',
+      server_name: 'DB',
+      display_name: 'drop_table',
+      approval: 'rejected',
+    })!
+    const state = applyAll([required, rejectedResult])
+    expect(state.toolEvents).toHaveLength(1)
+    expect(state.toolEvents[0].approval).toBe('rejected')
+    expect(state.toolEvents[0].status).toBe('error')
+
+    const finished = finishChatStream(state)
+    expect(finished.approvals[0].status).toBe('rejected')
+  })
+})
