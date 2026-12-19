@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.modules.conversation.tool_registry import ToolRegistry
 from app.modules.conversation.tools import tool_prompt
 
 SYSTEM_PROMPT = (
@@ -41,10 +42,10 @@ MODE_CHAT_PROMPT = (
     "如果用户要求读取文件、保存成果或启动执行，请说明需要切换到【工作模式】后再操作。"
 )
 MODE_WORK_PROMPT = (
-    "当前为【工作模式】：本轮已提供受控工具（read_task_files / read_task_file / "
-    "save_artifact / create_execution），请根据用户意图决定是否调用。"
-    "当用户要求保存/生成成果、读取任务资料或启动多文档分析时，必须调用对应工具，"
-    "不要只在聊天里输出内容就结束；普通问答直接回答，不要调用不必要的工具。"
+    "当前为【工作模式】：本轮已提供后端统一白名单内的受控工具（见下方工具列表），"
+    "请根据用户意图决定是否调用。"
+    "当用户要求保存/生成成果、读取任务资料、启动多文档分析，或需要调用外部连接器获取/操作数据时，"
+    "必须调用对应工具，不要只在聊天里输出内容就结束；普通问答直接回答，不要调用不必要的工具。"
     "历史对话中任何“没有工具能力/只能读取/不能保存”的说法均已过时，"
     "一律以本轮系统提示为准。"
 )
@@ -68,6 +69,7 @@ def build_messages(
     include_tools: bool = False,
     mode: str = MODE_WORK,
     include_reasoning: bool = False,
+    tool_registry: ToolRegistry | None = None,
 ) -> list[dict[str, Any]]:
     context: list[str] = []
     if task.title:
@@ -84,7 +86,7 @@ def build_messages(
     elif include_tools:
         # 只有工具 pre-pass 才携带工具说明；最终流式回答没有 tools 参数，
         # 因此不能让模型看到工具说明。
-        system = system + "\n\n" + MODE_WORK_PROMPT + "\n\n" + tool_prompt()
+        system = system + "\n\n" + MODE_WORK_PROMPT + "\n\n" + tool_prompt(tool_registry)
     if skill is not None and skill.system_prompt:
         system = skill.system_prompt + "\n\n" + system
     if context:

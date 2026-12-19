@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 
 from app.api.deps import DbFactory, DbSession
 from app.modules.conversation import service as conversation_service
+from app.modules.conversation.approvals import approval_manager
 from app.modules.conversation.chat_turn import (
     ChatTurnEvent,
     prepare_chat_turn,
@@ -22,6 +23,8 @@ from app.modules.conversation.schemas import (
     ConversationContextRead,
     ConversationContextUpdate,
     TaskMessagesRead,
+    ToolApprovalDecisionRead,
+    ToolApprovalDecisionRequest,
 )
 from app.modules.task import service as task_service
 
@@ -64,6 +67,32 @@ def update_context(
         conversation_id=conversation.id,
         context_cleared=conversation.context_start_sequence is not None,
         context_start_sequence=conversation.context_start_sequence,
+    )
+
+
+@router.post(
+    "/{task_id}/tool-approvals/{approval_id}",
+    response_model=ToolApprovalDecisionRead,
+)
+def decide_tool_approval(
+    task_id: uuid.UUID,
+    approval_id: str,
+    payload: ToolApprovalDecisionRequest,
+    db: DbSession,
+) -> ToolApprovalDecisionRead:
+    """人工批准或拒绝当前对话挂起的外部工具调用。"""
+    task_service.get_task(db, task_id)
+    resolution = approval_manager.resolve(
+        task_id,
+        approval_id,
+        approved=payload.approved,
+        reason=payload.reason,
+    )
+    decision = "approved" if resolution.decision == "approved" else "rejected"
+    return ToolApprovalDecisionRead(
+        approval_id=approval_id,
+        decision=decision,
+        reason=resolution.reason,
     )
 
 

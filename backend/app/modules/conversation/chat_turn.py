@@ -23,6 +23,7 @@ from app.core.config import get_settings
 from app.modules.artifact import service as artifact_service
 from app.modules.conversation import service as conversation_service
 from app.modules.conversation import tools as chat_tools
+from app.modules.conversation.approvals import approval_manager, sanitize_arguments
 from app.modules.conversation.chat_context import (
     CHAT_FILE_BUDGET_TOKENS,
     ChatFileContext,
@@ -31,6 +32,7 @@ from app.modules.conversation.chat_context import (
 from app.modules.conversation.chat_prompts import MODE_WORK, build_messages
 from app.modules.conversation.citations import citation_status, extract_citations
 from app.modules.conversation.schemas import ChatRequest
+from app.modules.conversation.tool_registry import ToolRegistry, build_tool_registry
 from app.modules.model import service as model_service
 from app.modules.rag.query import (
     build_retrieval_queries,
@@ -71,6 +73,8 @@ class ChatTurnPlan:
     # 本轮资料上下文的来源路径与降级原因，用于 SSE/消息元数据透出。
     context_kind: str | None
     context_degraded_reason: str | None
+    tool_registry: ToolRegistry
+    tool_degraded_reason: str | None
     request_started: float
 
 
@@ -178,6 +182,11 @@ async def prepare_chat_turn(
         min_sequence=conversation.context_start_sequence,
     )
     work_mode = payload.mode == MODE_WORK
+    tool_registry = (
+        build_tool_registry(chat_tools.TOOL_SPECS, payload.mcp_server_ids)
+        if work_mode
+        else ToolRegistry([])
+    )
     # DeepSeek V4 思考模式：只要请求携带工具参数，所有历史助手消息都必须
     # 回传 reasoning_content 字段。旧消息可能没有保存该字段；此时对本次
     # 工具预判关闭思考模式，避免接口返回 400。
@@ -200,6 +209,7 @@ async def prepare_chat_turn(
         include_tools=True,
         mode=payload.mode,
         include_reasoning=include_reasoning,
+        tool_registry=tool_registry,
     )
     messages_plain = build_messages(
         task,
@@ -238,6 +248,8 @@ async def prepare_chat_turn(
         context_degraded_reason=(
             file_context.degraded_reason if file_context is not None else None
         ),
+        tool_registry=tool_registry,
+        tool_degraded_reason=tool_registry.degraded_reason,
         request_started=request_started,
     )
 
@@ -257,6 +269,10 @@ async def run_chat_turn(
     if plan.context_degraded_reason:
         degraded.append(
             {"kind": "context", "reason": plan.context_degraded_reason}
+        )
+    if plan.tool_degraded_reason:
+        degraded.append(
+            {"kind": "tools", "reason": plan.tool_degraded_reason}
         )
     messages_for_model: list[dict[str, Any]] = list(
         plan.messages_tools if plan.work_mode else plan.messages_plain
@@ -280,7 +296,7 @@ async def run_chat_turn(
                         plan.provider,
                         plan.model,
                         messages_for_model,
-                        tools=chat_tools.TOOL_SPECS,
+                        tools=plan.tool_registry.openai_specs(),
                         temperature=plan.temperature,
                         max_tokens=plan.max_tokens,
                         thinking=False if plan.disable_thinking else None,
@@ -328,17 +344,128 @@ async def run_chat_turn(
                     assistant_message["reasoning_content"] = reasoning
                 messages_for_model.append(assistant_message)
                 for call, arguments in parsed_calls:
+                    registered = plan.tool_registry.get(call["name"])
+                    source_kind = registered.kind if registered else "builtin"
+                    server_name = registered.server_name if registered else None
+                    display_name = (
+                        registered.display_name if registered else call["name"]
+                    )
+                    approval_state: str = "auto"
+
+                    if registered is not None and registered.effective_policy == "ask":
+                        approval_req = approval_manager.create(
+                            plan.task_id, registered, arguments
+                        )
+                        yield ChatTurnEvent(
+                            "tool_approval_required",
+                            {
+                                "approval_id": approval_req.id,
+                                "name": registered.exposed_name,
+                                "display_name": registered.display_name,
+                                "server_id": registered.server_id,
+                                "server_name": registered.server_name,
+                                "raw_tool_name": registered.raw_tool_name,
+                                "arguments": approval_req.preview_arguments,
+                                "risk_level": registered.risk_level,
+                                "expires_in": int(approval_req.timeout_seconds),
+                            },
+                        )
+                        wait_task = asyncio.create_task(
+                            approval_manager.wait(approval_req.id)
+                        )
+                        try:
+                            while True:
+                                done_set, _ = await asyncio.wait(
+                                    {wait_task}, timeout=2.0
+                                )
+                                if done_set:
+                                    resolution = wait_task.result()
+                                    break
+                                yield ChatTurnEvent(
+                                    "thinking", {"phase": "approval"}
+                                )
+                        except BaseException:
+                            if not wait_task.done():
+                                wait_task.cancel()
+                            approval_manager.cancel_pending(approval_req.id)
+                            raise
+
+                        approval_state = resolution.decision
+                        yield ChatTurnEvent(
+                            "tool_approval_resolved",
+                            {
+                                "approval_id": approval_req.id,
+                                "name": registered.exposed_name,
+                                "decision": resolution.decision,
+                                "reason": resolution.reason,
+                            },
+                        )
+                        if resolution.decision != "approved":
+                            if resolution.decision == "timeout":
+                                deny_summary = "审批超时，已自动拒绝执行该外部工具"
+                            elif resolution.reason:
+                                deny_summary = f"用户拒绝执行该外部工具：{resolution.reason}"
+                            else:
+                                deny_summary = "用户拒绝执行该外部工具"
+                            outcome = {
+                                "ok": False,
+                                "summary": deny_summary,
+                                "approval": resolution.decision,
+                            }
+                            tool_trace.append(
+                                {
+                                    "name": call["name"],
+                                    "ok": False,
+                                    "summary": deny_summary,
+                                    "source": source_kind,
+                                    "server_name": server_name,
+                                    "display_name": display_name,
+                                    "approval": approval_state,
+                                }
+                            )
+                            messages_for_model.append(
+                                {
+                                    "role": "tool",
+                                    "tool_call_id": call["id"],
+                                    "content": json.dumps(
+                                        outcome, ensure_ascii=False
+                                    ),
+                                }
+                            )
+                            yield ChatTurnEvent(
+                                "tool_result",
+                                {
+                                    "name": call["name"],
+                                    "ok": False,
+                                    "summary": deny_summary,
+                                    "source": source_kind,
+                                    "server_name": server_name,
+                                    "display_name": display_name,
+                                    "approval": approval_state,
+                                    "artifact_id": None,
+                                    "execution_id": None,
+                                },
+                            )
+                            continue
+
                     yield ChatTurnEvent(
                         "tool_call",
-                        {"name": call["name"], "arguments": arguments},
+                        {
+                            "name": call["name"],
+                            "display_name": display_name,
+                            "source": source_kind,
+                            "server_name": server_name,
+                            "arguments": sanitize_arguments(arguments),
+                        },
                     )
                     with factory() as tool_session:
                         task_row = task_service.get_task(
                             tool_session, plan.task_id
                         )
-                        outcome = await chat_tools.execute_tool(
+                        outcome = await chat_tools.execute_registered_tool(
                             tool_session,
                             task_row,
+                            plan.tool_registry,
                             call["name"],
                             arguments,
                             conversation_id=plan.conversation_id,
@@ -352,6 +479,10 @@ async def run_chat_turn(
                             "name": call["name"],
                             "ok": bool(outcome.get("ok")),
                             "summary": str(outcome.get("summary") or ""),
+                            "source": source_kind,
+                            "server_name": server_name,
+                            "display_name": display_name,
+                            "approval": approval_state,
                         }
                     )
                     messages_for_model.append(
@@ -369,6 +500,10 @@ async def run_chat_turn(
                             "name": call["name"],
                             "ok": bool(outcome.get("ok")),
                             "summary": outcome.get("summary", ""),
+                            "source": source_kind,
+                            "server_name": server_name,
+                            "display_name": display_name,
+                            "approval": approval_state,
                             "artifact_id": outcome.get("artifact_id"),
                             "execution_id": outcome.get("execution_id"),
                         },

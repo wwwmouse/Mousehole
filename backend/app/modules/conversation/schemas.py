@@ -55,3 +55,17 @@ class ChatRequest(BaseModel):
     # Phase 5 H4: chat = no tool calls at all; work = all controlled tools are
     # offered to the model (which decides whether to use them).
     mode: Literal["chat", "work"] = "work"
+    # Phase 10: optional per-turn MCP connector filter.
+    # None = all globally enabled servers; [] = disable external tools for this turn.
+    mcp_server_ids: list[str] | None = Field(default=None, max_length=30)
+
+
+class ToolApprovalDecisionRequest(BaseModel):
+    approved: bool
+    reason: str | None = Field(default=None, max_length=300)
+
+
+class ToolApprovalDecisionRead(BaseModel):
+    approval_id: str
+    decision: Literal["approved", "rejected"]
+    reason: str | None = None

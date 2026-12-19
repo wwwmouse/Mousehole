@@ -1,9 +1,10 @@
-# 模块职责：定义并执行模型可调用的受控工具；工具菜单从 TOOLS_SPECS 动态生成。
+# 模块职责：定义并执行模型可调用的受控工具；工具菜单从 ToolRegistry（内置 + MCP 白名单）动态生成。
 # 对外常量：
-# - TOOL_SPECS：read_task_files / read_task_file / save_artifact / create_execution 的唯一 allowlist。
+# - TOOL_SPECS：内置受控工具（read_task_files / read_task_file / save_artifact / create_execution）的定义源。
 # 对外函数：
-# - tool_prompt()：把 TOOL_SPECS 渲染成系统提示里的工具菜单。
-# - execute_tool(session, task, name, arguments, *, conversation_id=None)：按 allowlist 分发并执行一个工具。
+# - tool_prompt(registry=None)：把工具注册表渲染成系统提示里的工具菜单。
+# - execute_tool(session, task, name, arguments, *, conversation_id=None)：执行内置工具。
+# - execute_registered_tool(session, task, registry, name, arguments, *, conversation_id=None)：按统一注册表路由执行内置或 MCP 工具。
 """Controlled tools the chat model may call.
 
 Hard boundaries: no arbitrary filesystem access, no shell, no external writes.
@@ -19,11 +20,13 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.modules.artifact import service as artifact_service
 from app.modules.context import service as context_service
+from app.modules.conversation.tool_registry import ToolRegistry, build_tool_registry
 from app.modules.document import service as document_service
 from app.modules.execution import service as execution_service
 from app.modules.execution.scheduler import enqueue_safely
 from app.modules.file import storage as storage_module
 from app.modules.file.models import File
+from app.modules.mcp import service as mcp_service
 from app.modules.ocr import service as ocr_service
 from app.modules.task.models import Task
 from app.shared.exceptions import AppError
@@ -112,28 +115,46 @@ TOOL_SPECS: list[dict] = [
 ]
 
 
-def tool_prompt() -> str:
-    """Render the tool menu for the system prompt from TOOL_SPECS (no hardcoding)."""
-    lines = ["你可以使用以下受控工具（由后端 allowlist 执行）："]
-    for spec in TOOL_SPECS:
-        function = spec["function"]
-        properties = function["parameters"]["properties"]
-        required = set(function["parameters"]["required"])
-        params = []
-        for field, meta in properties.items():
-            suffix = "（必填）" if field in required else ""
-            params.append(f"{field}: {meta.get('description', '')}{suffix}")
-        params_text = "；".join(params) if params else "无参数"
-        lines.append(f"- {function['name']}：{function['description']} 参数：{params_text}")
-    lines.append("工具调用必须使用原生 function calling，不要输出 <tool_call> 或其他文本标记。")
-    lines.append("工具只能操作当前 Task，不能访问任意文件系统、Shell 或外部服务。")
-    return "\n".join(lines)
+def tool_prompt(registry: ToolRegistry | None = None) -> str:
+    """Render the tool menu for the system prompt from the active ToolRegistry (no hardcoding)."""
+    if registry is not None:
+        return registry.render_prompt()
+    return build_tool_registry(TOOL_SPECS, mcp_server_ids=[]).render_prompt()
 
 
 def _result(ok: bool, summary: str, **payload) -> dict:
     data: dict = {"ok": ok, "summary": summary}
     data.update(payload)
     return data
+
+
+async def execute_registered_tool(
+    session: Session,
+    task: Task,
+    registry: ToolRegistry,
+    name: str,
+    arguments: dict,
+    *,
+    conversation_id: uuid.UUID | None = None,
+) -> dict:
+    registered = registry.get(name)
+    if registered is None:
+        return _result(False, f"工具不在白名单中：{name}")
+    if registered.kind == "builtin":
+        return await execute_tool(
+            session,
+            task,
+            registered.raw_tool_name,
+            arguments,
+            conversation_id=conversation_id,
+        )
+    if not registered.server_id:
+        return _result(False, f"外部工具配置无效：{name}")
+    return await mcp_service.execute_mcp_tool(
+        registered.server_id,
+        registered.raw_tool_name,
+        arguments,
+    )
 
 
 async def execute_tool(
