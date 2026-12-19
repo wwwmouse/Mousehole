@@ -39,7 +39,7 @@ _SENSITIVE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"Bearer\s+[A-Za-z0-9._\-]+", re.IGNORECASE), "Bearer ***"),
     (
         re.compile(
-            r"(?i)(api[_-]?key|authorization|access[_-]?token)\s*([=:])\s*[^\s,;\"']+"
+            r"(?i)(x-api-key|api[_-]?key|authorization|access[_-]?token|client[_-]?secret|secret|token|password)\s*([=:])\s*[^\s,;\"']+"
         ),
         r"\1\2***",
     ),

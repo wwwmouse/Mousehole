@@ -8,6 +8,7 @@ from app.api.v1 import (
     executions,
     files,
     health,
+    mcp,
     models,
     ocr,
     projects,
@@ -24,6 +25,7 @@ api_router = APIRouter()
 api_router.include_router(health.router, tags=["health"])
 api_router.include_router(providers.router, prefix="/providers", tags=["providers"])
 api_router.include_router(models.router, prefix="/models", tags=["models"])
+api_router.include_router(mcp.router, prefix="/mcp", tags=["mcp"])
 api_router.include_router(chat.router, prefix="/tasks", tags=["chat"])
 api_router.include_router(skills.router, tags=["skills"])
 api_router.include_router(stats.router, tags=["stats"])

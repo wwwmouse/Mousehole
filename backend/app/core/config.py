@@ -123,6 +123,13 @@ class Settings(BaseSettings):
     office_max_rows_per_sheet: int = 2_000
     office_max_cols_per_sheet: int = 50
 
+    # --- Phase 10 MCP Client（外部工具连接与审批）------------------------
+    mcp_tool_timeout_seconds: float = 30.0
+    mcp_connect_timeout_seconds: float = 15.0
+    mcp_approval_timeout_seconds: float = 180.0
+    mcp_tool_result_max_chars: int = 16_000
+    mcp_max_active_tools: int = 40
+
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
