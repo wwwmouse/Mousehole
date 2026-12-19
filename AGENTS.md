@@ -9,7 +9,7 @@ mousehole 是**面向个人用户的 Local-first AI Workspace，同时定位为�
 骨架：Workspace → Project → Task → Execution → Artifact；File 提供资料，Conversation 记录交流。
 核心闭环：建 Project → 组织资料与上下文 → 建 Task → 流式对话 / 后台执行 → 沉淀独立版本化 Artifact → 跨任务复用。
 
-当前状态：**v0.7.0 已交付**（Phase 9「内核体验与信任闭环」）：在 Atelier UI 2.0 基础上补齐 Artifact 画布编辑/局部改写与 Diff、引用原句置顶与直达原文表格/切片、小文档全量切片引用（`full_chunks`）、URL 网页抓取入库、PDF 原生表格与 CSV 全链路 Markdown 中间层、纯扫描页无字兜底及全局默认模型配置。post-MVP 的规划与验收记录在 `docs/ROADMAP.md`；已交付阶段的完整规格归档在 `docs/archive/phase-N/`；难逆决策记 `docs/adr/`；版本变更记 `docs/CHANGELOG.md`。
+当前状态：**v0.8.0 已交付**（Phase 10「外部连接能力 · MCP Client」）：在 v0.7.0 基础上落地第一条薄扩展缝——基于现有 `httpx` 与标准库 `asyncio` 的零依赖标准 MCP（`2025-03-26`）Client（Streamable HTTP / `stdio`）、侧边栏「工具库（`/tools`）」与逐工具三级信任策略（`allow / ask / deny`）、统一动态 `ToolRegistry` 以及对话流内嵌人工审批卡片（只读直通、写操作/未标注工具默认审批）。post-MVP 的规划与验收记录在 `docs/ROADMAP.md`；已交付阶段的完整规格归档在 `docs/archive/phase-N/`；难逆决策记 `docs/adr/`；版本变更记 `docs/CHANGELOG.md`。
 MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPMENT_PLAN`）已归档冻结在 `docs/archive/mvp/`，只读；`ARCHITECTURE` / `DATA_MODEL` 为技术现状文档，可包含已确认但尚未实现的阶段增量（必须标注"未实现"），阶段交付后回填实装补充。
 
 ## 2. 开工前必读（按顺序）
@@ -22,7 +22,7 @@ MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPME
 
 历史文档：`docs/archive/mvp/`（MVP 只读归档）、`docs/archive/phase-N/`（已交付阶段，冻结）；版本变更：`docs/CHANGELOG.md`。
 
-> 文档版本跟随最近交付阶段：当前为 `v0.7.0`；living 文档已按 Phase 9 交付回填。
+> 文档版本跟随最近交付阶段：当前为 `v0.8.0`；living 文档已按 Phase 10 交付回填。
 
 只做当前 Phase 的事。不属于本 Phase 的"顺手改进"一律不做，最多记入待办。
 
@@ -45,7 +45,7 @@ MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPME
 6. 前端不得直连数据库或模型供应商；所有业务规则在后端。
 7. API Key、完整文件内容、Prompt 全文不得写入日志；`.env`、`data/`、`storage/` 不入 Git。
 8. Execution 状态只能由 Execution Service 修改，前端只读。
-9. 模型可调用的工具（含未来通过 MCP Client 接入的外部工具）必须走统一工具白名单（当前为 TOOLS_SPEC allowlist）执行，禁止任意文件系统访问、Shell 执行及未经人工确认的外部写操作（当前 v0.7.0 仅内置任务内工具，无任何外部写）；系统提示里的工具说明必须从工具注册表动态生成，不得硬编码。
+9. 模型可调用的工具（含通过 MCP Client 接入的外部工具）必须走统一工具白名单（`ToolRegistry` allowlist）执行，禁止任意文件系统访问、Shell 执行及未经人工确认的外部写操作（外部 MCP 工具仅显式 `readOnlyHint=true` 且非破坏性的默认直通，其余默认走对话内嵌人工审批卡片）；系统提示里的工具说明必须从工具注册表动态生成，不得硬编码。
 
 ## 5. 代码与工程约定
 

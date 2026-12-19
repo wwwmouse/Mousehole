@@ -1,8 +1,8 @@
 # DATA_MODEL.md — mousehole 数据模型
 
-**文档版本：** v0.7.0（Phase 9：内核体验与信任闭环，无表结构变更）
+**文档版本：** v0.8.0（Phase 10：外部连接能力 · MCP Client，无表结构变更）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-17
+**最后更新：** 2026-12-19
 **定位：** 核心实体、关系、不变量、删除规则与迁移策略。**字段级定义以 `backend/app/modules/*/models.py` 和 `backend/alembic/versions/` 为准**，本文不复制完整字段表。  
 **相关文档：** `ARCHITECTURE.md`（模块与流程）、`ROADMAP.md`（阶段规划）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）。
 
@@ -336,7 +336,7 @@ erDiagram
 ### 8.3 Citation 元数据（无新表）
 
 - `messages.metadata.citations` 增加可选 `heading_path`、`chunk_kind`；RAG 召回路径与小文档已索引全量切片路径（`full_chunks`）统一使用 `[S#]`，未索引全文路径兼容 `[文件名 p.N]`；
-- 全局默认对话模型（`default_model`）持久化于本机 `data/provider_config.json`，不新增数据库表。
+- 全局默认对话模型（`default_model`）持久化于本机 `data/provider_config.json`，MCP 外部连接器配置与逐工具信任策略持久化于本机 `data/mcp_config.json`，均不新增数据库表；外部工具调用与人工审批结果记录于 `messages.metadata.tools`（`source / server_name / display_name / approval`）。
 - 引用由服务端按上下文编号生成并校验，不接受模型自报的 file_id；
 - Word/Excel 无真实页码（`page_no = 1`），以 `heading_path` 作为可核对定位。
 

@@ -1,8 +1,8 @@
 # ARCHITECTURE.md — mousehole 系统架构
 
-**文档版本：** v0.7.0（Phase 9：内核体验与信任闭环）
+**文档版本：** v0.8.0（Phase 10：外部连接能力 · MCP Client）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-17
+**最后更新：** 2026-12-19
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）、`AGENTS.md`（工程约束）。
 
@@ -16,14 +16,17 @@ mousehole 是面向个人用户的 **Local-first AI Workspace**，同时也是**
 
 1. **分层方向**：`api → service → repository → infrastructure`；模块之间优先走公开 Service，Infrastructure 不得反向依赖业务。
 2. **Execution 状态唯一来源**：状态只能由 Execution Service 修改；前端只读。
-3. **工具受控**：模型只能调用 `TOOLS_SPEC` allowlist 内的工具，无 Shell、无任意文件系统、无未经确认的外部写。
+3. **工具受控**：模型只能调用统一 `ToolRegistry` allowlist（内置受控工具 + 用户启用的外部 MCP 工具）内的工具；无 Shell、无任意文件系统、无未经人工确认的外部写。
 4. **成果独立**：Artifact 不依赖 Conversation 存在；新版本不覆盖历史；来源可追溯。
 5. **上下文显式**：可用上下文 ≠ 实际输入；必须按预算构建，禁止无预算拼接全文。
 6. **失败显式**：解析、模型、保存失败必须显式失败并留痕；取消 ≠ 失败。
 
+**已落地的扩展缝：**
+
+- **外部连接缝（v0.8.0，已实现）**：基于 `httpx` + `asyncio` 的零依赖标准 MCP（`2025-03-26`）Client（`stdio` / Streamable HTTP），动态工具纳入统一 `ToolRegistry` 白名单；显式只读且非破坏性工具默认直通，其余默认走对话流内嵌人工审批卡片（`ApprovalManager`）。
+
 **已确认的未来扩展缝（未实现，规划见 `ROADMAP.md`）：**
 
-- **外部连接缝（v0.8.0，未实现）**：标准 MCP Client 接入（`stdio` / Streamable HTTP），动态工具纳入统一白名单，默认只读工具直通、写操作走人工审批卡片。
 - **交付扩展缝（v0.9.0，未实现）**：Typed Artifact 多形态成果（文档 + 结构化表格/审查清单）与前端 `ArtifactRendererRegistry` 渲染注册表。
 - **场景打包缝（v0.9.0，未实现）**：Skill 2.0 升级为声明式场景包（Manifest），以配置驱动输入槽位、提示词规则、工具白名单与目标成果类型。
 
@@ -111,11 +114,11 @@ frontend/src/
 ├── components/     AppShell / CommandPalette / ActivityCenter / AmbientBackground；
 │                   ui/{UiButton, UiBadge, UiTabs, UiField, UiEmpty, UiTable, UiSplitPane}；
 │                   task/{TaskSourcesPane, TaskInspectorPane}；
-│                   ChatPanel + chat/{ChatComposer, ChatMessageList}；
+│                   ChatPanel + chat/{ChatComposer, ChatMessageList, ToolApprovalCard}；
 │                   FilePreviewModal + file-preview/{FileIndexCard, FileChunksPanel}；
-│                   UrlImportModal / TaskArtifacts / RunProgress
+│                   mcp/McpServerModal / UrlImportModal / TaskArtifacts / RunProgress
 ├── views/          HomeView / TasksView / ProjectsView / ProjectDetailView / TaskView /
-│                   LibraryView / ArtifactsView / SkillsView / SettingsView
+│                   LibraryView / ArtifactsView / SkillsView / ToolsView / SettingsView
 ├── stores/         app.ts（工作空间/主题/命令面板/通知）、knowledge.ts（后台知识库任务轮询）
 ├── styles/         main.css（Atelier 浅/暗双主题设计令牌与全局基础样式）
 └── utils/          sse.ts / markdown.ts / diff.ts / citation.ts / documentLocator.ts /
@@ -126,7 +129,8 @@ frontend/src/
 
 ```text
 backend/app/api/v1/
-├── chat.py          Chat HTTP/SSE
+├── chat.py          Chat HTTP/SSE 与外部工具人工审批（POST /tasks/{id}/tool-approvals/{approval_id}）
+├── mcp.py           MCP 外部连接器 CRUD / 预设 / 测试发现 / 逐工具策略
 ├── ocr.py           OCR / 页文本
 ├── files.py         文件 / Library / URL 网页抓取入库（POST /files/import-url）
 ├── executions.py    Execution 创建/查询/SSE
@@ -142,7 +146,8 @@ backend/app/api/v1/
 
 ```text
 backend/app/modules/
-├── conversation/    Chat 主干（chat_turn/chat_context/chat_prompts/citations/tools）
+├── conversation/    Chat 主干（chat_turn/chat_context/chat_prompts/citations/tools/tool_registry/approvals）
+├── mcp/             外部连接器与零依赖 MCP Client（config/client/presets/service/schemas）
 ├── context/         Task 可用文件与预算（service/builder）
 ├── document/        PDF/Word/Excel/CSV 解析（service/parsers/parsers_office/pdf_markdown/pdf_router/ocr_service/vlm_ocr）
 ├── ocr/             页文本与页面准备任务（service）
@@ -528,10 +533,10 @@ api/v1
 
 ### 7.3 安全
 
-- 工具只访问当前 Task 的可用文件/成果/执行。
-- 无 Shell、无任意文件系统、无未经人工确认的外部写（当前 v0.7.0 仅内置任务内工具，无任何外部写）。
-- URL 网页抓取仅允许 `http/https` 并严格校验解析 IP，禁止访问私网、回环、链路本地及保留网段（SSRF 防护）。
-- API Key 与全局 `default_model` 存本地 `data/provider_config.json`；日志不写 Key/全文/Prompt；模型下拉自动过滤 embedding / rerank / vision-only 等非对话模型。
+- 工具只访问当前 Task 的可用文件/成果/执行，以及用户在「工具库」中显式启用的外部 MCP 工具。
+- 无 Shell、无任意文件系统、无未经人工确认的外部写；外部 MCP 工具仅显式 `readOnlyHint=true` 且非破坏性的默认直通，其余默认走对话内嵌人工审批卡片（`ApprovalManager`）。
+- URL 网页抓取仅允许 `http/https` 并严格校验解析 IP，禁止访问私网、回环、链路本地及保留网段（SSRF 防护）；MCP Streamable HTTP 允许个人本地 `localhost` / `127.0.0.1` / `host.docker.internal`，模型无权修改连接器配置。
+- API Key、全局 `default_model` 存本地 `data/provider_config.json`，MCP 连接器配置与凭证存本地 `data/mcp_config.json`；接口仅返回掩码，日志脱敏 Key/Token/Secret 且不写全文/Prompt；模型下拉自动过滤 embedding / rerank / vision-only 等非对话模型。
 - 单用户本地部署；无登录/权限系统。
 
 ---
@@ -579,9 +584,9 @@ api/v1
 
 ### 8.6 基线测试
 
-- SQLite：**265 passed**（`pytest -m "not postgres"`）。
+- SQLite：**279 passed**（`pytest -m "not postgres"`）。
 - Postgres：**62 passed**（需要一次性测试库；`scripts/test.ps1 -Postgres`，Phase 7 收口记录）。
-- 前端：单元测试 **115 passed**（Vitest 13 个文件）、Playwright E2E 核心闭环通过（3 passed；Mock API）。
+- 前端：单元测试 **118 passed**（Vitest 13 个文件）、Playwright E2E 核心闭环通过（3 passed；Mock API）。
 - 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期与块类型约束、UI 原语与 Markdown/Diff/引文定位）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py`、`tests/unit/ui.spec.ts`、`tests/unit/markdown.spec.ts`、`tests/unit/citation.spec.ts`、`tests/unit/documentLocator.spec.ts` 是示例。
 
 ---

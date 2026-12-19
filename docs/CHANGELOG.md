@@ -3,6 +3,27 @@
 > 本文件记录每个版本的用户可见变更。版本号以 [docs/ROADMAP.md](ROADMAP.md) 的版本表为准；v1.0.0 前不打 Git tag。
 > 格式参考 Keep a Changelog；每个阶段的完整规格见 [docs/archive/phase-N/](archive/)。
 
+## [0.8.0] - 2026-12-19
+
+> Phase 10「外部连接能力（MCP Client）」：零依赖标准 MCP Client（Streamable HTTP / `stdio`）· 侧边栏「工具库」· 统一动态 `ToolRegistry` · 对话流人工审批卡片。
+
+### Added
+
+- **零新增依赖标准 MCP Client**（阶段归档 [archive/phase-10](archive/phase-10/README.md)、决策 [ADR-0020](adr/0020-mcp-client-and-tool-approval.md)）：基于现有 `httpx` 与标准库 `asyncio` 直接实现 MCP `2025-03-26` JSON-RPC 2.0 客户端（`backend/app/modules/mcp/`），覆盖 `initialize` / `notifications/initialized` / `tools/list` 分页 / `tools/call`，支持 Streamable HTTP（JSON 与 SSE 响应、`Mcp-Session-Id` 会话传递与关闭）及本地 `stdio` 子进程短连接。
+- **MCP 管理接口与配置持久化**：新增 `GET /api/v1/mcp/presets`、`GET/POST /api/v1/mcp/servers`、`GET/PATCH/DELETE /api/v1/mcp/servers/{server_id}`、`POST /api/v1/mcp/servers/{server_id}/test` 与 `PATCH /api/v1/mcp/servers/{server_id}/tools/{tool_name}`；配置与凭证存本机 `data/mcp_config.json`（不入 Git，原子写，仅返回掩码，更新留空不覆盖原值，零数据库迁移），内置 5 个常用只读配置模板。
+- **统一动态 ToolRegistry 与人工审批协调器**：新增 `conversation/tool_registry.py`（合并内置工具与外部 MCP 工具，安全编码为 ≤64 字符 `mcp__<server>__<tool>`，JSON Schema 归一化，超 `MCP_MAX_ACTIVE_TOOLS` 截断并显式记入 `degraded`）与 `conversation/approvals.py`（单进程 `asyncio.Event` 挂起/唤醒、跨 Task 校验 404、超时自动拒绝并清理、参数脱敏预览）；新增 `POST /api/v1/tasks/{task_id}/tool-approvals/{approval_id}`。
+- **侧边栏「工具库（`/tools`）」与任务内审批交互**：侧边栏及 `Ctrl+K` 命令面板新增「工具库」（`ToolsView.vue` + `McpServerModal.vue`），支持模板快填、测试并发现、错误诊断、按策略筛选及三段式 **`直通 | 审批 | 禁用`** 开关；对话工作模式新增内嵌 `ToolApprovalCard.vue`（风险标签、脱敏参数、倒计时、批准/拒绝）及输入框轻量 `外部工具` 勾选弹层。
+
+### Changed
+
+- **消除工具提示硬编码**：`chat_prompts.py` 中的 `MODE_WORK_PROMPT` 与 `tools.py` 的 `tool_prompt(registry)` 改为从动态 `ToolRegistry` 生成工具清单；`chat_turn.py` 与 `messages.metadata.tools` 扩展 `source / server_name / display_name / approval` 轨迹留痕。
+- **日志脱敏与运行参数**：`core/logging.py` 补充 `x-api-key`、`secret`、`token`、`password` 脱敏正则；`core/config.py`、`.env.example` 与 `docker-compose*.yml` 新增 `MCP_TOOL_TIMEOUT_SECONDS`、`MCP_CONNECT_TIMEOUT_SECONDS`、`MCP_APPROVAL_TIMEOUT_SECONDS`、`MCP_TOOL_RESULT_MAX_CHARS`、`MCP_MAX_ACTIVE_TOOLS`。
+- **版本号统一升级至 `0.8.0`**：同步更新 `backend/app/main.py`、`frontend/package.json`、`SettingsView.vue` 与全套 living 文档。
+
+### Verification
+
+- 后端 SQLite `279 passed`（`pytest tests -q -m "not postgres"`，含真实 `stdio` 子进程与本地 Streamable HTTP/SSE 端到端测试；62 Postgres 用例未联库执行）/ 前端单测 `118 passed`（13 个文件，`vue-tsc` 0 错误、`vite build` 通过）。
+
 ## [0.7.0] - 2026-12-17
 
 > Phase 9「内核体验与信任闭环」：Artifact 画布与 Diff · 引用原句置顶与直达表格/切片 · URL 网页导入 · 全链路 Markdown 中间层 · 全局默认模型。
@@ -212,3 +233,4 @@
 | v0.6.0 | 2026-12-14 | `b17e4bc` |
 | v0.6.1 | 2026-12-15 | `4a38187` |
 | v0.7.0 | 2026-12-17 | `6d7dd0b` |
+| v0.8.0 | 2026-12-19 | `3f9f229` |
