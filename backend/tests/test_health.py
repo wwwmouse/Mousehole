@@ -9,4 +9,4 @@ def test_health(client: TestClient) -> None:
     body = response.json()
     assert body["status"] == "ok"
     assert body["app"] == "mousehole"
-    assert body["version"] == "0.7.0"
+    assert body["version"] == "0.8.0"
