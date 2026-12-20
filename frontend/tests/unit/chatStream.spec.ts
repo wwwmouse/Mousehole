@@ -418,4 +418,70 @@ describe('MCP tool approval stream events', () => {
     const finished = finishChatStream(state)
     expect(finished.approvals[0].status).toBe('rejected')
   })
+
+  it('records interleaved streamBlocks in order and exposes hasPendingApproval', async () => {
+    const chat = useChatStream({
+      runner: async (_taskId, _payload, handlers) => {
+        handlers.onEvent?.({ type: 'delta', text: '我先' })
+        handlers.onEvent?.({ type: 'delta', text: '查一下。' })
+        handlers.onEvent?.({
+          type: 'tool_approval_required',
+          approval: {
+            approval_id: 'ap-seq',
+            name: 'mcp__gh__create_issue',
+            display_name: 'create_issue',
+            server_id: 'gh',
+            server_name: 'GitHub',
+            raw_tool_name: 'create_issue',
+            arguments: {},
+            risk_level: 'write',
+            expires_in: 60,
+          },
+        })
+        expect(chat.hasPendingApproval.value).toBe(true)
+        handlers.onEvent?.({
+          type: 'tool_approval_resolved',
+          resolved: { approval_id: 'ap-seq', name: 'mcp__gh__create_issue', decision: 'approved' },
+        })
+        expect(chat.hasPendingApproval.value).toBe(false)
+        handlers.onEvent?.({ type: 'tool_call', call: { name: 'mcp__gh__create_issue', arguments: {} } })
+        handlers.onEvent?.({
+          type: 'tool_result',
+          result: toolResult({ name: 'mcp__gh__create_issue', summary: '已创建' }),
+        })
+        handlers.onEvent?.({ type: 'delta', text: '已为你创建。' })
+      },
+    })
+    chat.begin()
+    await chat.run('task-1', { content: '建 issue' })
+    expect(chat.streamBlocks.value).toEqual([
+      { kind: 'text', id: 'text-0', text: '我先查一下。' },
+      { kind: 'approval', id: 'approval-ap-seq', approvalId: 'ap-seq' },
+      { kind: 'tool', id: 'tool-0', toolIndex: 0 },
+      { kind: 'text', id: 'text-3', text: '已为你创建。' },
+    ])
+    expect(chat.streamText.value).toBe('我先查一下。已为你创建。')
+    chat.dispose()
+  })
+
+  it('appends a tool block when an approval is rejected without a prior tool_call', () => {
+    const required = normaliseChatEvent('tool_approval_required', {
+      approval_id: 'ap-rej',
+      name: 'mcp__db__drop',
+      raw_tool_name: 'drop',
+      risk_level: 'destructive',
+      expires_in: 60,
+    })!
+    const rejected = normaliseChatEvent('tool_result', {
+      name: 'mcp__db__drop',
+      ok: false,
+      summary: '用户拒绝',
+      approval: 'rejected',
+    })!
+    const state = applyAll([required, rejected])
+    expect(state.streamBlocks).toEqual([
+      { kind: 'approval', id: 'approval-ap-rej', approvalId: 'ap-rej' },
+      { kind: 'tool', id: 'tool-0', toolIndex: 0 },
+    ])
+  })
 })

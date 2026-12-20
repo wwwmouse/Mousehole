@@ -45,7 +45,22 @@ function renderInline(text: string, citations?: Citation[]): string {
     return token
   })
 
-  let formatted = protectedText
+  const linkSpans: string[] = []
+  const withLinks = protectedText.replace(
+    /\[([^\[\]\n]+)\]\((https?:\/\/[^\s"'<>()]+)\)/g,
+    (_match, label: string, url: string) => {
+      const token = `\u0000LINK_${linkSpans.length}\u0000`
+      const safeLabel = label
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
+      linkSpans.push(
+        `<a href="${url}" target="_blank" rel="noopener noreferrer" class="md-link">${safeLabel}</a>`,
+      )
+      return token
+    },
+  )
+
+  let formatted = withLinks
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
 
@@ -64,9 +79,13 @@ function renderInline(text: string, citations?: Citation[]): string {
     )
   }
 
-  return formatted.replace(/\u0000CODE_(\d+)\u0000/g, (_match, idx: string) => {
-    return codeSpans[Number(idx)] ?? ''
-  })
+  return formatted
+    .replace(/\u0000LINK_(\d+)\u0000/g, (_match, idx: string) => {
+      return linkSpans[Number(idx)] ?? ''
+    })
+    .replace(/\u0000CODE_(\d+)\u0000/g, (_match, idx: string) => {
+      return codeSpans[Number(idx)] ?? ''
+    })
 }
 
 function isTableRow(line: string): boolean {

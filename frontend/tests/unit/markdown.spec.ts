@@ -69,4 +69,26 @@ describe('markdown renderer', () => {
     expect(html).toContain('>[report.pdf p.3]</button>')
     expect(html).toContain('<code>[S1]</code>')
   })
+
+  it('renders safe http/https links with target=_blank and escapes query ampersands', () => {
+    const html = renderMarkdown('参考 [官方文档](https://example.com/docs?a=1&b=2) 与 [本地](http://localhost:8000/ok)')
+    expect(html).toContain(
+      '<a href="https://example.com/docs?a=1&amp;b=2" target="_blank" rel="noopener noreferrer" class="md-link">官方文档</a>',
+    )
+    expect(html).toContain(
+      '<a href="http://localhost:8000/ok" target="_blank" rel="noopener noreferrer" class="md-link">本地</a>',
+    )
+  })
+
+  it('keeps links inside inline code raw and blocks dangerous or relative schemes', () => {
+    const html = renderMarkdown(
+      '代码 `[x](https://example.com)` 坏链 [a](javascript:alert(1)) [b](data:text/html,hi) [c](vbscript:msg) [d](/relative/path)',
+    )
+    expect(html).toContain('<code>[x](https://example.com)</code>')
+    expect(html).not.toContain('href="javascript:')
+    expect(html).not.toContain('href="data:')
+    expect(html).not.toContain('href="vbscript:')
+    expect(html).not.toContain('href="/relative/path"')
+    expect(html).not.toContain('<a ')
+  })
 })

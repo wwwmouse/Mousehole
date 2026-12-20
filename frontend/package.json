@@ -1,7 +1,7 @@
 {
   "name": "mousehole-frontend",
   "private": true,
-  "version": "0.8.2",
+  "version": "0.9.0",
   "type": "module",
   "scripts": {
     "dev": "vite --configLoader native",
@@ -24,6 +24,8 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@vitejs/plugin-vue": "^5.2.1",
+    "@vue/test-utils": "^2.6.0",
+    "happy-dom": "^21.0.4",
     "typescript": "~5.7.2",
     "vite": "^6.0.7",
     "vitest": "^5.1.1",

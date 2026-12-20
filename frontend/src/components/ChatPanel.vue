@@ -81,8 +81,10 @@ const {
   elapsed,
   thinking,
   streamText,
+  streamBlocks,
   toolEvents,
   approvals,
+  hasPendingApproval,
   error: streamError,
   begin: beginStream,
   setError: setStreamError,
@@ -122,7 +124,22 @@ watch(sending, (active) => {
   app.setAiActivity(active)
 })
 
-watch([streamText, thinking, toolEvents, approvals], () => {
+function handleBeforeUnload(event: BeforeUnloadEvent): void {
+  if (!hasPendingApproval.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+watch(hasPendingApproval, (pending) => {
+  if (typeof window === 'undefined') return
+  if (pending) {
+    window.addEventListener('beforeunload', handleBeforeUnload)
+  } else {
+    window.removeEventListener('beforeunload', handleBeforeUnload)
+  }
+})
+
+watch([streamText, streamBlocks, thinking, toolEvents, approvals], () => {
   if (sending.value) void scrollToBottom()
 })
 
@@ -336,6 +353,9 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('beforeunload', handleBeforeUnload)
+  }
   app.setAiActivity(false)
   disposeStream()
 })
@@ -402,6 +422,7 @@ onBeforeUnmount(() => {
       :elapsed="elapsed"
       :thinking="thinking"
       :stream-text="streamText"
+      :stream-blocks="streamBlocks"
       :tool-events="toolEvents"
       :approvals="approvals"
       :resolving-approval-id="resolvingApprovalId"

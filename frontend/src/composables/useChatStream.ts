@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import {
   streamTaskChat,
@@ -33,6 +33,11 @@ export interface ChatToolApproval extends ChatToolApprovalRequest {
   receivedAt: number
 }
 
+export type ChatStreamBlock =
+  | { kind: 'text'; id: string; text: string }
+  | { kind: 'tool'; id: string; toolIndex: number }
+  | { kind: 'approval'; id: string; approvalId: string }
+
 /**
  * Everything the UI needs while one assistant turn is streaming.
  * Kept as a plain object so it can be reduced by pure functions in tests.
@@ -40,6 +45,7 @@ export interface ChatToolApproval extends ChatToolApprovalRequest {
 export interface ChatStreamState {
   thinking: boolean
   streamText: string
+  streamBlocks: ChatStreamBlock[]
   toolEvents: ChatToolEvent[]
   approvals: ChatToolApproval[]
   error: string | null
@@ -75,6 +81,7 @@ export function createChatStreamState(): ChatStreamState {
   return {
     thinking: false,
     streamText: '',
+    streamBlocks: [],
     toolEvents: [],
     approvals: [],
     error: null,
@@ -131,8 +138,20 @@ export function reduceChatStream(
   switch (event.type) {
     case 'start':
       return { ...state, started: event.data }
-    case 'delta':
-      return { ...state, thinking: false, streamText: state.streamText + event.text }
+    case 'delta': {
+      const blocks = state.streamBlocks
+      const last = blocks[blocks.length - 1]
+      const nextBlocks: ChatStreamBlock[] =
+        last && last.kind === 'text'
+          ? [...blocks.slice(0, -1), { ...last, text: last.text + event.text }]
+          : [...blocks, { kind: 'text', id: `text-${blocks.length}`, text: event.text }]
+      return {
+        ...state,
+        thinking: false,
+        streamText: state.streamText + event.text,
+        streamBlocks: nextBlocks,
+      }
+    }
     case 'thinking':
       return { ...state, thinking: true }
     case 'tool_approval_required':
@@ -146,6 +165,14 @@ export function reduceChatStream(
             status: 'pending',
             reason: null,
             receivedAt: Date.now(),
+          },
+        ],
+        streamBlocks: [
+          ...state.streamBlocks,
+          {
+            kind: 'approval',
+            id: `approval-${event.approval.approval_id}`,
+            approvalId: event.approval.approval_id,
           },
         ],
       }
@@ -167,9 +194,14 @@ export function reduceChatStream(
       if (event.call.display_name) nextCall.displayName = event.call.display_name
       if (event.call.server_name) nextCall.serverName = event.call.server_name
       if (event.call.source) nextCall.source = event.call.source
+      const toolIndex = state.toolEvents.length
       return {
         ...state,
         toolEvents: [...state.toolEvents, nextCall],
+        streamBlocks: [
+          ...state.streamBlocks,
+          { kind: 'tool', id: `tool-${toolIndex}`, toolIndex },
+        ],
       }
     }
     case 'tool_result': {
@@ -177,6 +209,7 @@ export function reduceChatStream(
         (ev) => ev.name === event.result.name && ev.status === 'running',
       )
       if (!hasRunning && (event.result.approval === 'rejected' || event.result.approval === 'timeout')) {
+        const toolIndex = state.toolEvents.length
         return {
           ...state,
           toolEvents: [
@@ -190,6 +223,10 @@ export function reduceChatStream(
               source: event.result.source,
               approval: event.result.approval,
             },
+          ],
+          streamBlocks: [
+            ...state.streamBlocks,
+            { kind: 'tool', id: `tool-${toolIndex}`, toolIndex },
           ],
         }
       }
@@ -244,8 +281,12 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
   const elapsed = ref(0)
   const thinking = ref(false)
   const streamText = ref('')
+  const streamBlocks = ref<ChatStreamBlock[]>([])
   const toolEvents = ref<ChatToolEvent[]>([])
   const approvals = ref<ChatToolApproval[]>([])
+  const hasPendingApproval = computed(() =>
+    approvals.value.some((item) => item.status === 'pending'),
+  )
   const error = ref<string | null>(null)
   const started = ref<ChatStreamStart | null>(null)
   const messageId = ref<string | null>(null)
@@ -265,6 +306,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
     return {
       thinking: thinking.value,
       streamText: streamText.value,
+      streamBlocks: streamBlocks.value,
       toolEvents: toolEvents.value,
       approvals: approvals.value,
       error: error.value,
@@ -282,6 +324,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
   function writeState(next: ChatStreamState): void {
     thinking.value = next.thinking
     streamText.value = next.streamText
+    streamBlocks.value = next.streamBlocks
     toolEvents.value = next.toolEvents
     approvals.value = next.approvals
     error.value = next.error
@@ -368,8 +411,10 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
     elapsed,
     thinking,
     streamText,
+    streamBlocks,
     toolEvents,
     approvals,
+    hasPendingApproval,
     error,
     started,
     messageId,

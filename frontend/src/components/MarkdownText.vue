@@ -298,4 +298,18 @@ onBeforeUnmount(() => {
   border-color: var(--accent);
   background: var(--accent-soft-strong);
 }
+
+.md-content :deep(.md-link) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--accent-border);
+  transition:
+    color var(--dur-1) var(--ease-soft),
+    text-decoration-color var(--dur-1) var(--ease-soft);
+}
+
+.md-content :deep(.md-link:hover) {
+  text-decoration-color: var(--accent);
+}
 </style>

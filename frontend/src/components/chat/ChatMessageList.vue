@@ -5,7 +5,11 @@ import AppIcon from '@/components/AppIcon.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import MarkdownText from '@/components/MarkdownText.vue'
 import ToolApprovalCard from '@/components/chat/ToolApprovalCard.vue'
-import type { ChatToolApproval, ChatToolEvent } from '@/composables/useChatStream'
+import type {
+  ChatStreamBlock,
+  ChatToolApproval,
+  ChatToolEvent,
+} from '@/composables/useChatStream'
 import type { ChatMessage, Citation, CitationSelection } from '@/api/types'
 import { extractCitationSentenceFromMarkdown } from '@/utils/citation'
 import {
@@ -20,7 +24,7 @@ import {
   usageLabel,
 } from '@/utils/chat'
 
-defineProps<{
+const props = defineProps<{
   messages: ChatMessage[]
   loading: boolean
   loadError: string | null
@@ -28,11 +32,20 @@ defineProps<{
   elapsed: number
   thinking: boolean
   streamText: string
+  streamBlocks?: ChatStreamBlock[]
   toolEvents: ChatToolEvent[]
   approvals?: ChatToolApproval[]
   resolvingApprovalId?: string | null
   contextDividerIndex: number
 }>()
+
+function toolAt(index: number): ChatToolEvent | undefined {
+  return props.toolEvents[index]
+}
+
+function approvalById(id: string): ChatToolApproval | undefined {
+  return props.approvals?.find((item) => item.approval_id === id)
+}
 
 const emit = defineEmits<{
   retry: []
@@ -271,45 +284,101 @@ defineExpose({
           <span class="chat-message__usage">{{ formatElapsedSeconds(elapsed) }}</span>
           <span class="spinner spinner--sm" aria-hidden="true" />
         </header>
-        <details v-if="toolEvents.length || thinking" class="work-log" open>
-          <summary class="work-log__summary">
-            工作详情
-            <span class="work-log__thinking">
-              {{ thinking ? '模型思考中…' : '生成中…' }} {{ formatElapsedSeconds(elapsed) }}
-            </span>
-          </summary>
-          <ul v-if="toolEvents.length" class="tool-events">
-            <li v-for="(event, index) in toolEvents" :key="index" class="tool-event">
-              <span class="tool-event__dot" :class="`tool-event__dot--${event.status}`" />
-              <span>{{ toolLabel(event.name, event.displayName, event.serverName) }}</span>
-              <span v-if="approvalLabel(event.approval)" class="thought-chain__approval">
-                {{ approvalLabel(event.approval) }}
-              </span>
-              <span v-if="event.summary" class="tool-event__summary">{{ event.summary }}</span>
-            </li>
-          </ul>
-        </details>
-        <div v-if="approvals?.length" class="approval-stack">
-          <ToolApprovalCard
-            v-for="item in approvals"
-            :key="item.approval_id"
-            :approval="item"
-            :busy="resolvingApprovalId === item.approval_id"
-            @decide="(id, ok) => emit('resolve-approval', id, ok)"
-          />
-        </div>
-        <div class="chat-message__body">
-          <MarkdownText v-if="streamText" :text="streamText" />
-          <p v-else class="chat-message__placeholder">
+        <template v-if="streamBlocks?.length">
+          <div class="stream-blocks">
+            <template v-for="block in streamBlocks" :key="block.id">
+              <div v-if="block.kind === 'text'" class="chat-message__body">
+                <MarkdownText :text="block.text" />
+              </div>
+              <div v-else-if="block.kind === 'tool' && toolAt(block.toolIndex)" class="stream-tool-row">
+                <span
+                  class="tool-event__dot"
+                  :class="`tool-event__dot--${toolAt(block.toolIndex)!.status}`"
+                />
+                <span>
+                  {{
+                    toolLabel(
+                      toolAt(block.toolIndex)!.name,
+                      toolAt(block.toolIndex)!.displayName,
+                      toolAt(block.toolIndex)!.serverName,
+                    )
+                  }}
+                </span>
+                <span
+                  v-if="approvalLabel(toolAt(block.toolIndex)!.approval)"
+                  class="thought-chain__approval"
+                >
+                  {{ approvalLabel(toolAt(block.toolIndex)!.approval) }}
+                </span>
+                <span v-if="toolAt(block.toolIndex)!.summary" class="tool-event__summary">
+                  {{ toolAt(block.toolIndex)!.summary }}
+                </span>
+              </div>
+              <div
+                v-else-if="block.kind === 'approval' && approvalById(block.approvalId)"
+                class="approval-stack"
+              >
+                <ToolApprovalCard
+                  :approval="approvalById(block.approvalId)!"
+                  :busy="resolvingApprovalId === block.approvalId"
+                  @decide="(id, ok) => emit('resolve-approval', id, ok)"
+                />
+              </div>
+            </template>
+          </div>
+          <p v-if="thinking || !streamText" class="chat-message__placeholder stream-blocks__status">
             {{
               approvals?.some((item) => item.status === 'pending')
                 ? '等待人工审批…'
-                : toolEvents.length
-                  ? '正在调用工具…'
-                  : '正在生成…'
+                : thinking
+                  ? `模型思考中… ${formatElapsedSeconds(elapsed)}`
+                  : toolEvents.some((item) => item.status === 'running')
+                    ? '正在调用工具…'
+                    : '正在生成…'
             }}
           </p>
-        </div>
+        </template>
+        <template v-else>
+          <details v-if="toolEvents.length || thinking" class="work-log" open>
+            <summary class="work-log__summary">
+              工作详情
+              <span class="work-log__thinking">
+                {{ thinking ? '模型思考中…' : '生成中…' }} {{ formatElapsedSeconds(elapsed) }}
+              </span>
+            </summary>
+            <ul v-if="toolEvents.length" class="tool-events">
+              <li v-for="(event, index) in toolEvents" :key="index" class="tool-event">
+                <span class="tool-event__dot" :class="`tool-event__dot--${event.status}`" />
+                <span>{{ toolLabel(event.name, event.displayName, event.serverName) }}</span>
+                <span v-if="approvalLabel(event.approval)" class="thought-chain__approval">
+                  {{ approvalLabel(event.approval) }}
+                </span>
+                <span v-if="event.summary" class="tool-event__summary">{{ event.summary }}</span>
+              </li>
+            </ul>
+          </details>
+          <div v-if="approvals?.length" class="approval-stack">
+            <ToolApprovalCard
+              v-for="item in approvals"
+              :key="item.approval_id"
+              :approval="item"
+              :busy="resolvingApprovalId === item.approval_id"
+              @decide="(id, ok) => emit('resolve-approval', id, ok)"
+            />
+          </div>
+          <div class="chat-message__body">
+            <MarkdownText v-if="streamText" :text="streamText" />
+            <p v-else class="chat-message__placeholder">
+              {{
+                approvals?.some((item) => item.status === 'pending')
+                  ? '等待人工审批…'
+                  : toolEvents.length
+                    ? '正在调用工具…'
+                    : '正在生成…'
+              }}
+            </p>
+          </div>
+        </template>
       </article>
     </div>
   </div>
@@ -768,5 +837,27 @@ defineExpose({
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.stream-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stream-tool-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.stream-blocks__status {
+  margin-top: 8px;
 }
 </style>

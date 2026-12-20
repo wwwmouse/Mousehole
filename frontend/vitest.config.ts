@@ -1,13 +1,15 @@
 import { fileURLToPath, URL } from 'node:url'
 
+import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
 
 /**
- * Unit tests: Vitest + Vue runtime only. Components are not mounted here —
- * the extracted composables / pure utilities are tested directly, so no DOM
- * environment and no network access are required.
+ * Unit & component tests: Vitest defaults to `node` so pure utility /
+ * composable tests remain fast; component mount tests opt into `happy-dom`
+ * per file with `// @vitest-environment happy-dom`.
  */
 export default defineConfig({
+  plugins: [vue()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
