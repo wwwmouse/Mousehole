@@ -16,7 +16,7 @@ from app.shared.exceptions import PayloadTooLargeError, UnprocessableError
 DEFAULT_TIMEOUT_SECONDS = 15.0
 MAX_HTML_BYTES = 5 * 1024 * 1024
 MAX_REDIRECTS = 5
-USER_AGENT = "mousehole/0.8.2 (+https://github.com/wwwmouse/Mousehole)"
+USER_AGENT = "mousehole/0.9.0 (+https://github.com/wwwmouse/Mousehole)"
 
 NOISE_TAGS = frozenset(
     {

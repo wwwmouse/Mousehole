@@ -18,7 +18,7 @@ from app.core.logging import redact
 from app.modules.mcp.schemas import validate_mcp_http_url
 
 MCP_PROTOCOL_VERSION = "2025-03-26"
-CLIENT_INFO = {"name": "mousehole", "version": "0.8.2"}
+CLIENT_INFO = {"name": "mousehole", "version": "0.9.0"}
 MAX_LIST_PAGES = 20
 _STDERR_SNIPPET_LIMIT = 400
 _STDERR_RING_MAX_BYTES = 4_096
