@@ -259,3 +259,169 @@ def test_ocr_rejects_non_pdf(client: TestClient) -> None:
 def test_pages_unknown_file_returns_404(client: TestClient) -> None:
     response = client.get(f"/api/v1/files/{uuid.uuid4()}/pages")
     assert response.status_code == 404
+
+
+def _mixed_pdf() -> bytes:
+    doc = pymupdf.open()
+    text_page = doc.new_page(width=320, height=240)
+    text_page.insert_text((40, 80), "native only page", fontsize=16)
+    image_page = doc.new_page(width=320, height=240)
+    image_page.insert_image(image_page.rect, stream=_png_bytes())
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def test_ocr_disabled_skips_scanned_pages_on_mixed_pdf(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    monkeypatch,
+) -> None:
+    from app.core.config import clear_settings_cache
+
+    monkeypatch.setenv("OCR_ENABLED", "false")
+    clear_settings_cache()
+
+    def _must_not_create_client(*args, **kwargs):
+        raise AssertionError("VlmOcrClient must not be created when OCR_ENABLED=false")
+
+    monkeypatch.setattr(ocr_service, "VlmOcrClient", _must_not_create_client)
+
+    file_id = _upload_pdf(client, "mixed_skip.pdf", _mixed_pdf())
+    with session_factory() as session:
+        job = ocr_repository.create_job(
+            session,
+            file_id=uuid.UUID(file_id),
+            route="mixed",
+            total_pages=2,
+            image_coverage=50.0,
+        )
+        session.commit()
+        job_id = job.id
+
+    ocr_service.run_job(job_id, session_factory=session_factory)
+
+    latest = client.get(f"/api/v1/files/{file_id}/ocr").json()
+    assert latest["status"] == "completed"
+    assert latest["processed_pages"] == 2
+    assert latest["native_pages"] == 1
+    assert latest["ocr_pages"] == 0
+    assert "OCR_ENABLED=false" in latest["error"]
+    assert "第 2 页" in latest["error"]
+
+    pages = client.get(f"/api/v1/files/{file_id}/pages").json()
+    assert pages["total"] == 1
+    assert pages["pages"][0]["page_no"] == 1
+    assert pages["pages"][0]["text_source"] == "native"
+
+
+def test_ocr_disabled_fails_explicitly_on_pure_scanned_pdf(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    monkeypatch,
+) -> None:
+    from app.core.config import clear_settings_cache
+
+    monkeypatch.setenv("OCR_ENABLED", "false")
+    clear_settings_cache()
+
+    file_id = _upload_pdf(client, "scan_only.pdf", _image_pdf())
+    with session_factory() as session:
+        job = ocr_repository.create_job(
+            session,
+            file_id=uuid.UUID(file_id),
+            route="ocr",
+            total_pages=1,
+            image_coverage=100.0,
+        )
+        session.commit()
+        job_id = job.id
+
+    ocr_service.run_job(job_id, session_factory=session_factory)
+
+    latest = client.get(f"/api/v1/files/{file_id}/ocr").json()
+    assert latest["status"] == "failed"
+    assert "OCR_ENABLED=false" in latest["error"]
+
+
+def test_needs_reprepare_detects_missing_pages_and_respects_ocr_enabled(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    monkeypatch,
+) -> None:
+    from app.core.config import clear_settings_cache
+
+    monkeypatch.setenv("OCR_ENABLED", "true")
+    clear_settings_cache()
+
+    file_id = uuid.UUID(_upload_pdf(client, "partial.pdf", _mixed_pdf()))
+    with session_factory() as session:
+        job = ocr_repository.create_job(
+            session,
+            file_id=file_id,
+            route="mixed",
+            total_pages=2,
+            image_coverage=50.0,
+        )
+        ocr_repository.add_page(
+            session,
+            file_id=file_id,
+            page_no=1,
+            text="page 1",
+            text_source="native",
+        )
+        ocr_repository.mark_completed(session, job, warning="1 页 OCR 失败")
+        session.commit()
+
+        assert ocr_service.needs_reprepare(session, file_id) is True
+
+        monkeypatch.setenv("OCR_ENABLED", "false")
+        clear_settings_cache()
+        assert ocr_service.needs_reprepare(session, file_id) is False
+
+        monkeypatch.setenv("OCR_ENABLED", "true")
+        clear_settings_cache()
+        ocr_repository.add_page(
+            session,
+            file_id=file_id,
+            page_no=2,
+            text="page 2",
+            text_source="ocr",
+        )
+        session.commit()
+        assert ocr_service.needs_reprepare(session, file_id) is False
+
+
+def test_start_index_reparse_clears_pdf_pages_and_blocks_when_active(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+) -> None:
+    file_id = _upload_pdf(client, "reparse.pdf", _text_pdf())
+    with session_factory() as session:
+        ocr_repository.add_page(
+            session,
+            file_id=uuid.UUID(file_id),
+            page_no=1,
+            text="stale page text",
+            text_source="native",
+        )
+        session.commit()
+
+    first = client.post(f"/api/v1/files/{file_id}/index?reparse=true")
+    assert first.status_code == 202, first.text
+    assert client.get(f"/api/v1/files/{file_id}/pages").json()["total"] == 0
+
+    # 模拟重新写入页文本后再次触发 reparse：活动索引任务必须先拦截 409，不得清空页文本。
+    with session_factory() as session:
+        ocr_repository.add_page(
+            session,
+            file_id=uuid.UUID(file_id),
+            page_no=1,
+            text="fresh page text",
+            text_source="native",
+        )
+        session.commit()
+
+    second = client.post(f"/api/v1/files/{file_id}/index?reparse=true")
+    assert second.status_code == 409, second.text
+    assert client.get(f"/api/v1/files/{file_id}/pages").json()["total"] == 1

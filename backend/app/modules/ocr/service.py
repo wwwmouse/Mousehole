@@ -65,6 +65,17 @@ def _max_pixels() -> int:
     return get_settings().ocr_vlm_max_pixels
 
 
+def _ocr_enabled() -> bool:
+    """是否启用扫描/图片页 VLM OCR；关闭时跳过图片页并显式留痕。"""
+    return get_settings().ocr_enabled
+
+
+def _format_page_list(pages: list[int], limit: int = 10) -> str:
+    shown = "、".join(str(p) for p in pages[:limit])
+    suffix = " 等" if len(pages) > limit else ""
+    return f"第 {shown} 页{suffix}"
+
+
 def _render_scale(
     width: float, height: float, dpi: int, max_pixels: int
 ) -> float:
@@ -221,6 +232,37 @@ def _wait_for_ocr_job(
         time.sleep(_OCR_WAIT_POLL_SECONDS)
 
 
+def needs_reprepare(
+    session: Session,
+    file_id: uuid.UUID,
+    existing_pages: list[FilePage] | None = None,
+) -> bool:
+    """判定 PDF 是否需要重新执行页面准备（缺页、上次失败，或未生成页文本）。"""
+    pages = (
+        existing_pages
+        if existing_pages is not None
+        else repository.all_pages(session, file_id)
+    )
+    if not pages:
+        return True
+    if not _ocr_enabled():
+        return False
+    latest = repository.latest_job(session, file_id)
+    if latest is not None and (
+        latest.status == "failed"
+        or (latest.total_pages > 0 and len(pages) < latest.total_pages)
+    ):
+        return True
+    return False
+
+
+def clear_pages(session: Session, file_id: uuid.UUID) -> int:
+    """清空 PDF 已有页文本以触发强制重解析；不自行 commit，由调用方原子提交。"""
+    if repository.active_job(session, file_id) is not None:
+        raise ConflictError("该文件正在执行页面准备，请等待完成后再重新解析")
+    return repository.delete_pages(session, file_id)
+
+
 def prepare_file(
     session: Session,
     file_row,
@@ -228,6 +270,7 @@ def prepare_file(
     session_factory: sessionmaker[Session] | None = None,
     progress: Callable[[dict], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
+    force: bool = False,
 ) -> OcrJob | None:
     """按需为 PDF 准备页文本；已有页文本或非 PDF 时返回 None。
 
@@ -260,7 +303,7 @@ def prepare_file(
         if status == "cancelled":
             raise UnprocessableError("页面准备任务已取消")
 
-    if repository.all_pages(session, file_row.id):
+    if not force and not needs_reprepare(session, file_row.id):
         return None
 
     data = get_storage().read(file_row.storage_key)
@@ -329,9 +372,11 @@ def run_job(
             ocr_page_count = sum(
                 1 for route in routes.values() if route == ROUTE_OCR
             )
+            ocr_enabled = _ocr_enabled()
             native_page_count = 0
             ocr_processed_count = 0
             failed_pages = 0
+            skipped_ocr_pages: list[int] = []
             warnings: list[str] = []
 
             def emit(page_no: int, route: str) -> None:
@@ -358,9 +403,11 @@ def run_job(
             repository.mark_started(session, job)
             session.commit()
 
-            if any(
-                route == ROUTE_OCR for route in routes.values()
-            ) and client is None:
+            if (
+                ocr_enabled
+                and any(route == ROUTE_OCR for route in routes.values())
+                and client is None
+            ):
                 client = VlmOcrClient(VlmOcrConfig.from_settings())
                 owns_client = True
 
@@ -380,6 +427,12 @@ def run_job(
                     text = _normalize(extract_page_markdown(page))
                     source = "native"
                     native_page_count += 1
+                elif not ocr_enabled:
+                    skipped_ocr_pages.append(page_no)
+                    repository.mark_progress(session, job, page_no)
+                    session.commit()
+                    emit(page_no, ROUTE_OCR)
+                    continue
                 else:
                     assert client is not None
                     scale = _render_scale(
@@ -427,6 +480,26 @@ def run_job(
                 emit(page_no, page_route)
 
             if (
+                skipped_ocr_pages
+                and native_page_count == 0
+                and ocr_processed_count == 0
+            ):
+                repository.mark_failed(
+                    session,
+                    job,
+                    f"OCR 已关闭（OCR_ENABLED=false），该 PDF 全部 {len(skipped_ocr_pages)} 页均为扫描/图片页，无法提取原生文本",
+                )
+                session.commit()
+                if invalidate_index:
+                    _invalidate_rag_index(session, job.file_id)
+                logger.warning(
+                    "ocr job %s: OCR disabled and all %s pages require OCR",
+                    job_id,
+                    len(skipped_ocr_pages),
+                )
+                return
+
+            if (
                 failed_pages
                 and failed_pages >= ocr_page_count
                 and native_page_count == 0
@@ -446,12 +519,17 @@ def run_job(
                 )
                 return
 
-            warning = (
-                f"{failed_pages} 页 OCR 失败，已保留其余页文本：" +
-                "；".join(warnings)
-                if failed_pages
-                else None
-            )
+            warning_parts: list[str] = []
+            if failed_pages:
+                warning_parts.append(
+                    f"{failed_pages} 页 OCR 失败，已保留其余页文本：" + "；".join(warnings)
+                )
+            if skipped_ocr_pages:
+                warning_parts.append(
+                    f"已跳过 {len(skipped_ocr_pages)} 页扫描/图片页（OCR_ENABLED=false）："
+                    + _format_page_list(skipped_ocr_pages)
+                )
+            warning = "；".join(warning_parts) if warning_parts else None
             repository.mark_completed(session, job, warning=warning)
             session.commit()
             if invalidate_index:

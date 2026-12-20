@@ -64,8 +64,9 @@ class Settings(BaseSettings):
     # OCR 参数统一走 Settings：此前散落在 ocr/service.py 的 os.getenv，
     # 会导致 .env、Docker environment、代码默认值三处不一致。
     # 扫描页判定：图片覆盖率 >= 阈值（0–100）即走 VLM OCR。
+    ocr_enabled: bool = True
     ocr_vlm_base_url: str = "http://127.0.0.1:11434/v1"
-    ocr_vlm_model: str = "qwen3-vl:4b"
+    ocr_vlm_model: str = "qwen3-vl:4b-instruct"
     ocr_vlm_api_key: str = "ollama"
     ocr_vlm_timeout_seconds: float = 180.0
     ocr_vlm_max_tokens: int = 4_096

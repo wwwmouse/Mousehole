@@ -252,3 +252,59 @@ def test_native_pdf_vector_table_converts_to_markdown_without_duplication() -> N
     result = process_pdf(data, filename="vec_table.pdf")
     assert result.route == ROUTE_TEXT
     assert "| Cloud | 480 |" in result.pages[0].text
+
+
+def test_vlm_client_reports_thinking_exhaustion_explicitly() -> None:
+    from app.shared.exceptions import ProviderError
+
+    def thinking_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "length",
+                        "message": {
+                            "content": "",
+                            "reasoning": "<think>long reasoning</think>",
+                        },
+                    }
+                ]
+            },
+        )
+
+    def empty_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": ""},
+                    }
+                ]
+            },
+        )
+
+    client_think = VlmOcrClient(
+        VlmOcrConfig(base_url="http://localhost:11434/v1", model="qwen3-vl:4b"),
+        transport=httpx.MockTransport(thinking_handler),
+    )
+    try:
+        with pytest.raises(ProviderError, match="思考阶段耗尽输出上限") as exc_info:
+            client_think.recognize_page(PNG_1PX, 4)
+        assert "qwen3-vl:4b-instruct" in exc_info.value.message
+        assert exc_info.value.details["finish_reason"] == "length"
+        assert exc_info.value.details["reasoning_chars"] > 0
+    finally:
+        client_think.close()
+
+    client_empty = VlmOcrClient(
+        VlmOcrConfig(base_url="http://localhost:11434/v1", model="qwen3-vl:4b-instruct"),
+        transport=httpx.MockTransport(empty_handler),
+    )
+    try:
+        with pytest.raises(ProviderError, match="VLM 未返回文字"):
+            client_empty.recognize_page(PNG_1PX, 226)
+    finally:
+        client_empty.close()

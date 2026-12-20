@@ -32,7 +32,7 @@ DEFAULT_PROMPT = (
 @dataclass(frozen=True)
 class VlmOcrConfig:
     base_url: str = "http://127.0.0.1:11434/v1"
-    model: str = "qwen3-vl:4b"
+    model: str = "qwen3-vl:4b-instruct"
     api_key: str = "ollama"
     timeout_seconds: float = 180.0
     max_tokens: int = 4096
@@ -158,7 +158,16 @@ class VlmOcrClient:
 
         try:
             body = response.json()
-            content = body["choices"][0]["message"]["content"]
+            choice = body["choices"][0]
+            message = choice["message"]
+            content = message["content"]
+            finish_reason = choice.get("finish_reason")
+            reasoning = (
+                message.get("reasoning")
+                or message.get("reasoning_content")
+                or message.get("thinking")
+                or ""
+            )
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ProviderError(
                 f"VLM 返回格式异常（第 {page_no} 页）",
@@ -167,6 +176,18 @@ class VlmOcrClient:
 
         text = _strip_fences(_content_text(content))
         if not text:
+            reasoning_text = str(reasoning)
+            if reasoning_text.strip() or finish_reason == "length":
+                raise ProviderError(
+                    f"VLM 思考阶段耗尽输出上限（第 {page_no} 页），"
+                    "请换用非思考版视觉模型（如 qwen3-vl:4b-instruct / glm-ocr）或调大上下文上限",
+                    details={
+                        "model": self.config.model,
+                        "page": page_no,
+                        "finish_reason": finish_reason,
+                        "reasoning_chars": len(reasoning_text),
+                    },
+                )
             raise ProviderError(
                 f"VLM 未返回文字（第 {page_no} 页）",
                 details={"model": self.config.model, "page": page_no},

@@ -26,9 +26,15 @@ router = APIRouter()
     response_model=IndexJobRead,
     status_code=status.HTTP_202_ACCEPTED,
 )
-def start_index(file_id: uuid.UUID, db: DbSession) -> IndexJobRead:
+def start_index(
+    file_id: uuid.UUID,
+    db: DbSession,
+    reparse: bool = Query(default=False),
+) -> IndexJobRead:
     """创建知识库索引任务：页面准备、分块、嵌入、打标都由 worker 异步完成。"""
-    return IndexJobRead.model_validate(rag_service.start_job(db, file_id))
+    return IndexJobRead.model_validate(
+        rag_service.start_job(db, file_id, reparse=reparse)
+    )
 
 
 @router.get(

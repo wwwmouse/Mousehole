@@ -115,15 +115,28 @@ class _HeartbeatKeepalive:
 # ---------------------------------------------------------------------------
 
 
-def start_job(session: Session, file_id: uuid.UUID) -> IndexJob:
+def start_job(
+    session: Session,
+    file_id: uuid.UUID,
+    *,
+    reparse: bool = False,
+) -> IndexJob:
     """为文件创建排队任务；页面准备、分块、嵌入都由 worker 完成。"""
     file_row = file_service.get_file(session, file_id)
+    if reparse and file_row.file_type == "pdf":
+        active = repository.active_job(session, file_row.id)
+        if active is not None:
+            raise ConflictError(
+                "该文件已有排队或运行中的索引任务",
+                details={"job_id": str(active.id), "status": active.status},
+            )
+        ocr_service.clear_pages(session, file_row.id)
     job = queue.enqueue(
         session,
         file_id=file_row.id,
         embedding_model=get_settings().rag_embedding_model,
     )
-    logger.info("knowledge job %s queued for file %s", job.id, file_row.id)
+    logger.info("knowledge job %s queued for file %s (reparse=%s)", job.id, file_row.id, reparse)
     return job
 
 
@@ -438,7 +451,11 @@ def _collect_pages(
         return _load_pages(session, file_row)
 
     existing = ocr_service.list_all_pages(session, file_row.id)
-    if existing and ocr_service.active_job(session, file_row.id) is None:
+    if (
+        existing
+        and ocr_service.active_job(session, file_row.id) is None
+        and not ocr_service.needs_reprepare(session, file_row.id, existing)
+    ):
         _apply_page_stats(session, job, existing)
         queue.set_stage(session, job, queue.STAGE_NORMALIZE, worker_id)
         return [(page.page_no, page.text) for page in existing]

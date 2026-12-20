@@ -74,7 +74,7 @@ def test_non_chat_models_are_filtered_from_providers_and_models(
             "base_url": "http://127.0.0.1:11434",
             "models": [
                 "bge-m3:latest",
-                "qwen3-vl:4b",
+                "qwen3-vl:4b-instruct",
                 "nomic-embed-text:latest",
                 "qwen2.5:3b",
                 "gemma4:e4b",
@@ -95,7 +95,7 @@ def test_non_chat_models_are_filtered_from_providers_and_models(
     # 不允许把被过滤的系统模型设为全局默认
     bad_default = client.put(
         "/api/v1/models/default",
-        json={"provider": "ollama", "model": "qwen3-vl:4b"},
+        json={"provider": "ollama", "model": "qwen3-vl:4b-instruct"},
     )
     assert bad_default.status_code == 422
 
