@@ -3,6 +3,34 @@
 > 本文件记录每个版本的用户可见变更。版本号以 [docs/ROADMAP.md](ROADMAP.md) 的版本表为准；v1.0.0 前不打 Git tag。
 > 格式参考 Keep a Changelog；每个阶段的完整规格见 [docs/archive/phase-N/](archive/)。
 
+## [0.9.0] - 2026-12-20
+
+> Phase 10 后续：单循环流式 Agent 重构、供应商特判下沉、前端安全外链/交错流式块/审批防误关，以及挂载级组件测试基线建立（零数据库迁移）。
+
+### Added
+
+- **单循环流式 Agent 决策记录与离线回归测试**：新增 [ADR-0021](adr/0021-single-loop-streaming-agent.md)、[`backend/tests/test_streaming_adapters.py`](../backend/tests/test_streaming_adapters.py)（基于 `httpx.MockTransport` 的 OpenAI SSE 并行多工具分片、DeepSeek 推理/`thinking=False`、Ollama NDJSON 离线夹具）与 [`backend/tests/test_single_loop_chat.py`](../backend/tests/test_single_loop_chat.py)（`work` 无工具单次调用、过渡文本+终答 `\n\n` 拼接、工具轮次耗尽收口、副作用审计不可擦除、架构守卫）。
+- **前端安全外链与交错流式渲染**：`markdown.ts` 在 HTML 转义与行内代码保护后、引用替换前安全渲染 `http://` / `https://` 外链（`target="_blank" rel="noopener noreferrer"`，拦截 `javascript:` / `data:` / `vbscript:` / 相对路径）；`useChatStream` 新增 `streamBlocks`（`text | tool | approval`）与 `hasPendingApproval`；`ChatMessageList` 支持按真实顺序交错渲染过渡文本、工具状态与人工审批卡片（兼容旧调用回退布局）；`ChatPanel` 在审批挂起期间绑定 `window` 的 `beforeunload` 防误关提示。
+- **前端挂载级组件测试基线（+16 项组件测试，Vitest `118 → 138 passed`）**：引入 `@vue/test-utils` 与 `happy-dom`（`vitest.config.ts` 保持默认 `node` 环境，仅组件测试文件开启 `happy-dom`），新增 [`ToolApprovalCard.spec.ts`](../frontend/tests/unit/components/ToolApprovalCard.spec.ts)（6 项）、[`ChatMessageList.spec.ts`](../frontend/tests/unit/components/ChatMessageList.spec.ts)（5 项）与 [`TaskArtifacts.spec.ts`](../frontend/tests/unit/components/TaskArtifacts.spec.ts)（5 项），并扩充 `markdown.spec.ts` 与 `chatStream.spec.ts`。
+
+### Changed
+
+- **统一模型适配器流式事件契约**：`model/adapters.py` 的 `stream_openai`、`stream_ollama` 与 `stream` / `model_service.stream_chat` 统一支持 `tools` 与 `thinking` 参数，并统一产出 `delta | reasoning | tool_call_delta | finish | usage` 事件；下沉 `supports_reasoning_history(config)` 与 `contains_tool_markup(text)` 能力判定至 `adapters.py`（通过 `model/service.py` 暴露）。保留 `complete_*` 供 Artifact 改写与标记恢复使用。
+- **重构 `conversation/chat_turn.py` 为单循环流式编排**：移除所有两段式 `complete_chat` pre-pass、`deepseek` / `ollama` / `openai` 厂商名判断与 `inspect.signature` 反射；所有顶层函数体均控制在 **80 行以内**（最大 74 行）；保留 80 字符原始工具标记缓冲与跨轮次 `"\n\n"` 分隔；`MAX_TOOL_ROUNDS` 用尽后追加 `TOOL_BUDGET_EXHAUSTED_PROMPT` 以 `tools=None` 执行最终流式回答。
+- **`ToolRegistry` 增加供应商无关别名**：新增 `ToolRegistry.function_specs()`（委托既有 `openai_specs()`）。
+- **版本号统一升级至 `0.9.0`**：同步 `backend/app/main.py`、`mcp/client.py`、`url_importer.py`、`frontend/package.json`、`frontend/package-lock.json`、`SettingsView.vue` 及全套 living 文档（无数据库迁移，Alembic head 保持 `u1v2w3x4y5z6`）。
+
+### Fixed
+
+- **防止后续工具轮次异常抹除副作用审计记录**：仅第 1 轮在尚无任何工具/Artifact/Execution 副作用时允许降级到无工具路径并记入 `degraded`；后续轮次异常绝不再调用 `tool_trace.clear()`，显式通过 `error` 事件与日志保留已产生的 `artifacts`、`executions`、`tools` 与 `degraded`。
+
+### Verification
+
+- 后端 SQLite：`304 passed, 62 skipped`（仓库根目录与 `backend/` 双目录均通过，`.test-artifacts` 残留 0）。
+- 后端 PostgreSQL：`62 passed, 304 deselected`（`mousehole_test` 实库运行）。
+- 前端：`vue-tsc --noEmit` 0 错误、`vitest run` `16/16 files, 138 passed`（含 16 项挂载组件测试）、`vite build` 通过（3.65s）。
+- 架构守卫与静态审计：`chat_turn.py` 零厂商/反射关键字、全函数 `< 80` 行；全量 Python AST 静态审计无真实告警（待 GitHub Actions `ruff check` 云端核验）。
+
 ## [0.8.2] - 2026-12-20
 
 > Phase 10 补丁：异步并发事件循环阻塞治理、模型连接池复用、RAG 算法纠偏（剥离硬编码专业词 / 保留 RRF 共识排序）与零依赖检索提速（~3.9×）。

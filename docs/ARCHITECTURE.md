@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — mousehole 系统架构
 
-**文档版本：** v0.8.2（Phase 10 补丁：异步并发治理、RAG 算法纠偏与检索提速）
+**文档版本：** v0.9.0（Phase 10 后续：单循环流式 Agent 重构与前端高风险闭环补齐）
 **状态：** living（长期维护）  
 **最后更新：** 2026-12-20
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
@@ -27,8 +27,8 @@ mousehole 是面向个人用户的 **Local-first AI Workspace**，同时也是**
 
 **已确认的未来扩展缝（未实现，规划见 `ROADMAP.md`）：**
 
-- **交付扩展缝（v0.9.0，未实现）**：Typed Artifact 多形态成果（文档 + 结构化表格/审查清单）与前端 `ArtifactRendererRegistry` 渲染注册表。
-- **场景打包缝（v0.9.0，未实现）**：Skill 2.0 升级为声明式场景包（Manifest），以配置驱动输入槽位、提示词规则、工具白名单与目标成果类型。
+- **交付扩展缝（v0.10.0，未实现）**：Typed Artifact 多形态成果（文档 + 结构化表格/审查清单）与前端 `ArtifactRendererRegistry` 渲染注册表。
+- **场景打包缝（v0.10.0，未实现）**：Skill 2.0 升级为声明式场景包（Manifest），以配置驱动输入槽位、提示词规则、工具白名单与目标成果类型。
 
 **单一事实源：** 表结构以 `backend/app/modules/*/models.py` + `backend/alembic/versions/` 为准；API 以 FastAPI 路由/OpenAPI 为准；界面以 `frontend/src` 为准。
 
@@ -341,10 +341,14 @@ flowchart TD
     L --> M
     K --> M
     M --> N{"mode == work?"}
-    N -->|chat| O["model/service.py::stream_chat<br/>流式生成回答"]
-    N -->|work| P["model/service.py::complete_chat<br/>工具 pre-pass（最多 4 轮）"]
-    P --> O
-    O --> CIT["conversation/citations.py::extract_citations<br/>提取并校验 [S#]"]
+    N -->|chat| O["model/service.py::stream_chat<br/>单次流式生成回答"]
+    N -->|work| P["model/service.py::stream_chat<br/>单循环流式（含 tools，最多 4 轮）"]
+    P -->|tool_call_delta| T["ToolRegistry 执行 / 人工审批<br/>回填 tool 结果"]
+    T --> P
+    P -->|预算耗尽| B["追加收口 system 提示<br/>tools=None 终答"]
+    P -->|无工具调用| CIT["conversation/citations.py::extract_citations<br/>提取并校验 [S#]"]
+    B --> CIT
+    O --> CIT
     CIT --> R["conversation/service.py::append_message<br/>保存消息 + SSE"]
 ```
 
@@ -584,9 +588,9 @@ api/v1
 
 ### 8.6 基线测试
 
-- SQLite：**296 passed**（`pytest -q -m "not postgres"`，支持从仓库根目录与 `backend/` 双目录运行，`DATA_DIR/STORAGE_DIR` 全局隔离且会话结束自动清理 `.test-artifacts`；含并发非阻塞与连接池测试）。
+- SQLite：**304 passed**（`pytest -q -m "not postgres"`，支持从仓库根目录与 `backend/` 双目录运行，`DATA_DIR/STORAGE_DIR` 全局隔离且会话结束自动清理 `.test-artifacts`；含单循环流式、离线多供应商夹具、并发非阻塞与连接池测试）。
 - Postgres：**62 passed**（需要一次性测试库；`TEST_DATABASE_URL=... pytest -q -m postgres`，已接入 `.github/workflows/ci.yml` 独立 `postgres:16-alpine` 容器实跑）。
-- 前端：单元测试 **118 passed**（Vitest 13 个文件）、`vue-tsc` + `vite build` 通过、Playwright E2E 核心闭环通过（3 passed；Mock API）。
+- 前端：单元测试与组件测试 **138 passed**（Vitest 16 个文件，含 16 项 `@vue/test-utils` + `happy-dom` 挂载级组件测试）、`vue-tsc` + `vite build` 通过、Playwright E2E 核心闭环通过（3 passed；Mock API）。
 - 检索性能基线（`scripts/bench_rag_retrieval.py`，dims=1024，不含 Ollama 网络与 DB 传输）：1k 切片 P95 **`27.52ms`**、5k 切片 P95 **`114.42ms`**、10k 切片 P95 **`233.57ms`**（相对纯 Python 旧版提速 ~3.9×，个人规模下暂无需引入 `pgvector`）。
 - 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期与块类型约束、UI 原语与 Markdown/Diff/引文定位）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py`、`tests/unit/ui.spec.ts`、`tests/unit/markdown.spec.ts`、`tests/unit/citation.spec.ts`、`tests/unit/documentLocator.spec.ts` 是示例。
 

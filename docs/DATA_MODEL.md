@@ -1,6 +1,6 @@
 # DATA_MODEL.md — mousehole 数据模型
 
-**文档版本：** v0.8.2（Phase 10 补丁：异步并发治理、RAG 算法纠偏与检索提速，无表结构变更）
+**文档版本：** v0.9.0（Phase 10 后续：单循环流式 Agent 重构与前端高风险闭环补齐，无表结构变更）
 **状态：** living（长期维护）  
 **最后更新：** 2026-12-20
 **定位：** 核心实体、关系、不变量、删除规则与迁移策略。**字段级定义以 `backend/app/modules/*/models.py` 和 `backend/alembic/versions/` 为准**，本文不复制完整字段表。  

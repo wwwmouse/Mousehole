@@ -1,7 +1,7 @@
 # ROADMAP.md — mousehole 演进路线
 
-**文档版本：** v0.8.2（Phase 10 补丁：异步并发治理、RAG 算法纠偏与检索提速）
-**状态：** v0.8.2（Phase 10 补丁）已交付；在 v0.8.1 基础上彻底消除 Chat/Execution RAG 与 `read_task_file` 事件循环阻塞、复用模型 `httpx.AsyncClient` 连接池、剥离 `rag/query.py` 领域硬编码并修复 `retriever → reranker` 丢弃 RRF 问题，借助 `math.sumprod` + 词法预编译实现 10k×1024 维混合检索 3.9× 提速（P95 `233.57ms`）；15 条固定评测 Recall@20 86.7%、context recall 93.3%（v0.5.1 基线）
+**文档版本：** v0.9.0（Phase 10 后续：单循环流式 Agent 重构与前端高风险闭环补齐）
+**状态：** v0.9.0 已交付；在 v0.8.2 基础上将对话编排重构为单循环流式工具调用（统一 `model/adapters.py` 流式事件契约、供应商特判下沉、顶层函数 `< 80` 行、工具预算耗尽收口、副作用审计不可擦除），补齐前端安全外链、交错 `streamBlocks` 渲染、审批挂起 `beforeunload` 防护及 `@vue/test-utils` + `happy-dom` 挂载级组件测试基线（零数据库迁移）
 **定位：** 只写「接下来做什么」与「已交付阶段的一句话结果」。完整阶段规格见 `docs/archive/phase-N/`，决策理由见 `docs/adr/`，每版变更见 `docs/CHANGELOG.md`。
 
 ---
@@ -40,7 +40,8 @@ mousehole 既是面向个人用户的 **Local-first AI Workspace**，也是一�
 | `v0.8.0` | Phase 10 | 外部连接能力（MCP Client） | 零依赖标准 MCP（2025-03-26）Client（Streamable HTTP / `stdio`）、侧边栏「工具库（`/tools`）」、逐工具三级信任策略、统一动态 `ToolRegistry`、对话内嵌人工审批卡片与输入框外部工具开关 | `3f9f229` | 已完成 |
 | `v0.8.1` | Phase 10 补丁 | 稳定基线、CI 与 MCP 安全止血 | 测试全局 `DATA_DIR/STORAGE_DIR` 隔离与 `.test-artifacts` 自动清理、移除 `get_settings()` 建目录副作用、MCP `stdio` env 白名单 / 并发排空 `stderr` / Streamable HTTP 真流式 SSE / 审批跨线程安全修复、工具非法 JSON 显式报错、依赖与日志卫生收敛、GitHub Actions CI（含 PG 62 用例）与 `pyproject.toml` | `9993852` | 已完成 |
 | `v0.8.2` | Phase 10 补丁 | 异步并发治理与 RAG 算法/性能提速 | Chat/Execution RAG 与 `read_task_file` 移出事件循环、模型 `httpx.AsyncClient` 连接池复用、`rag/query.py` 剥离硬编码改为通用对比拆分、RRF 共识透传至 `reranker` 与比例 QA 提权、`math.sumprod` + 词法预编译（10k 切片 P95 `233.57ms`，3.9× 提速）与基准脚本 | `e3ebfba` | 已完成 |
-| `v0.9.0` | Phase 11 | 脚手架扩展体系 | Typed Artifact（文档 + 结构化表格/审查清单与前端渲染注册表）、Skill 2.0 升级为声明式场景包（Manifest）、2 个轻量官方示例包验证扩展接口 | — | 候选 |
+| `v0.9.0` | Phase 10 后续 | 单循环流式 Agent 与前端闭环 | 统一 `model/adapters.py` 流式 `tool_call_delta` 契约与厂商能力判定下沉、`chat_turn.py` 单循环流式重构（函数 `< 80` 行、预算收口、副作用审计不可擦除）、前端安全外链 / 交错 `streamBlocks` / 审批 `beforeunload` 防护、16 项挂载组件测试基线（零 DB 迁移） | `b7b43c9` | 已完成 |
+| `v0.10.0` | Phase 11 | 脚手架扩展体系 | Typed Artifact（文档 + 结构化表格/审查清单与前端渲染注册表）、Skill 2.0 升级为声明式场景包（Manifest）、2 个轻量官方示例包验证扩展接口 | — | 候选 |
 | `v1.0.0` | Phase 12 | 基座工程化收口 | 整项目便携导出（反数据锁定）、模型与 MCP 一键健康诊断面板、「基于 mousehole 搭建新场景」开发者手册（自 v1.0.0 起正式打 Git tag） | — | 候选 |
 
 > v0.5.1（Phase 7 补丁）、v0.6.1（Phase 8 补丁）与 v0.8.1 / v0.8.2（Phase 10 补丁）分别沿用对应阶段主题；补丁明细见 [CHANGELOG](CHANGELOG.md)。
@@ -67,7 +68,7 @@ mousehole 既是面向个人用户的 **Local-first AI Workspace**，也是一�
 
 > 明确非目标：不演进为自主编写/修改本地代码的 Coding Agent，也不建设可视化拖拽 DAG 工作流编排器。
 
-- **Phase 11 脚手架扩展体系（v0.9.0，候选）**：引入 Typed Artifact（在文档型之外支持结构化表格/审查清单及前端 `ArtifactRendererRegistry` 渲染扩展点），将 Skill 2.0 升级为声明式场景包（Manifest），并附带 2 个轻量官方示例包作为扩展契约验收。
+- **Phase 11 脚手架扩展体系（v0.10.0，候选）**：引入 Typed Artifact（在文档型之外支持结构化表格/审查清单及前端 `ArtifactRendererRegistry` 渲染扩展点），将 Skill 2.0 升级为声明式场景包（Manifest），并附带 2 个轻量官方示例包作为扩展契约验收。
 - **Phase 12 基座工程化收口（v1.0.0，候选）**：整项目便携导出（原文件 + 全部 Artifact 版本 + 引用索引，反数据锁定）、模型与 MCP 一键健康诊断面板、「基于 mousehole 搭建垂直场景」开发者手册；从 v1.0.0 起按约定正式打 Git tag。
 - **可选按需增强**：DOCX / PDF 导出、重排模型（reranker）、只读 MCP Server 对外暴露知识库、本地目录监听增量同步。
 
