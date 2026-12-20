@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — mousehole 系统架构
 
-**文档版本：** v0.8.1（Phase 10 补丁：稳定基线、CI 门禁与 MCP 安全止血）
+**文档版本：** v0.8.2（Phase 10 补丁：异步并发治理、RAG 算法纠偏与检索提速）
 **状态：** living（长期维护）  
 **最后更新：** 2026-12-20
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
@@ -422,9 +422,9 @@ v0.5.0 起，索引任务由 `rag/worker.py::_claim` 通过 `rag/queue.py::claim
 - 目标 800 字、最小 200 字、原子硬上限 4000 字、兜底重叠 80 字；真实表格/代码/公式不内部截断，PDF 表格页按行切到 900 字。
 - 任务状态 `pending → running → completed / failed / cancelled`，阶段 `queued → prepare_pages → normalize → chunk → embed → done`；PostgreSQL 用 `FOR UPDATE SKIP LOCKED` 领取。
 - 重索引只重建自动切片（`chunk_kind=auto && !is_manual`）；人工切片与 QA 补丁保留，编辑切片由 `chunk_service.py` 先重嵌入再落库。
-- 召回为混合检索：向量（bge-m3 余弦）与独立词法通道（精确字母数字 token + 中文 bigram）各自排序，经 RRF（k 默认 60，可由 `RAG_RRF_K` 调整）融合后取 top20；词法只对 score>0 的块排序。
-- 重排 `rag/reranker.py` → 邻页扩展 `rag/context.py`；QA 补丁加权，上下文标记「人工补丁」。
-- Execution 复用同一套 RAG 上下文；未索引时回退全文/摘要 Pipeline。
+- 召回为混合检索：向量（bge-m3 余弦，采用 Python C 层 `math.sumprod` 与模长预计算）与独立词法通道（`_CompiledLexicalQuery` 预编译精确字母数字 token + 中文 bigram）各自排序，多子查询向量权重按 `1/M` 归一后与词法通道经 RRF（k 默认 60，可由 `RAG_RRF_K` 调整）融合取 top20 并透传 `rrf_score`；词法只对 score>0 的块排序。
+- 重排 `rag/reranker.py` 保留 RRF 共识排序并对人工 QA 补丁按比例提权（`× 1.15`）→ 邻页扩展 `rag/context.py`，上下文标记「人工补丁」；Chat/Execution 的同步 RAG 检索与 `read_task_file` 大文档解析均在 `asyncio.to_thread` 独立会话中执行，不阻塞事件循环。
+- Execution 复用同一套 RAG 上下文；未索引时回退全文/摘要 Pipeline；模型适配器 `model/adapters.py` 按事件循环复用共享 `httpx.AsyncClient` 连接池并在应用关闭时回收。
 
 #### 5.2.4 Execution：确定性运行
 
@@ -584,9 +584,10 @@ api/v1
 
 ### 8.6 基线测试
 
-- SQLite：**286 passed**（`pytest -q -m "not postgres"`，支持从仓库根目录与 `backend/` 双目录运行，`DATA_DIR/STORAGE_DIR` 全局隔离且会话结束自动清理 `.test-artifacts`）。
+- SQLite：**296 passed**（`pytest -q -m "not postgres"`，支持从仓库根目录与 `backend/` 双目录运行，`DATA_DIR/STORAGE_DIR` 全局隔离且会话结束自动清理 `.test-artifacts`；含并发非阻塞与连接池测试）。
 - Postgres：**62 passed**（需要一次性测试库；`TEST_DATABASE_URL=... pytest -q -m postgres`，已接入 `.github/workflows/ci.yml` 独立 `postgres:16-alpine` 容器实跑）。
 - 前端：单元测试 **118 passed**（Vitest 13 个文件）、`vue-tsc` + `vite build` 通过、Playwright E2E 核心闭环通过（3 passed；Mock API）。
+- 检索性能基线（`scripts/bench_rag_retrieval.py`，dims=1024，不含 Ollama 网络与 DB 传输）：1k 切片 P95 **`27.52ms`**、5k 切片 P95 **`114.42ms`**、10k 切片 P95 **`233.57ms`**（相对纯 Python 旧版提速 ~3.9×，个人规模下暂无需引入 `pgvector`）。
 - 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期与块类型约束、UI 原语与 Markdown/Diff/引文定位）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py`、`tests/unit/ui.spec.ts`、`tests/unit/markdown.spec.ts`、`tests/unit/citation.spec.ts`、`tests/unit/documentLocator.spec.ts` 是示例。
 
 ---

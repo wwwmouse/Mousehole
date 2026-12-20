@@ -2,7 +2,7 @@
 
 > 面向个人用户的 **Local-first AI Workspace**：把资料、任务、执行过程和成果沉淀在同一个持续存在的工作空间里；同时定位为「强主张内核 + 薄扩展缝」的可扩展 AI 工作台基座，既可开箱自用，也可快速孵化垂直 AI 应用场景。
 
-**状态：v0.8.1 已交付（Phase 10「外部连接能力 · MCP Client」+ 稳定基线与安全止血补丁）：零依赖标准 MCP Client（Streamable HTTP 真流式 SSE / `stdio` 最小环境白名单）、侧边栏「工具库（`/tools`）」、统一动态 `ToolRegistry`、对话流内嵌人工审批卡片、Artifact 画布与版本 Diff、引用原句置顶直达，以及覆盖 SQLite / PostgreSQL 62 用例 / 前端的 GitHub Actions CI。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)，变更记录见 [CHANGELOG](docs/CHANGELOG.md)。
+**状态：v0.8.2 已交付（Phase 10「外部连接能力 · MCP Client」+ 稳定基线与并发/RAG 提速补丁）：零依赖标准 MCP Client（Streamable HTTP 真流式 SSE / `stdio` 最小环境白名单）、侧边栏「工具库（`/tools`）」、统一动态 `ToolRegistry`、对话流内嵌人工审批卡片、非阻塞异步 RAG 与 ~3.9× 混合检索提速（10k 切片 P95 234ms）、Artifact 画布与版本 Diff、引用原句置顶直达，以及覆盖 SQLite / PostgreSQL 62 用例 / 前端的 GitHub Actions CI。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)，变更记录见 [CHANGELOG](docs/CHANGELOG.md)。
 
 ## 核心闭环
 
@@ -106,7 +106,7 @@ docker compose up -d
 
 ```powershell
 # 后端（SQLite 快测支持从仓库根目录或 backend/ 运行 + Postgres 集成）
-.\backend\.venv\Scripts\python.exe -m pytest -q -m "not postgres"   # 当前 286 passed（根路径与 backend/ 均支持）
+.\backend\.venv\Scripts\python.exe -m pytest -q -m "not postgres"   # 当前 296 passed（根路径与 backend/ 均支持）
 cd backend
 $env:TEST_DATABASE_URL="postgresql+pg8000://mousehole:mousehole@localhost:5433/mousehole_test"
 .\.venv\Scripts\python.exe -m pytest -q -m postgres                 # 当前 62 passed

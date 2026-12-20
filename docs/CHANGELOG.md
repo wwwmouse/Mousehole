@@ -3,6 +3,37 @@
 > 本文件记录每个版本的用户可见变更。版本号以 [docs/ROADMAP.md](ROADMAP.md) 的版本表为准；v1.0.0 前不打 Git tag。
 > 格式参考 Keep a Changelog；每个阶段的完整规格见 [docs/archive/phase-N/](archive/)。
 
+## [0.8.2] - 2026-12-20
+
+> Phase 10 补丁：异步并发事件循环阻塞治理、模型连接池复用、RAG 算法纠偏（剥离硬编码专业词 / 保留 RRF 共识排序）与零依赖检索提速（~3.9×）。
+
+### Added
+
+- **可复现 RAG 混合检索基准脚本**：新增 [`scripts/bench_rag_retrieval.py`](../scripts/bench_rag_retrieval.py)，合成 `1k / 5k / 10k` × `1024` 维切片数据对比旧版纯 Python 与优化实现的 P50 / P95 耗时，并强校验两者 Top-20 排序完全一致。
+- **异步非阻塞与 RAG 算法回归测试（+10 项，SQLite 286 → 296 passed）**：新增 [`backend/tests/test_async_nonblocking.py`](../backend/tests/test_async_nonblocking.py)（Chat RAG、Execution RAG 与 `read_task_file` 模拟 400–450ms 耗时期间并发探测 `/api/v1/health` 最大延迟 `< 100ms`，以及 `httpx.AsyncClient` 复用与回收测试），并在 `test_rag_query.py`、`test_rag_retriever.py` 补齐跨领域对比拆句、零硬编码守卫、RRF 重排保序、QA 比例提权、多查询词法平衡与 `math.sumprod` 精度测试。
+
+### Changed
+
+- **三条核心异步路径彻底移出事件循环**：
+  - Chat RAG：`api/v1/chat.py` 透传 `session_factory` 至 `prepare_chat_turn` → `build_file_context_async`，在 `asyncio.to_thread` 内打开独立短会话执行 `_try_rag_context`；
+  - Execution RAG：`execution/pipeline.py` 将 `rag_service.build_execution_context` 移入 `asyncio.to_thread`（独立会话 + 按 `task.id` 加载）；
+  - 内置工具 `read_task_file`：`conversation/tools.py` 将未命中页文本时的读盘与文档解析移入带超时保护的 `asyncio.to_thread`。
+- **模型适配器连接池复用**：`model/adapters.py` 改为按当前运行事件循环复用共享 `httpx.AsyncClient`（避免每轮重建 TLS 连接，且兼容多事件循环测试），并通过 `model/service.py::shutdown()` 在 `main.py` `lifespan` 关闭阶段优雅回收。
+- **RAG 零依赖检索提速（~3.9×）**：`rag/retriever.py` 改用 Python 3.14 C 层 `math.sumprod` 并预计算 query 与分片向量模长，同时新增 `_CompiledLexicalQuery` 预编译词法查询、对中文 2-gram 直接走 C 层子串匹配（数学完全等价，避免为每片构建 bigram 集合）。实测 1k / 5k / 10k × 1024 维 P95 分别由 `94.82ms / 444.01ms / 904.83ms` 降至 **`27.52ms / 114.42ms / 233.57ms`**（满足 1 万切片 `< 300ms` 目标，暂无需引入 `pgvector`）。
+- **版本号统一升级至 `0.8.2`**：同步 `backend/app/main.py`、`mcp/client.py`、`url_importer.py`、`frontend/package.json`、`SettingsView.vue` 及全套文档。
+
+### Fixed
+
+- **剥离 RAG 查询层领域硬编码**：移除 `rag/query.py` 中遗留的计算机学院 6 个专业名与「培养方案」拼接硬编码，改为领域无关的通用对比问句拆分（识别常见对比词与并列连词，跨技术/财报/规章等任意领域均适用）。
+- **修复 RRF 排序被 `reranker` 覆写与多查询词法稀释**：`RetrievedChunk` 透传 `rrf_score`；多子查询向量 RRF 权重按 `1/M` 归一以与词法通道 1:1 平衡；`rag/reranker.py` 在存在 `rrf_score` 时保留 RRF 共识排序，并将人工 `qa` 补丁改为比例提权（`× 1.15`），避免无关低分 QA 靠绝对加权压过 Top-1（旧无 `rrf_score` 调用保持兼容）。
+
+### Verification
+
+- 后端 SQLite：`296 passed, 0 warnings`（仓库根目录与 `backend/` 双目录均通过，`.test-artifacts` 残留 0）。
+- 后端 PostgreSQL：`62 passed, 0 skipped`（`mousehole_test` 实库运行）。
+- 前端：`vue-tsc --noEmit` 0 错误、`vitest run` `118 passed`、`vite build` 通过；`uvicorn` `/api/v1/health` 返回 `0.8.2`；全量 Python AST 静态审计 0 告警。
+- 检索基准（`scripts/bench_rag_retrieval.py --runs 5`，dims=1024）：1k P95 `27.52ms`（3.88×）、5k P95 `114.42ms`（3.92×）、10k P95 `233.57ms`（3.90×）。
+
 ## [0.8.1] - 2026-12-20
 
 > Phase 10「外部连接能力（MCP Client）」补丁：稳定基线、测试隔离与 CI 门禁、MCP 安全/协议止血与审批跨线程安全修复。
@@ -263,3 +294,4 @@
 | v0.7.0 | 2026-12-17 | `6d7dd0b` |
 | v0.8.0 | 2026-12-19 | `3f9f229` |
 | v0.8.1 | 2026-12-20 | `9993852` |
+| v0.8.2 | 2026-12-20 | `e3ebfba` |
