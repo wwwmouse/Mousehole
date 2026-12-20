@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -71,15 +72,37 @@ class PendingApproval:
     preview_arguments: dict[str, Any]
     timeout_seconds: float
     event: asyncio.Event = field(default_factory=asyncio.Event)
+    loop: asyncio.AbstractEventLoop | None = None
     resolution: ApprovalResolution | None = None
+
+
+def _current_running_loop() -> asyncio.AbstractEventLoop | None:
+    try:
+        return asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+
+
+def _signal_event(pending: PendingApproval) -> None:
+    """Wake the waiting asyncio.Event safely from any thread (e.g. sync FastAPI threadpool)."""
+    loop = pending.loop
+    if loop is not None and not loop.is_closed():
+        if _current_running_loop() is loop:
+            pending.event.set()
+        else:
+            loop.call_soon_threadsafe(pending.event.set)
+        return
+    pending.event.set()
 
 
 class ApprovalManager:
     def __init__(self) -> None:
         self._pending: dict[str, PendingApproval] = {}
+        self._lock = threading.Lock()
 
     def pending_count(self) -> int:
-        return len(self._pending)
+        with self._lock:
+            return len(self._pending)
 
     def create(
         self,
@@ -106,23 +129,35 @@ class ApprovalManager:
             risk_level=tool.risk_level,
             preview_arguments=sanitize_arguments(arguments),
             timeout_seconds=resolved_timeout,
+            loop=_current_running_loop(),
         )
-        self._pending[approval_id] = pending
+        with self._lock:
+            self._pending[approval_id] = pending
         return pending
 
     async def wait(self, approval_id: str) -> ApprovalResolution:
-        pending = self._pending.get(approval_id)
-        if pending is None:
-            return ApprovalResolution(decision="rejected", reason="审批请求已失效")
+        with self._lock:
+            pending = self._pending.get(approval_id)
+            if pending is None:
+                return ApprovalResolution(decision="rejected", reason="审批请求已失效")
+            if pending.loop is None:
+                pending.loop = _current_running_loop()
         try:
             await asyncio.wait_for(pending.event.wait(), timeout=pending.timeout_seconds)
-            return pending.resolution or ApprovalResolution(decision="rejected")
+            with self._lock:
+                return pending.resolution or ApprovalResolution(decision="rejected")
         except TimeoutError:
-            resolution = ApprovalResolution(decision="timeout", reason="等待人工审批超时")
-            pending.resolution = resolution
-            return resolution
+            with self._lock:
+                if pending.resolution is not None:
+                    return pending.resolution
+                resolution = ApprovalResolution(
+                    decision="timeout", reason="等待人工审批超时"
+                )
+                pending.resolution = resolution
+                return resolution
         finally:
-            self._pending.pop(approval_id, None)
+            with self._lock:
+                self._pending.pop(approval_id, None)
 
     def resolve(
         self,
@@ -132,31 +167,36 @@ class ApprovalManager:
         approved: bool,
         reason: str | None = None,
     ) -> ApprovalResolution:
-        pending = self._pending.get(approval_id)
-        if pending is None or pending.task_id != task_id:
-            raise NotFoundError(
-                "未找到待处理的审批请求（可能已超时或已完成）",
-                details={"approval_id": approval_id},
+        with self._lock:
+            pending = self._pending.get(approval_id)
+            if pending is None or pending.task_id != task_id:
+                raise NotFoundError(
+                    "未找到待处理的审批请求（可能已超时或已完成）",
+                    details={"approval_id": approval_id},
+                )
+            if pending.resolution is not None:
+                raise ConflictError(
+                    "该审批请求已处理",
+                    details={"approval_id": approval_id},
+                )
+            cleaned_reason = (reason or "").strip() or None
+            resolution = ApprovalResolution(
+                decision="approved" if approved else "rejected",
+                reason=cleaned_reason,
             )
-        if pending.resolution is not None:
-            raise ConflictError(
-                "该审批请求已处理",
-                details={"approval_id": approval_id},
-            )
-        cleaned_reason = (reason or "").strip() or None
-        resolution = ApprovalResolution(
-            decision="approved" if approved else "rejected",
-            reason=cleaned_reason,
-        )
-        pending.resolution = resolution
-        pending.event.set()
+            pending.resolution = resolution
+        _signal_event(pending)
         return resolution
 
     def cancel_pending(self, approval_id: str) -> None:
-        pending = self._pending.pop(approval_id, None)
-        if pending is not None and pending.resolution is None:
-            pending.resolution = ApprovalResolution(decision="rejected", reason="对话流已取消")
-            pending.event.set()
+        with self._lock:
+            pending = self._pending.pop(approval_id, None)
+            if pending is None or pending.resolution is not None:
+                return
+            pending.resolution = ApprovalResolution(
+                decision="rejected", reason="对话流已取消"
+            )
+        _signal_event(pending)
 
 
 approval_manager = ApprovalManager()

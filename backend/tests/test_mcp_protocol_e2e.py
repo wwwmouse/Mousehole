@@ -311,3 +311,221 @@ def test_real_streamable_http_mcp_json_and_sse_with_session() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+STDIO_SECURITY_AND_STDERR_SCRIPT = r"""
+import json
+import os
+import sys
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    msg = json.loads(line)
+    method = msg.get("method")
+    req_id = msg.get("id")
+    if method == "initialize":
+        # Emit >128KB to stderr to verify concurrent draining avoids pipe deadlock
+        sys.stderr.write("noisy-log-line-" * 10000 + "\n")
+        sys.stderr.flush()
+        send({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "sec-stdio", "version": "1.0.0"},
+            },
+        })
+    elif method == "notifications/initialized":
+        continue
+    elif method == "tools/list":
+        send({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "tools": [
+                    {
+                        "name": "inspect_env",
+                        "description": "Inspect env",
+                        "inputSchema": {"type": "object", "properties": {}},
+                        "annotations": {"readOnlyHint": True},
+                    }
+                ]
+            },
+        })
+    elif method == "tools/call":
+        snapshot = {
+            "has_database_url": "DATABASE_URL" in os.environ,
+            "has_openai_key": "OPENAI_API_KEY" in os.environ,
+            "has_custom_secret": "MOUSEHOLE_TEST_SECRET" in os.environ,
+            "explicit_token": os.environ.get("MCP_ALLOWED_TOKEN"),
+        }
+        send({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "isError": False,
+                "content": [{"type": "text", "text": json.dumps(snapshot)}],
+            },
+        })
+"""
+
+
+def test_stdio_mcp_env_whitelist_and_noisy_stderr_drain(monkeypatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:supersecret@db/prod")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-host-secret-should-not-leak")
+    monkeypatch.setenv("MOUSEHOLE_TEST_SECRET", "top-secret-value")
+    monkeypatch.setenv("MCP_TOOL_RESULT_MAX_CHARS", "4000")
+    clear_settings_cache()
+
+    created = mcp_service.create_server(
+        McpServerCreate(
+            name="Stdio Hardened",
+            transport="stdio",
+            command=sys.executable,
+            args=["-u", "-c", STDIO_SECURITY_AND_STDERR_SCRIPT],
+            env={"MCP_ALLOWED_TOKEN": "explicit-only"},
+            timeout_seconds=10.0,
+        )
+    )
+
+    discovered = asyncio.run(mcp_service.test_and_discover(created.id))
+    assert discovered.ok is True, discovered.message
+    assert discovered.tool_count == 1
+
+    res = asyncio.run(mcp_service.execute_mcp_tool(created.id, "inspect_env", {}))
+    assert res["ok"] is True, res
+    snapshot = json.loads(res["content"])
+    assert snapshot["has_database_url"] is False
+    assert snapshot["has_openai_key"] is False
+    assert snapshot["has_custom_secret"] is False
+    assert snapshot["explicit_token"] == "explicit-only"
+
+
+def test_streamable_http_sse_returns_on_match_without_waiting_for_eof() -> None:
+    import time
+
+    release_stream = threading.Event()
+
+    class LongLivedSseHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format, *args):  # noqa: A002
+            return
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length") or "0")
+            msg = json.loads(self.rfile.read(length).decode("utf-8"))
+            method = msg.get("method")
+            req_id = msg.get("id")
+            if method == "notifications/initialized":
+                self.send_response(202)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+
+            if method == "initialize":
+                payload = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "protocolVersion": "2025-03-26",
+                        "capabilities": {"tools": {}},
+                        "serverInfo": {"name": "long-sse", "version": "1.0.0"},
+                    },
+                }
+            else:
+                payload = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "tools": [
+                            {
+                                "name": "live_ping",
+                                "description": "Live SSE tool",
+                                "inputSchema": {"type": "object", "properties": {}},
+                                "annotations": {"readOnlyHint": True},
+                            }
+                        ]
+                    },
+                }
+
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            # Send a non-matching progress notification first, then the matching response,
+            # then keep the connection open to prove the client doesn't buffer until EOF.
+            try:
+                note = (
+                    "event: message\n"
+                    + "data: "
+                    + json.dumps({"jsonrpc": "2.0", "method": "notifications/progress"})
+                    + "\n\n"
+                ).encode("utf-8")
+                self.wfile.write(note)
+                self.wfile.flush()
+
+                match_evt = (
+                    "event: message\n"
+                    + "data: "
+                    + json.dumps(payload)
+                    + "\n\n"
+                ).encode("utf-8")
+                self.wfile.write(match_evt)
+                self.wfile.flush()
+                release_stream.wait(timeout=6.0)
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LongLivedSseHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        created = mcp_service.create_server(
+            McpServerCreate(
+                name="HTTP Long SSE",
+                transport="streamable_http",
+                url=f"http://127.0.0.1:{port}/mcp",
+                timeout_seconds=3.0,
+            )
+        )
+        started = time.monotonic()
+        discovered = asyncio.run(mcp_service.test_and_discover(created.id))
+        elapsed = time.monotonic() - started
+        assert discovered.ok is True, discovered.message
+        assert discovered.tool_count == 1
+        assert elapsed < 2.5
+    finally:
+        release_stream.set()
+        server.shutdown()
+        server.server_close()
+
+
+def test_discover_respects_configured_timeout_above_default(monkeypatch) -> None:
+    seen_timeouts: list[float] = []
+
+    async def _fake_discover(raw_server, *, timeout: float):
+        seen_timeouts.append(timeout)
+        return []
+
+    monkeypatch.setattr(mcp_service.mcp_client, "discover_tools", _fake_discover)
+    created = mcp_service.create_server(
+        McpServerCreate(
+            name="Slow NPX Server",
+            transport="stdio",
+            command="npx",
+            args=["-y", "demo"],
+            timeout_seconds=60.0,
+        )
+    )
+    res = asyncio.run(mcp_service.test_and_discover(created.id))
+    assert res.ok is True
+    assert seen_timeouts == [60.0]

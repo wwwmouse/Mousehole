@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+from collections import deque
 from typing import Any
 
 import httpx
@@ -17,9 +18,64 @@ from app.core.logging import redact
 from app.modules.mcp.schemas import validate_mcp_http_url
 
 MCP_PROTOCOL_VERSION = "2025-03-26"
-CLIENT_INFO = {"name": "mousehole", "version": "0.8.0"}
+CLIENT_INFO = {"name": "mousehole", "version": "0.8.1"}
 MAX_LIST_PAGES = 20
 _STDERR_SNIPPET_LIMIT = 400
+_STDERR_RING_MAX_BYTES = 4_096
+
+# 仅透传子进程运行所需的最小系统环境变量，绝不把后端 DATABASE_URL / API Key 等敏感变量
+# 泄漏给第三方 MCP stdio 子进程；用户显式配置的 server.env 会额外叠加。
+_STDIO_SAFE_ENV_KEYS = frozenset(
+    {
+        "PATH",
+        "PATHEXT",
+        "SYSTEMROOT",
+        "SYSTEMDRIVE",
+        "WINDIR",
+        "COMSPEC",
+        "HOME",
+        "USERPROFILE",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "TMP",
+        "TEMP",
+        "TMPDIR",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "PROGRAMDATA",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "TERM",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "NODE_EXTRA_CA_CERTS",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+        "PYTHONIOENCODING",
+        "PYTHONUTF8",
+        "VIRTUAL_ENV",
+    }
+)
+
+
+def _build_stdio_env(extra_env: dict[str, Any] | None) -> dict[str, str]:
+    """Construct a minimal, secret-free environment for stdio MCP subprocesses."""
+    env: dict[str, str] = {
+        key: value
+        for key, value in os.environ.items()
+        if key.upper() in _STDIO_SAFE_ENV_KEYS
+    }
+    for key, value in (extra_env or {}).items():
+        cleaned_k = str(key).strip()
+        if not cleaned_k:
+            continue
+        if os.name == "nt":
+            for existing_k in [k for k in env if k.upper() == cleaned_k.upper()]:
+                env.pop(existing_k, None)
+        env[cleaned_k] = str(value)
+    return env
 
 
 class McpProtocolError(Exception):
@@ -120,38 +176,38 @@ def _extract_result(message: dict[str, Any]) -> Any:
     return message["result"]
 
 
+def _match_sse_payload(data_lines: list[str], request_id: int) -> dict[str, Any] | None:
+    if not data_lines:
+        return None
+    payload = "\n".join(data_lines).strip()
+    data_lines.clear()
+    if not payload or payload == "[DONE]":
+        return None
+    try:
+        obj = json.loads(payload)
+    except json.JSONDecodeError:
+        return None
+    if isinstance(obj, dict) and obj.get("id") == request_id:
+        return obj
+    if isinstance(obj, list):
+        for item in obj:
+            if isinstance(item, dict) and item.get("id") == request_id:
+                return item
+    return None
+
+
 def _parse_sse_for_id(raw_text: str, request_id: int) -> dict[str, Any] | None:
     """Parse SSE text and locate the JSON-RPC response matching request_id."""
     data_lines: list[str] = []
-
-    def _flush() -> dict[str, Any] | None:
-        if not data_lines:
-            return None
-        payload = "\n".join(data_lines).strip()
-        data_lines.clear()
-        if not payload or payload == "[DONE]":
-            return None
-        try:
-            obj = json.loads(payload)
-        except json.JSONDecodeError:
-            return None
-        if isinstance(obj, dict) and obj.get("id") == request_id:
-            return obj
-        if isinstance(obj, list):
-            for item in obj:
-                if isinstance(item, dict) and item.get("id") == request_id:
-                    return item
-        return None
-
     for line in raw_text.splitlines():
         if line == "":
-            found = _flush()
+            found = _match_sse_payload(data_lines, request_id)
             if found is not None:
                 return found
             continue
         if line.startswith("data:"):
             data_lines.append(line[5:].lstrip())
-    return _flush()
+    return _match_sse_payload(data_lines, request_id)
 
 
 class _StreamableHttpSession:
@@ -214,36 +270,59 @@ class _StreamableHttpSession:
         payload: dict[str, Any] = {"jsonrpc": "2.0", "id": req_id, "method": method}
         if params is not None:
             payload["params"] = params
-        resp = await self.client.post(self.url, headers=self._headers(), json=payload)
-        resp.raise_for_status()
-        new_sid = resp.headers.get("mcp-session-id")
-        if new_sid:
-            self.session_id = new_sid
+        async with self.client.stream(
+            "POST", self.url, headers=self._headers(), json=payload
+        ) as resp:
+            if resp.status_code >= 400:
+                await resp.aread()
+                resp.raise_for_status()
+            new_sid = resp.headers.get("mcp-session-id")
+            if new_sid:
+                self.session_id = new_sid
 
-        content_type = (resp.headers.get("content-type") or "").lower()
-        if "text/event-stream" in content_type:
-            matched = _parse_sse_for_id(resp.text, req_id)
-            if matched is None:
-                raise McpProtocolError(f"SSE 响应中未找到请求 {req_id} 的返回消息")
-            return _extract_result(matched)
+            content_type = (resp.headers.get("content-type") or "").lower()
+            if "text/event-stream" in content_type:
+                async def _read_sse_until_match() -> dict[str, Any] | None:
+                    data_lines: list[str] = []
+                    async for line in resp.aiter_lines():
+                        if line == "":
+                            found = _match_sse_payload(data_lines, req_id)
+                            if found is not None:
+                                return found
+                            continue
+                        if line.startswith("data:"):
+                            data_lines.append(line[5:].lstrip())
+                    return _match_sse_payload(data_lines, req_id)
 
-        if not resp.text.strip():
-            raise McpProtocolError("MCP 服务返回了空响应")
-        try:
-            body = resp.json()
-        except json.JSONDecodeError as exc:
-            raise McpProtocolError("MCP 服务返回了无法解析的 JSON 响应") from exc
-        if isinstance(body, list):
-            matched = next(
-                (item for item in body if isinstance(item, dict) and item.get("id") == req_id),
-                None,
-            )
-            if matched is None:
-                raise McpProtocolError(f"批量 JSON-RPC 响应中未找到 id={req_id}")
-            return _extract_result(matched)
-        if not isinstance(body, dict):
-            raise McpProtocolError("MCP JSON-RPC 响应格式不合法")
-        return _extract_result(body)
+                matched = await asyncio.wait_for(
+                    _read_sse_until_match(), timeout=self.timeout
+                )
+                if matched is None:
+                    raise McpProtocolError(f"SSE 响应中未找到请求 {req_id} 的返回消息")
+                return _extract_result(matched)
+
+            await resp.aread()
+            if not resp.text.strip():
+                raise McpProtocolError("MCP 服务返回了空响应")
+            try:
+                body = resp.json()
+            except json.JSONDecodeError as exc:
+                raise McpProtocolError("MCP 服务返回了无法解析的 JSON 响应") from exc
+            if isinstance(body, list):
+                matched = next(
+                    (
+                        item
+                        for item in body
+                        if isinstance(item, dict) and item.get("id") == req_id
+                    ),
+                    None,
+                )
+                if matched is None:
+                    raise McpProtocolError(f"批量 JSON-RPC 响应中未找到 id={req_id}")
+                return _extract_result(matched)
+            if not isinstance(body, dict):
+                raise McpProtocolError("MCP JSON-RPC 响应格式不合法")
+            return _extract_result(body)
 
     async def initialize(self) -> None:
         await self.request(
@@ -264,15 +343,32 @@ class _StdioSession:
             raise ValueError("stdio 模式必须填写启动命令")
         self.command = command
         self.args = [str(arg) for arg in (raw_server.get("args") or [])]
-        env = dict(os.environ)
-        for key, value in (raw_server.get("env") or {}).items():
-            cleaned_k = str(key).strip()
-            if cleaned_k:
-                env[cleaned_k] = str(value)
-        self.env = env
+        self.env = _build_stdio_env(raw_server.get("env"))
         self.timeout = timeout
         self.proc: asyncio.subprocess.Process | None = None
+        self._stderr_chunks: deque[bytes] = deque()
+        self._stderr_size = 0
+        self._stderr_task: asyncio.Task[None] | None = None
         self._next_id = 0
+
+    async def _drain_stderr(self) -> None:
+        """Continuously drain stderr into a bounded tail buffer to prevent pipe deadlocks."""
+        if self.proc is None or self.proc.stderr is None:
+            return
+        try:
+            while True:
+                chunk = await self.proc.stderr.read(1024)
+                if not chunk:
+                    break
+                self._stderr_chunks.append(chunk)
+                self._stderr_size += len(chunk)
+                while self._stderr_size > _STDERR_RING_MAX_BYTES and self._stderr_chunks:
+                    dropped = self._stderr_chunks.popleft()
+                    self._stderr_size -= len(dropped)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - best-effort drain
+            pass
 
     async def __aenter__(self) -> _StdioSession:
         self.proc = await asyncio.create_subprocess_exec(
@@ -283,31 +379,42 @@ class _StdioSession:
             stderr=asyncio.subprocess.PIPE,
             env=self.env,
         )
+        self._stderr_task = asyncio.create_task(self._drain_stderr())
         return self
 
     async def __aexit__(self, exc_type, exc, tb) -> None:
         proc = self.proc
+        stderr_task = self._stderr_task
         self.proc = None
-        if proc is None:
-            return
-        try:
-            if proc.stdin is not None and not proc.stdin.is_closing():
-                proc.stdin.close()
-        except Exception:  # noqa: BLE001 - best-effort cleanup
-            pass
-        if proc.returncode is None:
+        self._stderr_task = None
+        if proc is not None:
             try:
-                await asyncio.wait_for(proc.wait(), timeout=0.5)
-            except (TimeoutError, asyncio.TimeoutError):
+                if proc.stdin is not None and not proc.stdin.is_closing():
+                    proc.stdin.close()
+            except Exception:  # noqa: BLE001 - best-effort cleanup
+                pass
+            if proc.returncode is None:
                 try:
-                    proc.terminate()
                     await asyncio.wait_for(proc.wait(), timeout=0.5)
-                except Exception:  # noqa: BLE001
+                except (TimeoutError, asyncio.TimeoutError):
                     try:
-                        proc.kill()
+                        proc.terminate()
                         await asyncio.wait_for(proc.wait(), timeout=0.5)
                     except Exception:  # noqa: BLE001
-                        pass
+                        try:
+                            proc.kill()
+                            await asyncio.wait_for(proc.wait(), timeout=0.5)
+                        except Exception:  # noqa: BLE001
+                            pass
+        if stderr_task is not None:
+            if not stderr_task.done():
+                try:
+                    await asyncio.wait_for(stderr_task, timeout=0.2)
+                except (TimeoutError, asyncio.TimeoutError):
+                    stderr_task.cancel()
+                    await asyncio.gather(stderr_task, return_exceptions=True)
+            else:
+                await asyncio.gather(stderr_task, return_exceptions=True)
 
     async def _send_line(self, payload: dict[str, Any]) -> None:
         assert self.proc is not None and self.proc.stdin is not None
@@ -316,15 +423,15 @@ class _StdioSession:
         await self.proc.stdin.drain()
 
     async def _stderr_snippet(self) -> str:
-        if self.proc is None or self.proc.stderr is None:
+        if self._stderr_task is not None and not self._stderr_task.done():
+            await asyncio.wait({self._stderr_task}, timeout=0.15)
+        if not self._stderr_chunks:
             return ""
-        try:
-            data = await asyncio.wait_for(
-                self.proc.stderr.read(_STDERR_SNIPPET_LIMIT), timeout=0.2
-            )
-            return redact(data.decode("utf-8", errors="replace").strip())
-        except Exception:  # noqa: BLE001
-            return ""
+        raw = b"".join(self._stderr_chunks)
+        text = raw.decode("utf-8", errors="replace").strip()
+        if len(text) > _STDERR_SNIPPET_LIMIT:
+            text = text[-_STDERR_SNIPPET_LIMIT:]
+        return redact(text)
 
     async def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
         payload: dict[str, Any] = {"jsonrpc": "2.0", "method": method}

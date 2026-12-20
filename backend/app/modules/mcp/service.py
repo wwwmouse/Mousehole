@@ -167,9 +167,8 @@ def update_tool_policy(
 
 async def test_and_discover(server_id: str) -> McpTestResult:
     record = dict(_require_raw_server(server_id))
-    timeout = min(
-        float(record.get("timeout_seconds") or get_settings().mcp_connect_timeout_seconds),
-        get_settings().mcp_connect_timeout_seconds,
+    timeout = float(
+        record.get("timeout_seconds") or get_settings().mcp_connect_timeout_seconds
     )
     started = time.monotonic()
     try:

@@ -315,20 +315,41 @@ async def run_chat_turn(
                     # 流式生成；工具预判只负责决定/执行工具。
                     break
                 assistant_tool_calls = []
-                parsed_calls: list[tuple[dict, dict]] = []
+                parsed_calls: list[tuple[dict, dict | None, str | None]] = []
                 for call in tool_calls:
-                    try:
-                        arguments = json.loads(call.get("arguments") or "{}")
-                    except json.JSONDecodeError:
+                    raw_args = call.get("arguments")
+                    parse_error: str | None = None
+                    arguments: dict | None = None
+                    if raw_args is None or raw_args == "":
                         arguments = {}
-                    parsed_calls.append((call, arguments))
+                    elif isinstance(raw_args, dict):
+                        arguments = raw_args
+                    else:
+                        try:
+                            decoded = json.loads(raw_args)
+                        except (json.JSONDecodeError, TypeError) as exc:
+                            parse_error = (
+                                f"工具参数不是合法的 JSON（{exc}），请修正参数格式后重试"
+                            )
+                        else:
+                            if isinstance(decoded, dict):
+                                arguments = decoded
+                            else:
+                                parse_error = (
+                                    "工具参数必须是 JSON 对象（object），请修正参数格式后重试"
+                                )
+                    parsed_calls.append((call, arguments, parse_error))
                     assistant_tool_calls.append(
                         {
                             "id": call["id"],
                             "type": "function",
                             "function": {
                                 "name": call["name"],
-                                "arguments": call.get("arguments") or "{}",
+                                "arguments": (
+                                    raw_args
+                                    if isinstance(raw_args, str) and raw_args
+                                    else "{}"
+                                ),
                             },
                         }
                     )
@@ -343,7 +364,7 @@ async def run_chat_turn(
                     # DeepSeek V4 思考模式要求下一轮回传。
                     assistant_message["reasoning_content"] = reasoning
                 messages_for_model.append(assistant_message)
-                for call, arguments in parsed_calls:
+                for call, arguments, parse_error in parsed_calls:
                     registered = plan.tool_registry.get(call["name"])
                     source_kind = registered.kind if registered else "builtin"
                     server_name = registered.server_name if registered else None
@@ -351,6 +372,49 @@ async def run_chat_turn(
                         registered.display_name if registered else call["name"]
                     )
                     approval_state: str = "auto"
+
+                    if parse_error is not None or arguments is None:
+                        err_summary = parse_error or "工具参数解析失败，请修正后重试"
+                        outcome = {
+                            "ok": False,
+                            "summary": err_summary,
+                            "error": "invalid_tool_arguments",
+                        }
+                        tool_trace.append(
+                            {
+                                "name": call["name"],
+                                "ok": False,
+                                "summary": err_summary,
+                                "source": source_kind,
+                                "server_name": server_name,
+                                "display_name": display_name,
+                                "approval": approval_state,
+                            }
+                        )
+                        messages_for_model.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": call["id"],
+                                "content": json.dumps(
+                                    outcome, ensure_ascii=False
+                                ),
+                            }
+                        )
+                        yield ChatTurnEvent(
+                            "tool_result",
+                            {
+                                "name": call["name"],
+                                "ok": False,
+                                "summary": err_summary,
+                                "source": source_kind,
+                                "server_name": server_name,
+                                "display_name": display_name,
+                                "approval": approval_state,
+                                "artifact_id": None,
+                                "execution_id": None,
+                            },
+                        )
+                        continue
 
                     if registered is not None and registered.effective_policy == "ask":
                         approval_req = approval_manager.create(

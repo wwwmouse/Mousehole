@@ -277,3 +277,103 @@ def test_mcp_server_ids_empty_disables_external_tools(
 
     assert all(not name.startswith("mcp__") for name in seen_tools)
     assert "read_task_files" in seen_tools
+
+
+def test_approval_manager_wakes_safely_from_worker_thread() -> None:
+    import threading
+    import time
+    import uuid
+    from app.modules.conversation.tool_registry import RegisteredTool
+
+    manager = approvals_mod.ApprovalManager()
+    tool = RegisteredTool(
+        exposed_name="mcp__demo__write",
+        kind="mcp",
+        raw_tool_name="write",
+        display_name="write",
+        description="Write op",
+        parameters={"type": "object", "properties": {}, "required": []},
+        effective_policy="ask",
+        risk_level="write",
+        server_id="demo",
+        server_name="Demo",
+    )
+    task_id = uuid.uuid4()
+
+    def _worker(approval_id: str) -> None:
+        time.sleep(0.05)
+        manager.resolve(task_id, approval_id, approved=True, reason="ok")
+
+    async def _run() -> tuple[approvals_mod.ApprovalResolution, float]:
+        pending = manager.create(task_id, tool, {"x": 1}, timeout_seconds=5.0)
+        started = time.monotonic()
+        thread = threading.Thread(target=_worker, args=(pending.id,), daemon=True)
+        thread.start()
+        resolution = await manager.wait(pending.id)
+        thread.join(timeout=2.0)
+        return resolution, time.monotonic() - started
+
+    resolution, elapsed = asyncio.run(_run())
+    assert resolution.decision == "approved"
+    assert elapsed < 1.0
+    assert manager.pending_count() == 0
+
+
+def test_malformed_tool_arguments_return_explicit_error(
+    client: TestClient, monkeypatch
+) -> None:
+    _seed_mcp_server()
+    monkeypatch.setattr(
+        model_service, "resolve_model", lambda *a, **k: ("deepseek", "deepseek-flash", {})
+    )
+    monkeypatch.setattr(model_service, "stream_chat", _mock_stream())
+
+    executed: list[str] = []
+
+    async def _fake_exec(server_id, raw_name, args):
+        executed.append(raw_name)
+        return {"ok": True, "summary": "should not run"}
+
+    monkeypatch.setattr(mcp_service, "execute_mcp_tool", _fake_exec)
+
+    seen_messages: list[list[dict]] = []
+
+    async def _fake_complete(provider, model, messages, *, tools=None, **kwargs):
+        seen_messages.append(list(messages))
+        if len(seen_messages) == 1:
+            return {
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "call-bad",
+                        "name": "mcp__demo-mcp__create_issue",
+                        "arguments": "{not valid json",
+                    }
+                ],
+                "usage": None,
+            }
+        return {"content": "", "tool_calls": [], "usage": None}
+
+    monkeypatch.setattr(model_service, "complete_chat", _fake_complete)
+
+    task_id = client.post("/api/v1/tasks", json={"title": "Bad JSON args"}).json()["id"]
+    with client.stream(
+        "POST",
+        f"/api/v1/tasks/{task_id}/messages",
+        json={"content": "创建 issue", "mode": "work"},
+    ) as resp:
+        body = "".join(resp.iter_text())
+
+    # Tool must NOT execute and must NOT open an approval card with empty args.
+    assert executed == []
+    assert "tool_approval_required" not in body
+    assert len(seen_messages) == 2
+    tool_reply = next(
+        m for m in seen_messages[1] if m.get("role") == "tool" and m.get("tool_call_id") == "call-bad"
+    )
+    payload = json.loads(tool_reply["content"])
+    assert payload["ok"] is False
+    assert payload["error"] == "invalid_tool_arguments"
+
+    msgs = client.get(f"/api/v1/tasks/{task_id}/messages").json()["messages"]
+    assert msgs[-1]["metadata"]["tools"][0]["ok"] is False
