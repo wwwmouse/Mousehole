@@ -1,5 +1,5 @@
 # 模块职责：Provider 适配器：OpenAI 兼容与 Ollama 的流式/非流式调用。
-# 输出契约：流式产出 {type: delta|reasoning|usage}，失败显式抛 ProviderError。
+# 输出契约：流式产出 {type: delta|reasoning|tool_call_delta|finish|usage}，失败显式抛 ProviderError。
 
 from __future__ import annotations
 
@@ -56,11 +56,29 @@ def _snippet(raw: bytes, limit: int = 300) -> str:
     return text[:limit]
 
 
+_TOOL_MARKUP_MARKERS = ("<|DSML|", "<tool_call", "</tool_call>", "｜｜DSML｜｜")
+
+
+def supports_reasoning_history(config: dict[str, Any] | None) -> bool:
+    """Return True if the provider uses reasoning_content history / thinking toggle."""
+    if not config:
+        return False
+    name = str(config.get("name") or "").casefold()
+    base_url = str(config.get("base_url") or "").casefold()
+    return name == "deepseek" or "deepseek" in base_url
+
+
+def contains_tool_markup(text: str) -> bool:
+    """Detect raw provider-specific tool markup leaked into assistant text."""
+    return any(marker in text for marker in _TOOL_MARKUP_MARKERS)
+
+
 async def stream_openai(
     config: dict[str, Any],
     model: str,
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     *,
+    tools: list[dict[str, Any]] | None = None,
     temperature: float | None = None,
     max_tokens: int | None = None,
     thinking: bool | None = None,
@@ -82,11 +100,13 @@ async def stream_openai(
         "stream": True,
         "stream_options": {"include_usage": True},
     }
+    if tools:
+        payload["tools"] = tools
     if temperature is not None:
         payload["temperature"] = temperature
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
-    if thinking is False and "deepseek" in (config.get("base_url") or ""):
+    if thinking is False and supports_reasoning_history(config):
         payload["thinking"] = {"type": "disabled"}
     usage: dict[str, int] | None = None
     try:
@@ -120,6 +140,15 @@ async def stream_openai(
                     text = delta.get("content")
                     if text:
                         yield {"type": "delta", "text": text}
+                    for tc in delta.get("tool_calls") or []:
+                        fn = tc.get("function") or {}
+                        yield {
+                            "type": "tool_call_delta",
+                            "index": int(tc.get("index", 0)),
+                            "id": tc.get("id"),
+                            "name": fn.get("name"),
+                            "arguments": fn.get("arguments"),
+                        }
                     finish_reason = choices[0].get("finish_reason")
                     if finish_reason:
                         yield {"type": "finish", "reason": finish_reason}
@@ -138,10 +167,12 @@ async def stream_openai(
 async def stream_ollama(
     config: dict[str, Any],
     model: str,
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     *,
+    tools: list[dict[str, Any]] | None = None,
     temperature: float | None = None,
     max_tokens: int | None = None,
+    thinking: bool | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     url = config["base_url"].rstrip("/") + "/api/chat"
     options: dict[str, Any] = {}
@@ -150,8 +181,11 @@ async def stream_ollama(
     if max_tokens is not None:
         options["num_predict"] = max_tokens
     payload: dict[str, Any] = {"model": model, "messages": messages, "stream": True}
+    if tools:
+        payload["tools"] = tools
     if options:
         payload["options"] = options
+    _ = thinking
     try:
         client = get_http_client()
         async with client.stream("POST", url, json=payload) as response:
@@ -170,10 +204,29 @@ async def stream_ollama(
                 except json.JSONDecodeError:
                     continue
                 message = event.get("message") or {}
+                reasoning = message.get("thinking")
+                if reasoning:
+                    yield {"type": "reasoning", "text": reasoning}
                 text = message.get("content")
                 if text:
                     yield {"type": "delta", "text": text}
+                for idx, tc in enumerate(message.get("tool_calls") or []):
+                    fn = tc.get("function") or {}
+                    arguments = fn.get("arguments")
+                    if arguments is not None and not isinstance(arguments, str):
+                        arguments = json.dumps(arguments, ensure_ascii=False)
+                    yield {
+                        "type": "tool_call_delta",
+                        "index": idx,
+                        "id": tc.get("id") or f"call_{idx}",
+                        "name": fn.get("name"),
+                        "arguments": arguments,
+                    }
                 if event.get("done"):
+                    yield {
+                        "type": "finish",
+                        "reason": event.get("done_reason") or "stop",
+                    }
                     usage = normalize_usage(
                         {
                             "prompt_tokens": event.get("prompt_eval_count"),
@@ -215,10 +268,9 @@ async def complete_openai(
         payload["temperature"] = temperature
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
-    # DeepSeek V4 thinking mode: when tools are used, all prior reasoning_content
-    # must be passed back. Callers that cannot provide complete reasoning history
-    # can explicitly disable thinking for that request.
-    if thinking is False and "deepseek" in (config.get("base_url") or ""):
+    # Providers with reasoning_content history requirements: when tools are used,
+    # callers that cannot supply full reasoning history can disable thinking explicitly.
+    if thinking is False and supports_reasoning_history(config):
         payload["thinking"] = {"type": "disabled"}
     try:
         client = get_http_client()
@@ -365,8 +417,9 @@ async def complete(
 async def stream(
     config: dict[str, Any],
     model: str,
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     *,
+    tools: list[dict[str, Any]] | None = None,
     temperature: float | None = None,
     max_tokens: int | None = None,
     thinking: bool | None = None,
@@ -377,6 +430,7 @@ async def stream(
             config,
             model,
             messages,
+            tools=tools,
             temperature=temperature,
             max_tokens=max_tokens,
             thinking=thinking,
@@ -384,7 +438,13 @@ async def stream(
             yield event
     elif kind == "ollama":
         async for event in stream_ollama(
-            config, model, messages, temperature=temperature, max_tokens=max_tokens
+            config,
+            model,
+            messages,
+            tools=tools,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            thinking=thinking,
         ):
             yield event
     else:

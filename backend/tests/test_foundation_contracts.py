@@ -28,7 +28,9 @@ def _resolve_model(*args, **kwargs):
     return "deepseek", "deepseek-flash", {}
 
 
-async def _stream(provider, model, messages, *, temperature=None, max_tokens=None):
+async def _stream(
+    provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
+):
     yield {"type": "delta", "text": "回答"}
     yield {"type": "delta", "text": "完成"}
 
@@ -45,10 +47,17 @@ def _done_payload(body: str) -> dict:
 def test_chat_tool_prepass_failure_is_reported_in_done(
     client: TestClient, monkeypatch
 ) -> None:
-    """工具 pre-pass 失败 → 降级为普通对话，但 done 与消息元数据必须显式记录。"""
-    # conftest 的 autouse fixture 已把 complete_chat 设为抛错，这里等价于真实失败。
+    """首轮带工具流式调用失败 → 降级为普通对话，但 done 与消息元数据必须显式记录。"""
+    async def _stream_fail_on_tools(
+        provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
+    ):
+        if tools:
+            raise RuntimeError("provider does not support tools")
+        yield {"type": "delta", "text": "回答"}
+        yield {"type": "delta", "text": "完成"}
+
     monkeypatch.setattr(model_service, "resolve_model", _resolve_model)
-    monkeypatch.setattr(model_service, "stream_chat", _stream)
+    monkeypatch.setattr(model_service, "stream_chat", _stream_fail_on_tools)
     task_id = client.post("/api/v1/tasks", json={"title": "降级测试"}).json()["id"]
 
     with client.stream(

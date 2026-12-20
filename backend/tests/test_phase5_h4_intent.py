@@ -96,7 +96,9 @@ def test_chat_mode_never_offers_tools(client: TestClient, monkeypatch) -> None:
         calls.append(1)
         raise RuntimeError("tool pre-pass must not run in chat mode")
 
-    async def fake_stream(provider, model, messages, *, temperature=None, max_tokens=None):
+    async def fake_stream(
+        provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
+    ):
         yield {"type": "delta", "text": "这是对话模式的回答。"}
 
     monkeypatch.setattr(model_service, "resolve_model", _fake_resolve)
@@ -125,15 +127,13 @@ def test_chat_mode_never_offers_tools(client: TestClient, monkeypatch) -> None:
 def test_work_mode_always_runs_tool_prepass(client: TestClient, monkeypatch) -> None:
     calls: list[dict] = []
 
-    async def complete_chat(provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None):
+    async def fake_stream(
+        provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
+    ):
         calls.append({"tools": tools, "messages": messages, "thinking": thinking})
-        return {"content": "", "tool_calls": []}
-
-    async def fake_stream(provider, model, messages, *, temperature=None, max_tokens=None):
         yield {"type": "delta", "text": "工作模式回答。"}
 
     monkeypatch.setattr(model_service, "resolve_model", _fake_resolve)
-    monkeypatch.setattr(model_service, "complete_chat", complete_chat)
     monkeypatch.setattr(model_service, "stream_chat", fake_stream)
     task_id = _create_task(client)
 
@@ -160,7 +160,9 @@ def test_work_mode_always_runs_tool_prepass(client: TestClient, monkeypatch) -> 
 def test_chat_mode_does_not_auto_save_artifact(client: TestClient, monkeypatch) -> None:
     """Regression: no deterministic artifact fallback exists anymore."""
 
-    async def fake_stream(provider, model, messages, *, temperature=None, max_tokens=None):
+    async def fake_stream(
+        provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
+    ):
         yield {"type": "delta", "text": "抱歉，对话模式不能保存成果。"}
 
     monkeypatch.setattr(model_service, "resolve_model", _fake_resolve)
@@ -182,23 +184,25 @@ def test_tool_loop_passes_reasoning_content_back(
 ) -> None:
     calls: list[list[dict]] = []
 
-    async def complete_chat(provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None):
-        calls.append(messages)
+    async def fake_stream(
+        provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
+    ):
+        calls.append(list(messages))
         if len(calls) == 1:
-            return {
-                "content": "",
-                "reasoning_content": "chain-of-thought-1",
-                "tool_calls": [
-                    {"id": "call_1", "name": "read_task_files", "arguments": "{}"}
-                ],
+            yield {"type": "reasoning", "text": "chain-of-thought-1"}
+            yield {
+                "type": "tool_call_delta",
+                "index": 0,
+                "id": "call_1",
+                "name": "read_task_files",
+                "arguments": "{}",
             }
-        return {"content": "", "reasoning_content": "chain-of-thought-2", "tool_calls": []}
-
-    async def fake_stream(provider, model, messages, *, temperature=None, max_tokens=None):
+            yield {"type": "finish", "reason": "tool_calls"}
+            return
+        yield {"type": "reasoning", "text": "chain-of-thought-2"}
         yield {"type": "delta", "text": "完成。"}
 
     monkeypatch.setattr(model_service, "resolve_model", _fake_resolve)
-    monkeypatch.setattr(model_service, "complete_chat", complete_chat)
     monkeypatch.setattr(model_service, "stream_chat", fake_stream)
     task_id = _create_task(client)
 
@@ -221,15 +225,13 @@ def test_legacy_history_without_reasoning_disables_thinking(
 ) -> None:
     thinking_flags: list[bool | None] = []
 
-    async def complete_chat(provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None):
+    async def fake_stream(
+        provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
+    ):
         thinking_flags.append(thinking)
-        return {"content": "", "tool_calls": []}
-
-    async def fake_stream(provider, model, messages, *, temperature=None, max_tokens=None):
         yield {"type": "delta", "text": "ok"}
 
     monkeypatch.setattr(model_service, "resolve_model", _fake_resolve)
-    monkeypatch.setattr(model_service, "complete_chat", complete_chat)
     monkeypatch.setattr(model_service, "stream_chat", fake_stream)
     task_id = _create_task(client)
 

@@ -54,9 +54,24 @@ def _seed_mcp_server() -> str:
     return "demo-mcp"
 
 
-def _mock_stream():
-    async def _gen(provider, model, messages, *, temperature=None, max_tokens=None, thinking=None):
-        yield {"type": "delta", "text": "已完成处理"}
+def _stream_then_finish(call_id: str, name: str, arguments: str, *, final_text: str = "已完成处理"):
+    state = {"n": 0}
+
+    async def _gen(
+        provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
+    ):
+        state["n"] += 1
+        if state["n"] == 1:
+            yield {
+                "type": "tool_call_delta",
+                "index": 0,
+                "id": call_id,
+                "name": name,
+                "arguments": arguments,
+            }
+            yield {"type": "finish", "reason": "tool_calls"}
+            return
+        yield {"type": "delta", "text": final_text}
 
     return _gen
 
@@ -66,7 +81,11 @@ def test_readonly_mcp_tool_runs_without_approval(
 ) -> None:
     _seed_mcp_server()
     monkeypatch.setattr(model_service, "resolve_model", lambda *a, **k: ("deepseek", "deepseek-flash", {}))
-    monkeypatch.setattr(model_service, "stream_chat", _mock_stream())
+    monkeypatch.setattr(
+        model_service,
+        "stream_chat",
+        _stream_then_finish("call-ro", "mcp__demo-mcp__search_docs", json.dumps({"q": "mousehole"})),
+    )
 
     called: list[tuple[str, str, dict]] = []
 
@@ -75,26 +94,6 @@ def test_readonly_mcp_tool_runs_without_approval(
         return {"ok": True, "summary": "找到 3 条结果", "content": "result", "is_error": False, "truncated": False}
 
     monkeypatch.setattr(mcp_service, "execute_mcp_tool", _fake_exec)
-
-    calls = {"n": 0}
-
-    async def _fake_complete(provider, model, messages, *, tools=None, **kwargs):
-        calls["n"] += 1
-        if calls["n"] == 1:
-            return {
-                "content": "",
-                "tool_calls": [
-                    {
-                        "id": "call-ro",
-                        "name": "mcp__demo-mcp__search_docs",
-                        "arguments": json.dumps({"q": "mousehole"}),
-                    }
-                ],
-                "usage": None,
-            }
-        return {"content": "", "tool_calls": [], "usage": None}
-
-    monkeypatch.setattr(model_service, "complete_chat", _fake_complete)
 
     task_id = client.post("/api/v1/tasks", json={"title": "MCP 只读测试"}).json()["id"]
     with client.stream(
@@ -124,7 +123,6 @@ def test_mcp_approval_approve_and_reject_flows(
 
     _seed_mcp_server()
     monkeypatch.setattr(model_service, "resolve_model", lambda *a, **k: ("deepseek", "deepseek-flash", {}))
-    monkeypatch.setattr(model_service, "stream_chat", _mock_stream())
 
     executed: list[tuple[str, str, dict]] = []
 
@@ -136,25 +134,11 @@ def test_mcp_approval_approve_and_reject_flows(
 
     async def _run_case(approved: bool):
         executed.clear()
-        calls = {"n": 0}
-
-        async def _fake_complete(provider, model, messages, *, tools=None, **kwargs):
-            calls["n"] += 1
-            if calls["n"] == 1:
-                return {
-                    "content": "",
-                    "tool_calls": [
-                        {
-                            "id": "call-w",
-                            "name": "mcp__demo-mcp__create_issue",
-                            "arguments": json.dumps({"title": "Fix bug"}),
-                        }
-                    ],
-                    "usage": None,
-                }
-            return {"content": "", "tool_calls": [], "usage": None}
-
-        monkeypatch.setattr(model_service, "complete_chat", _fake_complete)
+        monkeypatch.setattr(
+            model_service,
+            "stream_chat",
+            _stream_then_finish("call-w", "mcp__demo-mcp__create_issue", json.dumps({"title": "Fix bug"})),
+        )
 
         task_id = uuid.UUID(client.post("/api/v1/tasks", json={"title": f"Approval {approved}"}).json()["id"])
         with session_factory() as s:
@@ -207,7 +191,11 @@ def test_mcp_approval_timeout_cleans_up_and_blocks_execution(
     monkeypatch.setenv("MCP_APPROVAL_TIMEOUT_SECONDS", "0.1")
     clear_settings_cache()
     monkeypatch.setattr(model_service, "resolve_model", lambda *a, **k: ("deepseek", "deepseek-flash", {}))
-    monkeypatch.setattr(model_service, "stream_chat", _mock_stream())
+    monkeypatch.setattr(
+        model_service,
+        "stream_chat",
+        _stream_then_finish("call-t", "mcp__demo-mcp__create_issue", json.dumps({"title": "Timeout test"})),
+    )
 
     executed = []
 
@@ -216,26 +204,6 @@ def test_mcp_approval_timeout_cleans_up_and_blocks_execution(
         return {"ok": True, "summary": "should not run"}
 
     monkeypatch.setattr(mcp_service, "execute_mcp_tool", _fake_exec)
-
-    calls = {"n": 0}
-
-    async def _fake_complete(provider, model, messages, *, tools=None, **kwargs):
-        calls["n"] += 1
-        if calls["n"] == 1:
-            return {
-                "content": "",
-                "tool_calls": [
-                    {
-                        "id": "call-t",
-                        "name": "mcp__demo-mcp__create_issue",
-                        "arguments": json.dumps({"title": "Timeout test"}),
-                    }
-                ],
-                "usage": None,
-            }
-        return {"content": "", "tool_calls": [], "usage": None}
-
-    monkeypatch.setattr(model_service, "complete_chat", _fake_complete)
 
     async def _run():
         task_id = uuid.UUID(client.post("/api/v1/tasks", json={"title": "Approval Timeout"}).json()["id"])
@@ -256,16 +224,16 @@ def test_mcp_server_ids_empty_disables_external_tools(
 ) -> None:
     _seed_mcp_server()
     monkeypatch.setattr(model_service, "resolve_model", lambda *a, **k: ("deepseek", "deepseek-flash", {}))
-    monkeypatch.setattr(model_service, "stream_chat", _mock_stream())
-
     seen_tools: list[str] = []
 
-    async def _fake_complete(provider, model, messages, *, tools=None, **kwargs):
+    async def _fake_stream(
+        provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
+    ):
         for spec in tools or []:
             seen_tools.append(spec["function"]["name"])
-        return {"content": "", "tool_calls": [], "usage": None}
+        yield {"type": "delta", "text": "已完成处理"}
 
-    monkeypatch.setattr(model_service, "complete_chat", _fake_complete)
+    monkeypatch.setattr(model_service, "stream_chat", _fake_stream)
 
     task_id = client.post("/api/v1/tasks", json={"title": "Disable MCP"}).json()["id"]
     with client.stream(
@@ -326,8 +294,6 @@ def test_malformed_tool_arguments_return_explicit_error(
     monkeypatch.setattr(
         model_service, "resolve_model", lambda *a, **k: ("deepseek", "deepseek-flash", {})
     )
-    monkeypatch.setattr(model_service, "stream_chat", _mock_stream())
-
     executed: list[str] = []
 
     async def _fake_exec(server_id, raw_name, args):
@@ -338,23 +304,23 @@ def test_malformed_tool_arguments_return_explicit_error(
 
     seen_messages: list[list[dict]] = []
 
-    async def _fake_complete(provider, model, messages, *, tools=None, **kwargs):
+    async def _fake_stream(
+        provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
+    ):
         seen_messages.append(list(messages))
         if len(seen_messages) == 1:
-            return {
-                "content": "",
-                "tool_calls": [
-                    {
-                        "id": "call-bad",
-                        "name": "mcp__demo-mcp__create_issue",
-                        "arguments": "{not valid json",
-                    }
-                ],
-                "usage": None,
+            yield {
+                "type": "tool_call_delta",
+                "index": 0,
+                "id": "call-bad",
+                "name": "mcp__demo-mcp__create_issue",
+                "arguments": "{not valid json",
             }
-        return {"content": "", "tool_calls": [], "usage": None}
+            yield {"type": "finish", "reason": "tool_calls"}
+            return
+        yield {"type": "delta", "text": "参数格式错误"}
 
-    monkeypatch.setattr(model_service, "complete_chat", _fake_complete)
+    monkeypatch.setattr(model_service, "stream_chat", _fake_stream)
 
     task_id = client.post("/api/v1/tasks", json={"title": "Bad JSON args"}).json()["id"]
     with client.stream(

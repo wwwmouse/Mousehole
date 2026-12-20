@@ -38,6 +38,7 @@
 | [0018](0018-decoupled-citation-and-full-chunks.md) | 上下文装配与引用溯源解耦（小文档全量切片引用） | Phase 9（v0.7.0） | 2026-12-17 | 已接受 |
 | [0019](0019-static-url-import-and-ssrf-boundary.md) | 网页资料接入：显式静态抓取入库与 SSRF 安全边界 | Phase 9（v0.7.0） | 2026-12-17 | 已接受 |
 | [0020](0020-mcp-client-and-tool-approval.md) | 外部连接能力：标准 MCP Client 与工具人工审批边界 | Phase 10（v0.8.0） | 2026-12-19 | 已接受 |
+| [0021](0021-single-loop-streaming-agent.md) | 单循环流式 Agent 重构与前端高风险闭环补齐 | Phase 10 后续（v0.9.0） | 2026-12-20 | 已接受 |
 
 ## 怎么读
 

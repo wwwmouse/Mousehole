@@ -59,6 +59,10 @@ MODE_WORK_REMINDER = (
     "用户要求生成或保存 md 文档时必须立即调用 save_artifact。"
 )
 
+TOOL_BUDGET_EXHAUSTED_PROMPT = (
+    "工具调用轮次已用尽。请不再调用工具，直接基于现有信息给出最终回答。"
+)
+
 
 def build_messages(
     task: Any,
@@ -84,8 +88,7 @@ def build_messages(
     if mode == MODE_CHAT:
         system = system + "\n\n" + MODE_CHAT_PROMPT
     elif include_tools:
-        # 只有工具 pre-pass 才携带工具说明；最终流式回答没有 tools 参数，
-        # 因此不能让模型看到工具说明。
+        # 工作模式单循环流式携带工具说明与 tools 参数，由模型决定是否直接作答或调用工具。
         system = system + "\n\n" + MODE_WORK_PROMPT + "\n\n" + tool_prompt(tool_registry)
     if skill is not None and skill.system_prompt:
         system = skill.system_prompt + "\n\n" + system

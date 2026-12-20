@@ -29,7 +29,9 @@ def _send(client: TestClient, task_id: str, content: str) -> None:
 def test_clear_and_restore_chat_context(client: TestClient, monkeypatch) -> None:
     captured: list[list[dict]] = []
 
-    async def fake_stream(provider, model, messages, *, temperature=None, max_tokens=None):
+    async def fake_stream(
+        provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
+    ):
         captured.append(messages)
         yield {"type": "delta", "text": "ok"}
 

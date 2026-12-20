@@ -15,7 +15,9 @@ def fake_resolve(task_provider, task_model, request_provider=None, request_model
 captured_params: list[dict] = []
 
 
-async def fake_stream(provider, model, messages, *, temperature=None, max_tokens=None):
+async def fake_stream(
+    provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
+):
     captured_params.append({"temperature": temperature, "max_tokens": max_tokens})
     yield {"type": "delta", "text": "你好"}
     yield {"type": "delta", "text": "，世界"}
@@ -25,7 +27,9 @@ async def fake_stream(provider, model, messages, *, temperature=None, max_tokens
     }
 
 
-async def failing_stream(provider, model, messages, *, temperature=None, max_tokens=None):
+async def failing_stream(
+    provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
+):
     yield {"type": "delta", "text": "部分"}
     raise RuntimeError("boom")
 
@@ -338,35 +342,32 @@ def test_stream_heartbeat_emits_thinking() -> None:
     assert events[-1] == {"type": "delta", "text": "x"}
 
 
-def _tool_call_complete(tool_name: str, arguments: dict):
+def _tool_call_stream(tool_name: str, arguments: dict):
     state = {"called": 0}
 
-    async def fake_complete(provider, model, messages, *, tools=None, **kwargs):
+    async def fake_stream_with_tool(provider, model, messages, *, tools=None, **kwargs):
         state["called"] += 1
         if state["called"] == 1:
-            return {
-                "content": "",
-                "tool_calls": [
-                    {
-                        "id": "call_1",
-                        "name": tool_name,
-                        "arguments": json.dumps(arguments, ensure_ascii=False),
-                    }
-                ],
+            yield {
+                "type": "tool_call_delta",
+                "index": 0,
+                "id": "call_1",
+                "name": tool_name,
+                "arguments": json.dumps(arguments, ensure_ascii=False),
+            }
+            yield {"type": "finish", "reason": "tool_calls"}
+            yield {
+                "type": "usage",
                 "usage": {"prompt_tokens": 5, "completion_tokens": 1, "total_tokens": 6},
             }
-        return {
-            "content": "已完成。",
-            "tool_calls": [],
+            return
+        yield {"type": "delta", "text": "已完成。"}
+        yield {
+            "type": "usage",
             "usage": {"prompt_tokens": 2, "completion_tokens": 3, "total_tokens": 5},
         }
 
-    return fake_complete
-
-
-async def _final_stream(provider, model, messages, **kwargs):
-    yield {"type": "delta", "text": "已完成。"}
-    yield {"type": "usage", "usage": {"prompt_tokens": 2, "completion_tokens": 3, "total_tokens": 5}}
+    return fake_stream_with_tool
 
 
 def test_chat_tool_saves_artifact_with_chat_source(
@@ -375,13 +376,12 @@ def test_chat_tool_saves_artifact_with_chat_source(
     monkeypatch.setattr(model_service, "resolve_model", fake_resolve)
     monkeypatch.setattr(
         model_service,
-        "complete_chat",
-        _tool_call_complete(
+        "stream_chat",
+        _tool_call_stream(
             "save_artifact",
             {"title": "对话成果", "content": "# 来自对话的成果", "series_title": "对话系列"},
         ),
     )
-    monkeypatch.setattr(model_service, "stream_chat", _final_stream)
     task_id = _create_task(client)
 
     with client.stream(
@@ -417,10 +417,9 @@ def test_chat_tool_creates_execution(client: TestClient, monkeypatch) -> None:
     monkeypatch.setattr(model_service, "resolve_model", fake_resolve)
     monkeypatch.setattr(
         model_service,
-        "complete_chat",
-        _tool_call_complete("create_execution", {}),
+        "stream_chat",
+        _tool_call_stream("create_execution", {}),
     )
-    monkeypatch.setattr(model_service, "stream_chat", _final_stream)
     task_id = _create_task(client)
 
     with client.stream(
@@ -439,10 +438,9 @@ def test_chat_tool_read_task_files(client: TestClient, monkeypatch) -> None:
     monkeypatch.setattr(model_service, "resolve_model", fake_resolve)
     monkeypatch.setattr(
         model_service,
-        "complete_chat",
-        _tool_call_complete("read_task_files", {}),
+        "stream_chat",
+        _tool_call_stream("read_task_files", {}),
     )
-    monkeypatch.setattr(model_service, "stream_chat", _final_stream)
     task_id = _create_task(client)
 
     with client.stream(
@@ -475,7 +473,7 @@ def test_chat_recovers_when_thinking_exhausts_max_tokens(
     calls: list[bool | None] = []
 
     async def _stream_with_thinking_exhaustion(
-        provider, model, messages, *, temperature=None, max_tokens=None, thinking=None
+        provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None
     ):
         calls.append(thinking)
         if thinking is None:

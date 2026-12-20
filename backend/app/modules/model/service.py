@@ -1,8 +1,10 @@
 # 模块职责：模型选择、Provider 配置解析，以及流式/非流式调用入口。
 # 对外函数：
 # - resolve_model(task_provider, task_model, request_provider=None, request_model=None)：解析本轮使用的 provider/model。
-# - stream_chat(provider, model, messages, *, temperature=None, max_tokens=None)：流式聊天。
-# - complete_chat(provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None)：非流式调用（工具 pre-pass）。
+# - stream_chat(provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None)：流式聊天（支持工具调用事件）。
+# - complete_chat(provider, model, messages, *, tools=None, temperature=None, max_tokens=None, thinking=None)：非流式调用（Artifact 改写 / 标记恢复）。
+# - supports_reasoning_history(config)：Provider 是否支持 reasoning_content 历史与 thinking 开关。
+# - contains_tool_markup(text)：检测文本中是否泄露原始工具调用标记。
 # - list_models()：列出已配置 provider 的可用模型。
 from __future__ import annotations
 
@@ -46,8 +48,9 @@ def resolve_model(
 async def stream_chat(
     provider: str,
     model: str,
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     *,
+    tools: list[dict[str, Any]] | None = None,
     temperature: float | None = None,
     max_tokens: int | None = None,
     thinking: bool | None = None,
@@ -57,11 +60,22 @@ async def stream_chat(
         config,
         model,
         messages,
+        tools=tools,
         temperature=temperature,
         max_tokens=max_tokens,
         thinking=thinking,
     ):
         yield event
+
+
+def supports_reasoning_history(config: dict[str, Any] | None) -> bool:
+    """Delegate provider reasoning-history capability detection to adapters."""
+    return adapters.supports_reasoning_history(config)
+
+
+def contains_tool_markup(text: str) -> bool:
+    """Delegate raw tool-markup detection to adapters."""
+    return adapters.contains_tool_markup(text)
 
 
 async def complete_chat(

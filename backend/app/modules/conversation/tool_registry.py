@@ -102,6 +102,10 @@ class ToolRegistry:
     def openai_specs(self) -> list[dict[str, Any]]:
         return [tool.to_openai_spec() for tool in self.tools]
 
+    def function_specs(self) -> list[dict[str, Any]]:
+        """Provider-neutral alias for tool function schemas."""
+        return self.openai_specs()
+
     def render_prompt(self) -> str:
         lines = ["你可以使用以下受控工具（由后端统一白名单 allowlist 执行）："]
         for tool in self.tools:
