@@ -7,9 +7,9 @@ from app.modules.model import service as model_service
 
 
 def test_default_model_lifecycle_and_resolution(
-    client: TestClient, tmp_path, monkeypatch
+    client: TestClient, test_data_root, monkeypatch
 ) -> None:
-    cfg_file = tmp_path / "provider_config.json"
+    cfg_file = test_data_root / "provider_config.json"
     monkeypatch.setattr(provider_config, "config_path", lambda: cfg_file)
 
     # 未配置任何 Provider 时默认模型为空
@@ -63,9 +63,9 @@ def test_default_model_lifecycle_and_resolution(
 
 
 def test_non_chat_models_are_filtered_from_providers_and_models(
-    client: TestClient, tmp_path, monkeypatch
+    client: TestClient, test_data_root, monkeypatch
 ) -> None:
-    cfg_file = tmp_path / "provider_config.json"
+    cfg_file = test_data_root / "provider_config.json"
     monkeypatch.setattr(provider_config, "config_path", lambda: cfg_file)
 
     client.put(

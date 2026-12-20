@@ -29,7 +29,7 @@ PROVIDER_DEFINITIONS: dict[str, dict[str, Any]] = {
     },
     "ollama": {
         "kind": "ollama",
-        "base_url": get_settings().ollama_base_url,
+        "base_url": None,
         "default_model": "llama3.2",
         "models": ["llama3.2"],
     },
@@ -134,10 +134,15 @@ def _merged(name: str, stored: dict[str, Any]) -> dict[str, Any]:
         if candidate_default and candidate_default in models
         else (models[0] if models else None)
     )
+    default_base_url = (
+        get_settings().ollama_base_url
+        if name == "ollama"
+        else str(definition["base_url"])
+    )
     merged = {
         "name": name,
         "kind": definition["kind"],
-        "base_url": stored.get("base_url") or definition["base_url"],
+        "base_url": stored.get("base_url") or default_base_url,
         "api_key": stored.get("api_key") or "",
         "models": models,
         "default_model": default_model,

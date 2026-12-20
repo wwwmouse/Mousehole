@@ -57,3 +57,31 @@ def test_configured_model_window_drives_context_budget(monkeypatch) -> None:
         assert budget == 8192 - 1024 - builder.OVERHEAD_RESERVE
     finally:
         clear_settings_cache()
+
+
+def test_get_settings_does_not_create_directories(test_data_root, monkeypatch) -> None:
+    uncreated_data = test_data_root / "never_created_data"
+    uncreated_storage = test_data_root / "never_created_storage"
+    monkeypatch.setenv("DATA_DIR", str(uncreated_data))
+    monkeypatch.setenv("STORAGE_DIR", str(uncreated_storage))
+    clear_settings_cache()
+    try:
+        settings = get_settings()
+        assert settings.data_dir == uncreated_data
+        assert settings.storage_dir == uncreated_storage
+        assert not uncreated_data.exists()
+        assert not uncreated_storage.exists()
+    finally:
+        clear_settings_cache()
+
+
+def test_ollama_base_url_is_resolved_lazily(monkeypatch) -> None:
+    from app.modules.model import config as provider_config
+
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://custom-ollama:11434")
+    clear_settings_cache()
+    try:
+        provider = provider_config.get_provider("ollama")
+        assert provider["base_url"] == "http://custom-ollama:11434"
+    finally:
+        clear_settings_cache()

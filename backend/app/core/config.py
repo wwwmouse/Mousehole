@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -141,9 +140,12 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    settings = Settings()
-    settings.ensure_directories()
-    return settings
+    """Return cached runtime settings without filesystem side effects.
+
+    Directory creation happens explicitly in application lifespan startup
+    (`Settings.ensure_directories`) or lazily when storage/config files write.
+    """
+    return Settings()
 
 
 def clear_settings_cache() -> None:

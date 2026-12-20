@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -11,16 +12,19 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.infrastructure.database.base import Base
-from app.infrastructure.database import models  # noqa: F401  (register all tables)
 from app.api.deps import get_db_factory
+from app.core.config import clear_settings_cache
+from app.infrastructure.database import models  # noqa: F401  (register all tables)
+from app.infrastructure.database.base import Base
 from app.infrastructure.database.session import get_db
 from app.main import create_app
 from app.modules.file import storage as storage_module
-from app.modules.model import service as model_service
 from app.modules.file.models import File
+from app.modules.model import service as model_service
 from app.modules.skill import service as skill_service
 from app.modules.workspace.models import Workspace
+
+_TEST_ARTIFACTS_ROOT = Path(__file__).resolve().parents[1] / ".test-artifacts"
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -39,6 +43,40 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     for item in items:
         if "postgres" in item.keywords:
             item.add_marker(skip_postgres)
+
+
+@pytest.fixture(scope="session")
+def _session_artifact_root() -> Iterator[Path]:
+    """Session-scoped scratch directory under backend/.test-artifacts.
+
+    Cleaned up on session end on a best-effort basis so restricted sandboxes
+    never fail tests while normal runs avoid leaving thousands of directories.
+    """
+    run_root = _TEST_ARTIFACTS_ROOT / f"run-{uuid.uuid4().hex}"
+    run_root.mkdir(parents=True, exist_ok=True)
+    yield run_root
+    shutil.rmtree(run_root, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def isolate_runtime_dirs(
+    _session_artifact_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[None]:
+    """Globally isolate DATA_DIR / STORAGE_DIR so host configs never leak into tests."""
+    case_root = _session_artifact_root / uuid.uuid4().hex
+    data_dir = case_root / "data"
+    storage_dir = case_root / "storage"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    storage_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    monkeypatch.setenv("STORAGE_DIR", str(storage_dir))
+    clear_settings_cache()
+    storage_module.reset_storage()
+    try:
+        yield
+    finally:
+        clear_settings_cache()
+        storage_module.reset_storage()
 
 
 @pytest.fixture(autouse=True)
@@ -90,32 +128,17 @@ def workspace(db_session: Session) -> Workspace:
 
 
 @pytest.fixture()
-def test_storage_root() -> Iterator:
-    """A writable, disposable-on-reboot directory inside the workspace.
-
-    pytest's tmp_path deletes its base directory at session end, which the
-    workspace sandbox forbids; keep test artifacts in an ignored directory
-    instead and never depend on deletion.
-    """
-    root = (
-        Path(__file__).resolve().parents[1]
-        / ".test-artifacts"
-        / uuid.uuid4().hex
-        / "storage"
-    )
+def test_storage_root(_session_artifact_root: Path) -> Iterator[Path]:
+    """A writable, per-test storage directory inside the session scratch root."""
+    root = _session_artifact_root / uuid.uuid4().hex / "storage"
     root.mkdir(parents=True, exist_ok=True)
     yield root
 
 
 @pytest.fixture()
-def test_data_root() -> Iterator[Path]:
-    """Isolated data directory for provider config tests (never relies on deletion)."""
-    root = (
-        Path(__file__).resolve().parents[1]
-        / ".test-artifacts"
-        / uuid.uuid4().hex
-        / "data"
-    )
+def test_data_root(_session_artifact_root: Path) -> Iterator[Path]:
+    """Isolated data directory for provider/MCP config tests."""
+    root = _session_artifact_root / uuid.uuid4().hex / "data"
     root.mkdir(parents=True, exist_ok=True)
     yield root
 
