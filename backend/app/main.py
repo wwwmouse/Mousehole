@@ -18,6 +18,7 @@ from app.modules.execution import repository as execution_repository
 from app.modules.skill import service as skill_service
 from app.modules.execution import service as execution_service
 from app.modules.execution.scheduler import scheduler
+from app.modules.model import service as model_service
 from app.modules.ocr import service as ocr_service
 from app.modules.rag import service as rag_service
 from app.modules.rag import worker as rag_worker
@@ -60,6 +61,7 @@ async def lifespan(app: FastAPI):
     await scheduler.shutdown()
     await rag_worker.stop_workers()
     ocr_service.shutdown_worker()
+    await model_service.shutdown()
 
 
 def create_app() -> FastAPI:
@@ -67,7 +69,7 @@ def create_app() -> FastAPI:
     configure_logging(settings.log_level)
     app = FastAPI(
         title="mousehole API",
-        version="0.8.1",
+        version="0.8.2",
         description="Local-first AI workspace backend",
         lifespan=lifespan,
     )

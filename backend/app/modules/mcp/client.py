@@ -18,7 +18,7 @@ from app.core.logging import redact
 from app.modules.mcp.schemas import validate_mcp_http_url
 
 MCP_PROTOCOL_VERSION = "2025-03-26"
-CLIENT_INFO = {"name": "mousehole", "version": "0.8.1"}
+CLIENT_INFO = {"name": "mousehole", "version": "0.8.2"}
 MAX_LIST_PAGES = 20
 _STDERR_SNIPPET_LIMIT = 400
 _STDERR_RING_MAX_BYTES = 4_096
@@ -84,7 +84,6 @@ class McpProtocolError(Exception):
 
 def format_mcp_error(raw_server: dict[str, Any], exc: Exception) -> str:
     """Normalize any transport/protocol exception into a safe, actionable Chinese message."""
-    transport = raw_server.get("transport") or "streamable_http"
     name = str(raw_server.get("name") or raw_server.get("id") or "MCP 连接器")
     command = str(raw_server.get("command") or "").strip()
 
