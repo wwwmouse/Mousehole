@@ -3,6 +3,34 @@
 > 本文件记录每个版本的用户可见变更。版本号以 [docs/ROADMAP.md](ROADMAP.md) 的版本表为准；v1.0.0 前不打 Git tag。
 > 格式参考 Keep a Changelog；每个阶段的完整规格见 [docs/archive/phase-N/](archive/)。
 
+## [0.8.1] - 2026-12-20
+
+> Phase 10「外部连接能力（MCP Client）」补丁：稳定基线、测试隔离与 CI 门禁、MCP 安全/协议止血与审批跨线程安全修复。
+
+### Added
+
+- **自动化 CI 与根级工具配置**：新增 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)（覆盖 Ruff 静态检查、仓库根目录与 `backend/` 双路径 SQLite 单测、独立 `postgres:16-alpine` 容器实跑全部 62 项 PostgreSQL 集成测试、以及前端 `typecheck / test:unit / build`）与根级 [`pyproject.toml`](../pyproject.toml)（统一 `pytest` 根目录配置与 Ruff `E/F/B/ASYNC` 规则）。
+- **回归测试覆盖（+7 项，SQLite 279 → 286 passed）**：新增 `stdio` 环境变量白名单与高噪声 `stderr`（>128KB）防死锁测试、Streamable HTTP 长连接 SSE 命中即返测试、连接器 `timeout_seconds` 透传测试、`ApprovalManager` 跨线程唤醒测试、工具参数非法 JSON 显式报错测试、`get_settings()` 零建目录副作用测试与 `OLLAMA_BASE_URL` 延迟读取测试。
+
+### Changed
+
+- **测试隔离与启动副作用治理**：移除 `core/config.py::get_settings()` 内的 `ensure_directories()` 隐式建目录副作用（仅在 `lifespan` 启动或落盘时按需创建）；`model/config.py` 改为延迟读取 `ollama_base_url`；`backend/tests/conftest.py` 新增 `autouse` 级 `DATA_DIR` / `STORAGE_DIR` 全局隔离与会话级 `.test-artifacts` 自动清理；`test_default_model.py` 改用 `test_data_root` 避免在根目录残留 `pytest-of-*`。
+- **依赖与代码卫生收敛**：`backend/requirements.txt` 显式声明直接使用的 `lxml`，移除零引用的 `langchain-text-splitters`（消除 17 条 `langsmith` 弃用警告），并补齐主版本上限约束；删除 `model/adapters.py` 紧邻的重复 `thinking` 判断与多处无用 import；`execution/scheduler.py` 与 `rag/worker.py` 的正常生命周期日志由 `warning` 收敛为 `info` / `debug`；清理 `test_rag_chunker.py` 与 `scripts/chunk_pdf.py` 的过期 LangChain 引用；统一应用版本号、MCP `CLIENT_INFO`、`url_importer.py` User-Agent 与 `README.md` 至 `0.8.1`。
+
+### Fixed
+
+- **MCP `stdio` 凭证泄漏与管道死锁防护**：`_StdioSession` 改为最小系统环境变量白名单 + 用户显式 `env` 叠加，杜绝将后端 `DATABASE_URL`、模型 API Key 等敏感环境变量透传给第三方子进程；启动后台任务并发排空 `stderr`（保留尾部 4KB 环形缓冲供报错诊断），避免高噪声子进程填满管道缓冲区导致死锁。
+- **MCP Streamable HTTP SSE 缓冲挂死与测试超时截断**：`_StreamableHttpSession.request()` 对 `text/event-stream` 改为 `client.stream("POST", ...)` 边读边匹配 `request_id`，命中即返、不再等待流 EOF；`mcp/service.py::test_and_discover()` 不再把用户显式配置的较大 `timeout_seconds` 强行截断至 15 秒。
+- **人工审批跨线程安全隐患**：`conversation/approvals.py::ApprovalManager` 补充线程锁与事件循环绑定，当同步 FastAPI 线程池中的 `POST /tasks/{id}/tool-approvals/{approval_id}` 调用 `resolve()` 时通过 `loop.call_soon_threadsafe()` 安全唤醒挂起中的 `asyncio.Event`。
+- **工具参数 JSON 解析静默降级**：`conversation/chat_turn.py` 在模型返回非法 JSON 或非对象工具参数时，不再静默替换为 `{}` 执行工具或触发审批，改为返回显式 `invalid_tool_arguments` 工具错误让模型自我修正。
+
+### Verification
+
+- 后端 SQLite：`286 passed, 0 warnings`（从仓库根目录与 `backend/` 双目录运行均全绿，测试后 `backend/.test-artifacts/` 残留数为 0）。
+- 后端 PostgreSQL：`62 passed, 0 skipped`（`mousehole_test` 实库运行）。
+- 前端：`vue-tsc --noEmit` 0 错误、`vitest run` `118 passed`（13 个文件）、`vite build` 通过；`uvicorn` 启动与 `/api/v1/health` 返回 `0.8.1` 实测正常。
+- 静态检查：`pyproject.toml` / `.github/workflows/ci.yml` 语法校验通过，全量 Python AST `E/F/B/ASYNC` 审计 0 告警（本机离线环境未安装 `ruff` 二进制，`ruff check` 待联网或首次 CI 实跑核验）。
+
 ## [0.8.0] - 2026-12-19
 
 > Phase 10「外部连接能力（MCP Client）」：零依赖标准 MCP Client（Streamable HTTP / `stdio`）· 侧边栏「工具库」· 统一动态 `ToolRegistry` · 对话流人工审批卡片。
@@ -234,3 +262,4 @@
 | v0.6.1 | 2026-12-15 | `4a38187` |
 | v0.7.0 | 2026-12-17 | `6d7dd0b` |
 | v0.8.0 | 2026-12-19 | `3f9f229` |
+| v0.8.1 | 2026-12-20 | `9993852` |

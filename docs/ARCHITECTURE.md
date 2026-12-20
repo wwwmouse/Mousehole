@@ -1,8 +1,8 @@
 # ARCHITECTURE.md — mousehole 系统架构
 
-**文档版本：** v0.8.0（Phase 10：外部连接能力 · MCP Client）
+**文档版本：** v0.8.1（Phase 10 补丁：稳定基线、CI 门禁与 MCP 安全止血）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-19
+**最后更新：** 2026-12-20
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）、`AGENTS.md`（工程约束）。
 
@@ -535,7 +535,7 @@ api/v1
 
 - 工具只访问当前 Task 的可用文件/成果/执行，以及用户在「工具库」中显式启用的外部 MCP 工具。
 - 无 Shell、无任意文件系统、无未经人工确认的外部写；外部 MCP 工具仅显式 `readOnlyHint=true` 且非破坏性的默认直通，其余默认走对话内嵌人工审批卡片（`ApprovalManager`）。
-- URL 网页抓取仅允许 `http/https` 并严格校验解析 IP，禁止访问私网、回环、链路本地及保留网段（SSRF 防护）；MCP Streamable HTTP 允许个人本地 `localhost` / `127.0.0.1` / `host.docker.internal`，模型无权修改连接器配置。
+- URL 网页抓取仅允许 `http/https` 并严格校验解析 IP，禁止访问私网、回环、链路本地及保留网段（SSRF 防护）；MCP Streamable HTTP 允许个人本地 `localhost` / `127.0.0.1` / `host.docker.internal`，模型无权修改连接器配置；MCP `stdio` 子进程仅透传最小系统环境变量白名单与用户显式 `env`，绝不透传后端密钥，且后台并发排空 `stderr` 防死锁；`ApprovalManager` 通过事件循环线程安全唤醒机制隔离同步 HTTP 线程与异步 SSE 流。
 - API Key、全局 `default_model` 存本地 `data/provider_config.json`，MCP 连接器配置与凭证存本地 `data/mcp_config.json`；接口仅返回掩码，日志脱敏 Key/Token/Secret 且不写全文/Prompt；模型下拉自动过滤 embedding / rerank / vision-only 等非对话模型。
 - 单用户本地部署；无登录/权限系统。
 
@@ -584,9 +584,9 @@ api/v1
 
 ### 8.6 基线测试
 
-- SQLite：**279 passed**（`pytest -m "not postgres"`）。
-- Postgres：**62 passed**（需要一次性测试库；`scripts/test.ps1 -Postgres`，Phase 7 收口记录）。
-- 前端：单元测试 **118 passed**（Vitest 13 个文件）、Playwright E2E 核心闭环通过（3 passed；Mock API）。
+- SQLite：**286 passed**（`pytest -q -m "not postgres"`，支持从仓库根目录与 `backend/` 双目录运行，`DATA_DIR/STORAGE_DIR` 全局隔离且会话结束自动清理 `.test-artifacts`）。
+- Postgres：**62 passed**（需要一次性测试库；`TEST_DATABASE_URL=... pytest -q -m postgres`，已接入 `.github/workflows/ci.yml` 独立 `postgres:16-alpine` 容器实跑）。
+- 前端：单元测试 **118 passed**（Vitest 13 个文件）、`vue-tsc` + `vite build` 通过、Playwright E2E 核心闭环通过（3 passed；Mock API）。
 - 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期与块类型约束、UI 原语与 Markdown/Diff/引文定位）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py`、`tests/unit/ui.spec.ts`、`tests/unit/markdown.spec.ts`、`tests/unit/citation.spec.ts`、`tests/unit/documentLocator.spec.ts` 是示例。
 
 ---

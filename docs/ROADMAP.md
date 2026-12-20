@@ -1,7 +1,7 @@
 # ROADMAP.md — mousehole 演进路线
 
-**文档版本：** v0.8.0（Phase 10：外部连接能力 · MCP Client）
-**状态：** v0.8.0（Phase 10）已交付；在 v0.7.0 基础上落地第一条薄扩展缝——标准 MCP Client（Streamable HTTP / `stdio`，零新增依赖）、侧边栏「工具库」（`/tools`）、统一动态 `ToolRegistry` 与对话流人工审批卡片；15 条固定评测 Recall@20 86.7%、context recall 93.3%（v0.5.1 基线）
+**文档版本：** v0.8.1（Phase 10 补丁：稳定基线、CI 门禁与 MCP 安全止血）
+**状态：** v0.8.1（Phase 10 补丁）已交付；在 v0.8.0 MCP Client 基础上完成测试全局隔离与启动零副作用治理、MCP `stdio` 环境白名单 / `stderr` 排空 / 流式 SSE 与审批跨线程安全修复、工具参数非法 JSON 显式报错、依赖与日志卫生收敛及 GitHub Actions CI（含 62 项 PostgreSQL 集成测试）；15 条固定评测 Recall@20 86.7%、context recall 93.3%（v0.5.1 基线）
 **定位：** 只写「接下来做什么」与「已交付阶段的一句话结果」。完整阶段规格见 `docs/archive/phase-N/`，决策理由见 `docs/adr/`，每版变更见 `docs/CHANGELOG.md`。
 
 ---
@@ -38,10 +38,11 @@ mousehole 既是面向个人用户的 **Local-first AI Workspace**，也是一�
 | `v0.6.1` | Phase 8 补丁 | 索引并发稳定性与 UI 收口 | 索引与页面准备合并单一入口、Worker 租约保护与心跳保活、Home 极简开工台与全宽 7 日统计、成果馆 4 列排版与全站文案一致性修正 | `4a38187` | 已完成 |
 | `v0.7.0` | Phase 9 | 内核体验与信任闭环 | Artifact 画布化（编辑追加版本、局部改写、LCS Diff）、引用原句置顶与表格/切片直达、小文档全量切片引用、URL 网页导入、PDF 表格/CSV 转 Markdown、纯扫描页无字兜底、全局默认模型与工作台视口锁死 | `6d7dd0b` | 已完成 |
 | `v0.8.0` | Phase 10 | 外部连接能力（MCP Client） | 零依赖标准 MCP（2025-03-26）Client（Streamable HTTP / `stdio`）、侧边栏「工具库（`/tools`）」、逐工具三级信任策略、统一动态 `ToolRegistry`、对话内嵌人工审批卡片与输入框外部工具开关 | `3f9f229` | 已完成 |
+| `v0.8.1` | Phase 10 补丁 | 稳定基线、CI 与 MCP 安全止血 | 测试全局 `DATA_DIR/STORAGE_DIR` 隔离与 `.test-artifacts` 自动清理、移除 `get_settings()` 建目录副作用、MCP `stdio` env 白名单 / 并发排空 `stderr` / Streamable HTTP 真流式 SSE / 审批跨线程安全修复、工具非法 JSON 显式报错、依赖与日志卫生收敛、GitHub Actions CI（含 PG 62 用例）与 `pyproject.toml` | `9993852` | 已完成 |
 | `v0.9.0` | Phase 11 | 脚手架扩展体系 | Typed Artifact（文档 + 结构化表格/审查清单与前端渲染注册表）、Skill 2.0 升级为声明式场景包（Manifest）、2 个轻量官方示例包验证扩展接口 | — | 候选 |
 | `v1.0.0` | Phase 12 | 基座工程化收口 | 整项目便携导出（反数据锁定）、模型与 MCP 一键健康诊断面板、「基于 mousehole 搭建新场景」开发者手册（自 v1.0.0 起正式打 Git tag） | — | 候选 |
 
-> v0.5.1（Phase 7 补丁）与 v0.6.1（Phase 8 补丁）分别沿用对应阶段主题；补丁明细见 [CHANGELOG](CHANGELOG.md)。
+> v0.5.1（Phase 7 补丁）、v0.6.1（Phase 8 补丁）与 v0.8.1（Phase 10 补丁）分别沿用对应阶段主题；补丁明细见 [CHANGELOG](CHANGELOG.md)。
 
 ---
 
@@ -57,7 +58,7 @@ mousehole 既是面向个人用户的 **Local-first AI Workspace**，也是一�
 | Phase 9 | v0.7.0 | 内核体验与信任闭环：Artifact 画布与 Diff、引用原句置顶与表格/切片直达、小文档全量切片引用、URL 网页导入与 Markdown 中间层补全 | [archive/phase-9](archive/phase-9/README.md) |
 | Phase 10 | v0.8.0 | 外部连接能力：零依赖标准 MCP Client（HTTP / `stdio`）、侧边栏工具库与信任策略治理、统一 ToolRegistry 与人工审批卡片 | [archive/phase-10](archive/phase-10/README.md) |
 
-> v0.5.1（Phase 7 补丁）与 v0.6.1（Phase 8 补丁）明细见 [CHANGELOG](CHANGELOG.md#061---2026-12-15)。
+> v0.5.1（Phase 7 补丁）、v0.6.1（Phase 8 补丁）与 v0.8.1（Phase 10 补丁）明细见 [CHANGELOG](CHANGELOG.md)。
 
 ---
 

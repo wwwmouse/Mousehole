@@ -2,7 +2,7 @@
 
 > 面向个人用户的 **Local-first AI Workspace**：把资料、任务、执行过程和成果沉淀在同一个持续存在的工作空间里；同时定位为「强主张内核 + 薄扩展缝」的可扩展 AI 工作台基座，既可开箱自用，也可快速孵化垂直 AI 应用场景。
 
-**状态：v0.7.0 已交付（Phase 9「内核体验与信任闭环」）：Artifact 交互画布与版本 Diff、引用原句置顶与直达原文表格/切片、小文档全量切片引用、URL 网页抓取入库、PDF/CSV 全链路 Markdown 化与全局默认模型配置。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)，变更记录见 [CHANGELOG](docs/CHANGELOG.md)。
+**状态：v0.8.1 已交付（Phase 10「外部连接能力 · MCP Client」+ 稳定基线与安全止血补丁）：零依赖标准 MCP Client（Streamable HTTP 真流式 SSE / `stdio` 最小环境白名单）、侧边栏「工具库（`/tools`）」、统一动态 `ToolRegistry`、对话流内嵌人工审批卡片、Artifact 画布与版本 Diff、引用原句置顶直达，以及覆盖 SQLite / PostgreSQL 62 用例 / 前端的 GitHub Actions CI。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)，变更记录见 [CHANGELOG](docs/CHANGELOG.md)。
 
 ## 核心闭环
 
@@ -92,6 +92,7 @@ docker compose up -d
 | 数据库 | Docker 卷 `mousehole_pgdata` |
 | 上传文件 | `storage/` |
 | Provider 配置/API Key | `data/provider_config.json`（明文，勿提交） |
+| MCP 连接器与工具策略 | `data/mcp_config.json`（明文凭证，勿提交） |
 | 备份 | `backups/<timestamp>/` |
 
 ```powershell
@@ -104,16 +105,17 @@ docker compose up -d
 ## 测试
 
 ```powershell
-# 后端（SQLite 快测 + 可选 Postgres 集成）
+# 后端（SQLite 快测支持从仓库根目录或 backend/ 运行 + Postgres 集成）
+.\backend\.venv\Scripts\python.exe -m pytest -q -m "not postgres"   # 当前 286 passed（根路径与 backend/ 均支持）
 cd backend
-.\.venv\Scripts\python.exe -m pytest tests -q -m "not postgres"   # 当前 241 passed
 $env:TEST_DATABASE_URL="postgresql+pg8000://mousehole:mousehole@localhost:5433/mousehole_test"
-.\.venv\Scripts\python.exe -m pytest tests -q -m postgres          # 当前 62 passed
+.\.venv\Scripts\python.exe -m pytest -q -m postgres                 # 当前 62 passed
 
 # 前端构建与单测
 cd ..\frontend
+npm run typecheck
+npm run test:unit                                     # 当前 118 passed
 npm run build
-npm run test:unit                                     # 当前 99 passed
 
 # Playwright E2E（Mock API，不调用真实模型；支持启动本地 vite preview 后指定 PLAYWRIGHT_BASE_URL）
 npm run test:e2e                                      # 当前 3 passed（1 skipped: real-model）
@@ -131,10 +133,11 @@ E2E 默认使用系统 Edge（`channel: 'msedge'`）；无 Edge 时执行 `npx p
 - 切片治理：切片列表/编辑重嵌入、QA 补丁、重索引保留人工结果；QA 召回加权；
 - Skill Library：名称必填，描述/指令/System Prompt 可选；创建时可直接上传文件或文件夹；
 - 三栏 Task 工作台：左侧可用资料与比例构成条 + 快捷任务切换，中间 SSE 流式对话与 Markdown 代码块复制，右侧可拖拽成果检查器（支持全屏禅模式阅读）；
+- **外部工具与人工审批（MCP Client）**：零依赖标准 MCP（`2025-03-26`）Client（Streamable HTTP 真流式 SSE / 本地 `stdio` 最小环境白名单与 `stderr` 排空）、侧边栏「工具库（`/tools`）」与逐工具三级信任策略（`直通 / 审批 / 禁用`）、统一动态 `ToolRegistry` 及对话流内嵌人工审批卡片；
+- **Artifact 画布与信任闭环**：独立版本化成果与全局成果馆（`/artifacts`），支持画布编辑追加版本、局部改写与 LCS Diff、导出至资料库；引用原句置顶与表格/切片直达，支持小文档全量切片引用与 URL 网页抓取入库（SSRF 防护）；
 - Execution：确定性 Pipeline、状态/阶段进度、取消、文件快照、失败显式；
-- Artifact：独立版本化成果与全局成果馆（`/artifacts`），支持导出至资料库、下载 Markdown 与删除；
 - Home 今日工作室（极简开工台 + 2×2 继续工作卡片 + 全宽 7 日活跃/Token 切换柱状图）、Project 档案时间线、Library 拖放上传与筛选排序；
-- Docker 生产/开发交付、数据持久化、备份恢复、Playwright E2E。
+- Docker 生产/开发交付、数据持久化、备份恢复、Playwright E2E 与 GitHub Actions CI（Ruff + SQLite + PostgreSQL 16 + 前端）。
 
 ## 文档
 
@@ -142,7 +145,7 @@ E2E 默认使用系统 Edge（`channel: 'msedge'`）；无 Edge 时执行 `npx p
 - [架构](docs/ARCHITECTURE.md) · [数据模型](docs/DATA_MODEL.md)
 - [架构决策（ADR）](docs/adr/README.md)
 - [工程约束](AGENTS.md)
-- 阶段归档：[Phase 1–4](docs/archive/phase-1-4/README.md) · [Phase 5](docs/archive/phase-5/README.md) · [Phase 6](docs/archive/phase-6/README.md) · [Phase 7](docs/archive/phase-7/README.md) · [Phase 8](docs/archive/phase-8/README.md) · [MVP 原始文档](docs/archive/mvp/INDEX.md)
+- 阶段归档：[Phase 1–4](docs/archive/phase-1-4/README.md) · [Phase 5](docs/archive/phase-5/README.md) · [Phase 6](docs/archive/phase-6/README.md) · [Phase 7](docs/archive/phase-7/README.md) · [Phase 8](docs/archive/phase-8/README.md) · [Phase 9](docs/archive/phase-9/README.md) · [Phase 10](docs/archive/phase-10/README.md) · [MVP 原始文档](docs/archive/mvp/INDEX.md)
 
 > 现行规范以 `ROADMAP.md` + `ARCHITECTURE` / `DATA_MODEL` + `ADR` 为准；阶段归档已冻结，仅供参考。
 
