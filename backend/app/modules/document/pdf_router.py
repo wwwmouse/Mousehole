@@ -72,7 +72,7 @@ def _union_area(rects: list[tuple[float, float, float, float]]) -> float:
         return 0.0
     xs = sorted({r[0] for r in rects} | {r[2] for r in rects})
     area = 0.0
-    for left, right in zip(xs, xs[1:]):
+    for left, right in zip(xs, xs[1:], strict=False):
         if right <= left:
             continue
         intervals = sorted(

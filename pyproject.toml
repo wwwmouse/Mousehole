@@ -24,6 +24,8 @@ ignore = [
     "E501",
     # FastAPI 路由签名常见 File(...)/Query(...)/Depends(...) 默认参数。
     "B008",
+    # 允许异步公开函数显式声明 timeout 参数（如 MCP 发现/调用与事件等待）。
+    "ASYNC109",
 ]
 
 [tool.ruff.lint.isort]

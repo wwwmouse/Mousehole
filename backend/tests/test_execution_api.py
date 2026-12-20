@@ -90,7 +90,6 @@ def test_execution_events_stream_for_terminal_execution(
     task_id = _create_task(client)
     created = client.post(f"/api/v1/tasks/{task_id}/executions").json()
 
-    task = db_session.get(Task, uuid.UUID(task_id))
     execution = execution_service.get_execution(db_session, uuid.UUID(created["id"]))
     execution_service.mark_running(db_session, execution)
     execution_service.complete(db_session, execution, usage={"total_tokens": 9})

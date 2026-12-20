@@ -102,7 +102,7 @@ def test_cancel_pending_then_retry(db_session: Session) -> None:
 
 
 def test_cancel_running_sets_cooperative_flag(db_session: Session) -> None:
-    job = _enqueue(db_session, _file(db_session))
+    _enqueue(db_session, _file(db_session))
     claimed = queue.claim(db_session, "worker-1")
     assert claimed is not None
 
@@ -112,7 +112,7 @@ def test_cancel_running_sets_cooperative_flag(db_session: Session) -> None:
 
 
 def test_failure_code_and_retry_hint(db_session: Session) -> None:
-    job = _enqueue(db_session, _file(db_session))
+    _enqueue(db_session, _file(db_session))
     claimed = queue.claim(db_session, "worker-1")
     assert claimed is not None
 

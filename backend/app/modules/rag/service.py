@@ -534,7 +534,7 @@ def _embed(
                 "Embedding 返回数量与分片数量不一致",
                 details={"expected": len(batch), "actual": len(vectors)},
             )
-        for chunk_row, vector in zip(batch, vectors):
+        for chunk_row, vector in zip(batch, vectors, strict=True):
             repository.add_embedding(
                 session,
                 chunk_id=chunk_row.id,
