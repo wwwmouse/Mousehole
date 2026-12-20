@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from typing import Any
@@ -13,6 +14,41 @@ from app.shared.exceptions import ProviderError, ProviderNotConfiguredError
 from app.shared.usage import normalize_usage
 
 DEFAULT_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
+_DEFAULT_LIMITS = httpx.Limits(max_connections=20, max_keepalive_connections=10)
+
+_shared_client: httpx.AsyncClient | None = None
+_shared_client_loop: asyncio.AbstractEventLoop | None = None
+
+
+def get_http_client() -> httpx.AsyncClient:
+    """Return a shared httpx.AsyncClient bound to the current running event loop."""
+    global _shared_client, _shared_client_loop
+    loop = asyncio.get_running_loop()
+    if (
+        _shared_client is not None
+        and not _shared_client.is_closed
+        and _shared_client_loop is loop
+    ):
+        return _shared_client
+    _shared_client = httpx.AsyncClient(
+        timeout=DEFAULT_TIMEOUT, limits=_DEFAULT_LIMITS
+    )
+    _shared_client_loop = loop
+    return _shared_client
+
+
+async def aclose_http_client() -> None:
+    """Close and reset the shared model HTTP connection pool (called on app shutdown)."""
+    global _shared_client, _shared_client_loop
+    client = _shared_client
+    loop = _shared_client_loop
+    _shared_client = None
+    _shared_client_loop = None
+    if client is None or client.is_closed:
+        return
+    if loop is not None and loop.is_closed():
+        return
+    await client.aclose()
 
 
 def _snippet(raw: bytes, limit: int = 300) -> str:
@@ -54,41 +90,41 @@ async def stream_openai(
         payload["thinking"] = {"type": "disabled"}
     usage: dict[str, int] | None = None
     try:
-        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-            async with client.stream(
-                "POST", url, headers=headers, json=payload
-            ) as response:
-                if response.status_code >= 400:
-                    body = await response.aread()
-                    raise ProviderError(
-                        f"模型服务返回错误（HTTP {response.status_code}）",
-                        transient=response.status_code >= 500,
-                        details={"provider": config["name"], "body": _snippet(body)},
-                    )
-                async for line in response.aiter_lines():
-                    if not line or not line.startswith("data:"):
-                        continue
-                    data = line[5:].strip()
-                    if data == "[DONE]":
-                        break
-                    try:
-                        event = json.loads(data)
-                    except json.JSONDecodeError:
-                        continue
-                    choices = event.get("choices") or []
-                    if choices:
-                        delta = choices[0].get("delta") or {}
-                        reasoning = delta.get("reasoning_content")
-                        if reasoning:
-                            yield {"type": "reasoning", "text": reasoning}
-                        text = delta.get("content")
-                        if text:
-                            yield {"type": "delta", "text": text}
-                        finish_reason = choices[0].get("finish_reason")
-                        if finish_reason:
-                            yield {"type": "finish", "reason": finish_reason}
-                    if event.get("usage"):
-                        usage = normalize_usage(event["usage"])
+        client = get_http_client()
+        async with client.stream(
+            "POST", url, headers=headers, json=payload
+        ) as response:
+            if response.status_code >= 400:
+                body = await response.aread()
+                raise ProviderError(
+                    f"模型服务返回错误（HTTP {response.status_code}）",
+                    transient=response.status_code >= 500,
+                    details={"provider": config["name"], "body": _snippet(body)},
+                )
+            async for line in response.aiter_lines():
+                if not line or not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    event = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                choices = event.get("choices") or []
+                if choices:
+                    delta = choices[0].get("delta") or {}
+                    reasoning = delta.get("reasoning_content")
+                    if reasoning:
+                        yield {"type": "reasoning", "text": reasoning}
+                    text = delta.get("content")
+                    if text:
+                        yield {"type": "delta", "text": text}
+                    finish_reason = choices[0].get("finish_reason")
+                    if finish_reason:
+                        yield {"type": "finish", "reason": finish_reason}
+                if event.get("usage"):
+                    usage = normalize_usage(event["usage"])
     except httpx.HTTPError as exc:
         raise ProviderError(
             f"无法连接模型服务：{exc.__class__.__name__}",
@@ -117,36 +153,36 @@ async def stream_ollama(
     if options:
         payload["options"] = options
     try:
-        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-            async with client.stream("POST", url, json=payload) as response:
-                if response.status_code >= 400:
-                    body = await response.aread()
-                    raise ProviderError(
-                        f"Ollama 返回错误（HTTP {response.status_code}）",
-                        transient=response.status_code >= 500,
-                        details={"provider": "ollama", "body": _snippet(body)},
+        client = get_http_client()
+        async with client.stream("POST", url, json=payload) as response:
+            if response.status_code >= 400:
+                body = await response.aread()
+                raise ProviderError(
+                    f"Ollama 返回错误（HTTP {response.status_code}）",
+                    transient=response.status_code >= 500,
+                    details={"provider": "ollama", "body": _snippet(body)},
+                )
+            async for line in response.aiter_lines():
+                if not line.strip():
+                    continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                message = event.get("message") or {}
+                text = message.get("content")
+                if text:
+                    yield {"type": "delta", "text": text}
+                if event.get("done"):
+                    usage = normalize_usage(
+                        {
+                            "prompt_tokens": event.get("prompt_eval_count"),
+                            "completion_tokens": event.get("eval_count"),
+                        }
                     )
-                async for line in response.aiter_lines():
-                    if not line.strip():
-                        continue
-                    try:
-                        event = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    message = event.get("message") or {}
-                    text = message.get("content")
-                    if text:
-                        yield {"type": "delta", "text": text}
-                    if event.get("done"):
-                        usage = normalize_usage(
-                            {
-                                "prompt_tokens": event.get("prompt_eval_count"),
-                                "completion_tokens": event.get("eval_count"),
-                            }
-                        )
-                        if usage:
-                            yield {"type": "usage", "usage": usage}
-                        break
+                    if usage:
+                        yield {"type": "usage", "usage": usage}
+                    break
     except httpx.HTTPError as exc:
         raise ProviderError(
             f"无法连接 Ollama：{exc.__class__.__name__}",
@@ -185,22 +221,22 @@ async def complete_openai(
     if thinking is False and "deepseek" in (config.get("base_url") or ""):
         payload["thinking"] = {"type": "disabled"}
     try:
-        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-            response = await client.post(
-                url,
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
-                json=payload,
+        client = get_http_client()
+        response = await client.post(
+            url,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+        )
+        if response.status_code >= 400:
+            raise ProviderError(
+                f"模型服务返回错误（HTTP {response.status_code}）",
+                transient=response.status_code >= 500,
+                details={"provider": config["name"], "body": _snippet(response.content)},
             )
-            if response.status_code >= 400:
-                raise ProviderError(
-                    f"模型服务返回错误（HTTP {response.status_code}）",
-                    transient=response.status_code >= 500,
-                    details={"provider": config["name"], "body": _snippet(response.content)},
-                )
-            data = response.json()
+        data = response.json()
     except httpx.HTTPError as exc:
         raise ProviderError(
             f"无法连接模型服务：{exc.__class__.__name__}",
@@ -249,15 +285,15 @@ async def complete_ollama(
     if tools:
         payload["tools"] = tools
     try:
-        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-            response = await client.post(url, json=payload)
-            if response.status_code >= 400:
-                raise ProviderError(
-                    f"Ollama 返回错误（HTTP {response.status_code}）",
-                    transient=response.status_code >= 500,
-                    details={"provider": "ollama", "body": _snippet(response.content)},
-                )
-            data = response.json()
+        client = get_http_client()
+        response = await client.post(url, json=payload)
+        if response.status_code >= 400:
+            raise ProviderError(
+                f"Ollama 返回错误（HTTP {response.status_code}）",
+                transient=response.status_code >= 500,
+                details={"provider": "ollama", "body": _snippet(response.content)},
+            )
+        data = response.json()
     except httpx.HTTPError as exc:
         raise ProviderError(
             f"无法连接 Ollama：{exc.__class__.__name__}",

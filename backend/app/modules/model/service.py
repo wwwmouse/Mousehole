@@ -96,3 +96,8 @@ def get_default_model() -> dict[str, Any]:
 
 def set_default_model(provider: str, model: str) -> dict[str, Any]:
     return provider_config.set_default_model(provider, model)
+
+
+async def shutdown() -> None:
+    """Release pooled async HTTP connections during application shutdown."""
+    await adapters.aclose_http_client()

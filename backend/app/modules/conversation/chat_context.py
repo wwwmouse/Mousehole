@@ -19,9 +19,10 @@ from __future__ import annotations
 
 import asyncio
 import re
+import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 from app.modules.context import service as context_service
@@ -254,26 +255,27 @@ def _render_context(
     )
 
 
-def _try_rag_context(
-    session: Session,
+def _extract_unique_file_ids(
     entries: list[tuple[File, str, str | None]],
-    query: str,
-    budget_tokens: int,
-    *,
-    queries: list[str] | None = None,
-) -> tuple[ChatFileContext | None, str | None]:
-    """优先使用已索引分片，返回 (上下文, 降级原因)。
-
-    - 没有可用文件、或已索引块未到 `rag_min_chunks`：按设计走全文，原因为 None；
-    - RAG 链路抛错：返回 None + 降级原因，调用方必须把它透出，不能假装成功。
-    """
-    file_ids = []
+) -> list[uuid.UUID]:
+    file_ids: list[uuid.UUID] = []
     seen: set[str] = set()
     for file_row, _source, _path in entries:
         key = str(file_row.id)
         if key not in seen:
             seen.add(key)
             file_ids.append(file_row.id)
+    return file_ids
+
+
+def _try_rag_context_for_files(
+    session: Session,
+    file_ids: list[uuid.UUID],
+    query: str,
+    budget_tokens: int,
+    *,
+    queries: list[str] | None = None,
+) -> tuple[ChatFileContext | None, str | None]:
     if not file_ids:
         return None, None
     try:
@@ -308,6 +310,47 @@ def _try_rag_context(
             "chat RAG context failed; falling back to full text"
         )
         return None, f"RAG 检索失败（{exc.__class__.__name__}），已回退全文"
+
+
+def _try_rag_context_in_thread(
+    session_factory: sessionmaker[Session],
+    file_ids: list[uuid.UUID],
+    query: str,
+    budget_tokens: int,
+    *,
+    queries: list[str] | None = None,
+) -> tuple[ChatFileContext | None, str | None]:
+    """Run synchronous RAG retrieval in a worker thread with its own DB Session."""
+    with session_factory() as worker_session:
+        return _try_rag_context_for_files(
+            worker_session,
+            file_ids,
+            query,
+            budget_tokens,
+            queries=queries,
+        )
+
+
+def _try_rag_context(
+    session: Session,
+    entries: list[tuple[File, str, str | None]],
+    query: str,
+    budget_tokens: int,
+    *,
+    queries: list[str] | None = None,
+) -> tuple[ChatFileContext | None, str | None]:
+    """优先使用已索引分片，返回 (上下文, 降级原因)。
+
+    - 没有可用文件、或已索引块未到 `rag_min_chunks`：按设计走全文，原因为 None；
+    - RAG 链路抛错：返回 None + 降级原因，调用方必须把它透出，不能假装成功。
+    """
+    return _try_rag_context_for_files(
+        session,
+        _extract_unique_file_ids(entries),
+        query,
+        budget_tokens,
+        queries=queries,
+    )
 
 
 def build_file_context(
@@ -370,8 +413,9 @@ async def build_file_context_async(
     *,
     query: str | None = None,
     retrieval_queries: list[str] | None = None,
+    session_factory: sessionmaker[Session] | None = None,
 ) -> ChatFileContext | None:
-    """Async variant: DB work on the loop thread, parsing in a worker thread."""
+    """Async variant: RAG retrieval and raw file parsing both run off the event loop."""
     timeout = float(
         timeout_seconds
         if timeout_seconds is not None
@@ -380,15 +424,27 @@ async def build_file_context_async(
     entries = _collect_entries(session, task, skill, extra_file_ids)
     degraded_reason: str | None = None
     if query:
-        rag_context, degraded_reason = _try_rag_context(
-            session,
-            entries,
-            query,
-            budget_tokens,
-            queries=retrieval_queries,
-        )
-        if rag_context is not None:
-            return rag_context
+        file_ids = _extract_unique_file_ids(entries)
+        if file_ids:
+            if session_factory is not None:
+                rag_context, degraded_reason = await asyncio.to_thread(
+                    _try_rag_context_in_thread,
+                    session_factory,
+                    file_ids,
+                    query,
+                    budget_tokens,
+                    queries=retrieval_queries,
+                )
+            else:
+                rag_context, degraded_reason = _try_rag_context_for_files(
+                    session,
+                    file_ids,
+                    query,
+                    budget_tokens,
+                    queries=retrieval_queries,
+                )
+            if rag_context is not None:
+                return rag_context
     storage = storage_module.get_storage()
     parsed: dict[str, str | Exception] = {}
     page_file_ids: set[str] = set()

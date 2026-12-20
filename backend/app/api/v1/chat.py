@@ -105,7 +105,9 @@ async def send_message(
 ) -> StreamingResponse:
     # 准备阶段在返回 StreamingResponse 之前完成，任务不存在、模型未配置等
     # 错误仍然走普通 HTTP 错误，而不是变成 SSE error。
-    plan = await prepare_chat_turn(db, task_id, payload)
+    plan = await prepare_chat_turn(
+        db, task_id, payload, session_factory=factory
+    )
     return StreamingResponse(
         _sse_events(run_chat_turn(plan, factory)),
         media_type="text/event-stream",

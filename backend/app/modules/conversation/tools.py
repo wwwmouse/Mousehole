@@ -12,6 +12,7 @@ Every tool only touches the current Task's files, artifacts and executions.
 """
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 from sqlalchemy.orm import Session
@@ -168,7 +169,7 @@ async def execute_tool(
         if name == "read_task_files":
             return _read_task_files(session, task)
         if name == "read_task_file":
-            return _read_task_file(session, task, arguments)
+            return await _read_task_file(session, task, arguments)
         if name == "save_artifact":
             return _save_artifact(session, task, arguments)
         if name == "create_execution":
@@ -195,7 +196,12 @@ def _read_task_files(session: Session, task: Task) -> dict:
     return _result(True, f"共 {len(files)} 个可用文件", files=files)
 
 
-def _read_task_file(session: Session, task: Task, arguments: dict) -> dict:
+def _read_and_extract_file(storage, storage_key: str, file_type: str) -> str:
+    data = storage.read(storage_key)
+    return document_service.extract_text(file_type, data)
+
+
+async def _read_task_file(session: Session, task: Task, arguments: dict) -> dict:
     response = context_service.compute_task_files(session, task)
     available = [
         (item.file.id, session.get(File, item.file.id))
@@ -256,8 +262,23 @@ def _read_task_file(session: Session, task: Task, arguments: dict) -> dict:
     if page_text is not None:
         text = page_text
     else:
-        data = storage_module.get_storage().read(target.storage_key)
-        text = document_service.extract_text(target.file_type, data)
+        parse_timeout = float(get_settings().parse_timeout_seconds)
+        storage = storage_module.get_storage()
+        try:
+            text = await asyncio.wait_for(
+                asyncio.to_thread(
+                    _read_and_extract_file,
+                    storage,
+                    target.storage_key,
+                    target.file_type,
+                ),
+                timeout=parse_timeout,
+            )
+        except TimeoutError:
+            return _result(
+                False,
+                f"读取文件「{target.filename}」超时（超过 {parse_timeout:g}s）",
+            )
     total = len(text)
     if total == 0:
         return _result(True, f"文件 {target.filename} 没有可读文本", content="")

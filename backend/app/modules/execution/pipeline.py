@@ -104,6 +104,19 @@ def _merge_usage(total: dict | None, delta: dict | None) -> dict | None:
     return merged or total
 
 
+def _build_execution_rag_context(
+    session_factory: sessionmaker, task_id: uuid.UUID
+):
+    """Run synchronous Execution RAG retrieval in a worker thread with its own Session."""
+    from app.modules.rag import service as rag_service
+
+    with session_factory() as rag_session:
+        task_row = rag_session.get(Task, task_id)
+        if task_row is None:
+            return None
+        return rag_service.build_execution_context(rag_session, task_row)
+
+
 async def run_execution(
     execution_id: uuid.UUID,
     *,
@@ -208,9 +221,9 @@ async def run_execution(
         rag_context = None
         rag_failure: str | None = None
         try:
-            from app.modules.rag import service as rag_service
-
-            rag_context = rag_service.build_execution_context(session, task)
+            rag_context = await asyncio.to_thread(
+                _build_execution_rag_context, session_factory, task.id
+            )
         except Exception as exc:  # noqa: BLE001 - RAG 失败回退全文，不阻断 Execution
             rag_failure = f"RAG 检索失败（{exc.__class__.__name__}），已回退全文"
             logger.exception(

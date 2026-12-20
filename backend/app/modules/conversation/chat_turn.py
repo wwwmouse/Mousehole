@@ -105,7 +105,11 @@ async def _stream_with_heartbeat(stream) -> AsyncIterator[dict]:
 
 
 async def prepare_chat_turn(
-    session: Session, task_id: uuid.UUID, payload: ChatRequest
+    session: Session,
+    task_id: uuid.UUID,
+    payload: ChatRequest,
+    *,
+    session_factory: sessionmaker[Session] | None = None,
 ) -> ChatTurnPlan:
     """请求开始前完成准备；失败在这里抛出，由 API 返回正常的 HTTP 错误。"""
     request_started = time.monotonic()
@@ -151,6 +155,7 @@ async def prepare_chat_turn(
         budget_tokens=file_budget,
         query=retrieval_query,
         retrieval_queries=retrieval_queries,
+        session_factory=session_factory,
     )
     skill_meta = (
         {"id": skill.id, "name": skill.name} if skill is not None else None
