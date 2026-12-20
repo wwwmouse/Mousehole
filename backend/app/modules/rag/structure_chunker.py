@@ -87,7 +87,7 @@ def _content_hash(text: str) -> str:
 
 def _to_drafts(pieces: list[_Piece]) -> list[ChunkDraft]:
     drafts: list[ChunkDraft] = []
-    for index, piece in enumerate(pieces):
+    for piece in pieces:
         text = piece.text.strip()
         if not text:
             continue
