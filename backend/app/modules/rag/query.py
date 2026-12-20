@@ -1,8 +1,11 @@
-# 模块职责：为 RAG 生成检索 query；多轮指代时合并上一轮用户问题。
+# 模块职责：为 RAG 生成检索 query；多轮指代时合并上一轮用户问题，通用对比问句自动拆分子查询。
 # 对外函数：
-# - build_retrieval_query(current, history)：返回用于 embedding/召回的问题。
+# - is_followup(current)：判断当前句是否含指代追问词。
+# - build_retrieval_query(current, history)：返回用于 embedding/召回的主问题。
+# - build_retrieval_queries(current, history)：对比类多主体问题生成领域无关的子查询列表。
 from __future__ import annotations
 
+import re
 from typing import Any
 
 _FOLLOWUP_MARKERS = (
@@ -23,14 +26,23 @@ _FOLLOWUP_MARKERS = (
     "呢?",
 )
 
-_MAJORS = (
-    "计算机科学与技术（卓越计划）",
-    "计算机科学与技术",
-    "软件工程",
-    "网络工程",
-    "数据科学与大数据技术",
-    "大数据",
+_COMPARISON_CUE_RE = re.compile(
+    r"(区别|差异|不同|对比|比较|异同|优缺点|优劣|相比|\bvs\.?\b|\bversus\b)",
+    re.IGNORECASE,
 )
+_LEADING_FILLER_RE = re.compile(
+    r"^(?:请问|帮我|麻烦|请)?(?:对比一下|比较一下|分析一下|介绍一下|对比|比较|分析|总结|说明|关于)?\s*"
+)
+_SUBJECT_SPLIT_RE = re.compile(
+    r"\s*(?:以及|和|与|跟|同|、|\bvs\.?\b|\bversus\b|\band\b)\s*",
+    re.IGNORECASE,
+)
+_TRAILING_QUESTION_RE = re.compile(
+    r"(?:之间)?(?:有(?:什么|哪些|何))?"
+    r"(?:主要|核心|最大)?(?:区别|差异|不同|异同|优缺点|优劣|对比|比较)?"
+    r"(?:在哪里|在哪|是什么|有哪些|吗|呢)?[\s？?。！!；;：:]*$"
+)
+_MAX_COMPARISON_SUBJECTS = 4
 
 
 def _content(item: Any) -> str:
@@ -73,19 +85,58 @@ def build_retrieval_query(current: str, history: list[Any]) -> str:
     return f"{previous_user}\n{text}"
 
 
+def _clean_subject(raw: str) -> str:
+    cleaned = _LEADING_FILLER_RE.sub("", raw.strip())
+    cleaned = cleaned.strip(" \t\r\n，,、：:？?。！!\"'“”‘’()（）")
+    return cleaned
+
+
+def _extract_comparison_subqueries(base: str) -> list[str]:
+    """对领域无关的对比问句拆分主体子查询，避免单一向量只偏向其中一个对象。"""
+    if not _COMPARISON_CUE_RE.search(base):
+        return []
+
+    # 优先处理最常见的「A 和 B 的 <对比维度> 有什么区别」句式
+    focus_line = base.splitlines()[-1].strip()
+    subject_clause = focus_line
+    aspect = ""
+    if "的" in focus_line:
+        left, right = focus_line.split("的", 1)
+        if _SUBJECT_SPLIT_RE.search(left):
+            subject_clause = left
+            aspect = _TRAILING_QUESTION_RE.sub("", right.strip()).strip(
+                " \t\r\n，,：:？?。！!"
+            )
+    if not aspect:
+        # 退化句式：「对比 A 和 B」「A vs B 索引性能对比」
+        cue_match = _COMPARISON_CUE_RE.search(focus_line)
+        if cue_match and not _SUBJECT_SPLIT_RE.search(subject_clause):
+            subject_clause = focus_line
+        subject_clause = _TRAILING_QUESTION_RE.sub("", subject_clause).strip()
+
+    raw_parts = _SUBJECT_SPLIT_RE.split(subject_clause)
+    subjects: list[str] = []
+    for part in raw_parts:
+        candidate = _clean_subject(part)
+        if not candidate or len(candidate) > 32:
+            continue
+        if candidate not in subjects:
+            subjects.append(candidate)
+        if len(subjects) >= _MAX_COMPARISON_SUBJECTS:
+            break
+
+    if len(subjects) < 2:
+        return []
+
+    return [f"{subject} {aspect}".strip() for subject in subjects]
+
+
 def build_retrieval_queries(current: str, history: list[Any]) -> list[str]:
-    """多专业问题生成分专业 query，避免一个 query 只偏向一个专业。"""
+    """生成检索 query 列表；对比类多主体问句自动拆分为多条平衡子查询。"""
     base = build_retrieval_query(current, history)
     if not base:
         return []
-    majors = [name for name in _MAJORS if name in base]
-    # “大数据”是简称；只在没有全称时保留，避免重复。
-    if "数据科学与大数据技术" in majors and "大数据" in majors:
-        majors.remove("大数据")
-    if len(majors) < 2:
+    subqueries = _extract_comparison_subqueries(base)
+    if not subqueries:
         return [base]
-    queries = [base]
-    for major in majors:
-        queries.append(f"{major} 培养方案 课程 学分 学期")
-    # 去重但保持顺序。
-    return list(dict.fromkeys(queries))
+    return list(dict.fromkeys([base, *subqueries]))

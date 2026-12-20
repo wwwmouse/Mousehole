@@ -1,21 +1,30 @@
-# 模块职责：RAG 轻量重排：融合向量分与关键词分，去重并保留 TopK。
+# 模块职责：RAG 轻量重排：保留 RRF 融合排序共识，对人工 QA 补丁按比例小幅提权并去重。
 # 对外函数：
-# - rerank(candidates, *, top_k=20)：返回排序后的候选。
+# - rerank(candidates, *, top_k=20)：返回排序并去重后的候选。
 #   注意：Chat 实际传入 settings.rag_rerank_top_k，不依赖该默认值。
 from __future__ import annotations
 
 from app.modules.rag.retriever import RetrievedChunk
 
+# RRF 路径按比例提权（15%）：同档或相近排名下优先人工 QA 补丁，但不会让无关低分 QA 淹没 Top-1。
+QA_RRF_BOOST_FACTOR = 1.15
+# 未携带 rrf_score 的旧调用方兜底加权（保持历史兼容）。
+LEGACY_QA_BOOST = 0.05
+
 
 def rerank(
     candidates: list[RetrievedChunk], *, top_k: int = 20
 ) -> list[RetrievedChunk]:
+    use_rrf = any(item.rrf_score > 0.0 for item in candidates)
     scored: list[tuple[float, RetrievedChunk]] = []
     for item in candidates:
-        score = 0.75 * item.vector_score + 0.25 * item.keyword_score
-        # 人工 QA 补丁是小样本高价值内容：给一个小幅加权，保证能被召回。
-        if getattr(item.chunk, "chunk_kind", "auto") == "qa":
-            score += 0.05
+        is_qa = getattr(item.chunk, "chunk_kind", "auto") == "qa"
+        if use_rrf:
+            score = item.rrf_score * (QA_RRF_BOOST_FACTOR if is_qa else 1.0)
+        else:
+            score = 0.75 * item.vector_score + 0.25 * item.keyword_score
+            if is_qa:
+                score += LEGACY_QA_BOOST
         scored.append((score, item))
     scored.sort(key=lambda pair: pair[0], reverse=True)
 

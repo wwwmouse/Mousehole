@@ -57,6 +57,7 @@ def _expand_neighbors(
                     chunk=neighbor,
                     vector_score=item.vector_score * 0.85,
                     keyword_score=keyword_score(query, neighbor.text),
+                    rrf_score=item.rrf_score * 0.85,
                 )
             )
             # 每个命中块只带一个邻页，避免单一页占满扩展名额。

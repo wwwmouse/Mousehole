@@ -165,3 +165,116 @@ def test_rrf_k_must_be_positive() -> None:
     assert RRF_K == 60
     with pytest.raises(ValueError, match="rrf_k"):
         retrieve_many(None, [], [], rrf_k=0)
+
+
+def test_rerank_preserves_rrf_for_lexically_rescued_chunk(db_session: Session) -> None:
+    from app.modules.rag.reranker import rerank
+
+    file_row = _create_file(db_session)
+    # 两个纯向量中高分干扰块（无精确词法命中）
+    _add_indexed_chunk(
+        db_session,
+        file_id=file_row.id,
+        index=0,
+        text="一般性架构背景描述一，不含特定代号。",
+        vector=[0.85, 0.52],
+    )
+    _add_indexed_chunk(
+        db_session,
+        file_id=file_row.id,
+        index=1,
+        text="一般性架构背景描述二，不含特定代号。",
+        vector=[0.82, 0.57],
+    )
+    # 词法精确命中块：向量相似度偏低，但 RRF 融合后排在最前，rerank 后必须保持领先
+    _add_indexed_chunk(
+        db_session,
+        file_id=file_row.id,
+        index=2,
+        text="编号 ERR-9042 的故障恢复手册与处理步骤。",
+        vector=[0.2, 0.98],
+    )
+    db_session.commit()
+
+    client = _ControlledEmbeddingClient({"ERR-9042": [1.0, 0.0]})
+    candidates = retrieve(
+        db_session,
+        [file_row.id],
+        "ERR-9042 处理步骤",
+        client=client,
+        model="ctrl-embed",
+        top_k=3,
+    )
+    assert all(item.rrf_score > 0.0 for item in candidates)
+    ranked = rerank(candidates, top_k=2)
+    assert "ERR-9042" in ranked[0].chunk.text
+
+
+def test_rerank_qa_boost_is_proportional_on_rrf() -> None:
+    from app.modules.rag.reranker import rerank
+    from app.modules.rag.retriever import RetrievedChunk
+
+    def _make(idx: int, kind: str, rrf: float) -> RetrievedChunk:
+        chunk = SimpleNamespace(
+            file_id="f-1",
+            content_hash=f"h-{idx}",
+            chunk_kind=kind,
+        )
+        return RetrievedChunk(chunk=chunk, vector_score=0.5, keyword_score=0.0, rrf_score=rrf)
+
+    # 相近 RRF 分时 QA 胜出
+    close_ranked = rerank([_make(1, "auto", 0.016), _make(2, "qa", 0.016)], top_k=2)
+    assert close_ranked[0].chunk.chunk_kind == "qa"
+
+    # 但低分无关 QA 不应靠绝对加权反超强相关 Top-1
+    far_ranked = rerank([_make(3, "auto", 0.032), _make(4, "qa", 0.010)], top_k=2)
+    assert far_ranked[0].chunk.chunk_kind == "auto"
+
+
+def test_multi_query_rrf_preserves_lexical_rescue(db_session: Session) -> None:
+    file_row = _create_file(db_session)
+    for idx in range(5):
+        _add_indexed_chunk(
+            db_session,
+            file_id=file_row.id,
+            index=idx,
+            text=f"常规说明段落 {idx}，没有任何目标代码。",
+            vector=[0.95 - idx * 0.02, 0.3],
+        )
+    _add_indexed_chunk(
+        db_session,
+        file_id=file_row.id,
+        index=5,
+        text="精确代号 X-7788 对应的限流阈值配置。",
+        vector=[0.1, 0.99],
+    )
+    db_session.commit()
+
+    client = _ControlledEmbeddingClient(
+        {"主问题": [1.0, 0.0], "子问题A": [1.0, 0.0], "子问题B": [1.0, 0.0]}
+    )
+    results = retrieve_many(
+        db_session,
+        [file_row.id],
+        ["主问题 X-7788", "子问题A", "子问题B"],
+        client=client,
+        model="ctrl-embed",
+        top_k=2,
+    )
+    assert any("X-7788" in item.chunk.text for item in results)
+
+
+def test_sumprod_cosine_matches_legacy_formula() -> None:
+    import math
+    import random
+
+    from app.modules.rag.retriever import _cosine
+
+    rng = random.Random(7)
+    a = [rng.uniform(-1.0, 1.0) for _ in range(1024)]
+    b = [rng.uniform(-1.0, 1.0) for _ in range(1024)]
+    legacy = sum(x * y for x, y in zip(a, b, strict=True)) / (
+        math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
+    )
+    assert abs(_cosine(a, b) - legacy) < 1e-12
+    assert _cosine([0.0, 0.0], [1.0, 2.0]) == 0.0

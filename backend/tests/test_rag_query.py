@@ -41,3 +41,32 @@ def test_multiple_majors_generate_multiple_queries() -> None:
     assert len(queries) >= 2
     assert any("网络工程" in query for query in queries)
     assert any("大数据" in query for query in queries)
+
+
+def test_comparison_queries_work_across_arbitrary_domains() -> None:
+    tech = build_retrieval_queries("React 和 Vue 的状态管理机制有什么差异？", [])
+    assert len(tech) == 3
+    assert any("React" in q and "状态管理机制" in q for q in tech[1:])
+    assert any("Vue" in q and "状态管理机制" in q for q in tech[1:])
+
+    vs_case = build_retrieval_queries("PostgreSQL vs MySQL 索引性能对比", [])
+    assert len(vs_case) >= 3
+    assert any("PostgreSQL" in q for q in vs_case[1:])
+    assert any("MySQL" in q for q in vs_case[1:])
+
+    multi = build_retrieval_queries("方案A、方案B 和 方案C 的年度成本对比", [])
+    assert len(multi) == 4
+    assert any("方案A" in q and "年度成本" in q for q in multi[1:])
+    assert any("方案B" in q and "年度成本" in q for q in multi[1:])
+    assert any("方案C" in q and "年度成本" in q for q in multi[1:])
+
+
+def test_query_module_has_no_hardcoded_domain_majors() -> None:
+    import inspect
+
+    from app.modules.rag import query as query_mod
+
+    source = inspect.getsource(query_mod)
+    assert "软件工程" not in source
+    assert "培养方案" not in source
+    assert "计算机科学与技术" not in source
