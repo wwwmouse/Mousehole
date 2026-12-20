@@ -412,8 +412,12 @@ export function listFilePages(
   })
 }
 
-export function startFileIndex(fileId: string): Promise<IndexJob> {
-  return request<IndexJob>(`/files/${encodeURIComponent(fileId)}/index`, {
+export function startFileIndex(
+  fileId: string,
+  options?: { reparse?: boolean },
+): Promise<IndexJob> {
+  const query = options?.reparse ? '?reparse=true' : ''
+  return request<IndexJob>(`/files/${encodeURIComponent(fileId)}/index${query}`, {
     method: 'POST',
   })
 }

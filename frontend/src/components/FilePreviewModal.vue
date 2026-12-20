@@ -303,12 +303,15 @@ async function cancelIndex(): Promise<void> {
   }
 }
 
-async function startIndex(): Promise<void> {
+async function startIndex(reparse = false): Promise<void> {
   if (!props.fileId || indexBusy.value) return
   indexBusy.value = true
   indexError.value = null
   try {
-    indexJob.value = await startFileIndex(props.fileId)
+    indexJob.value = await startFileIndex(
+      props.fileId,
+      reparse ? { reparse: true } : undefined,
+    )
     knowledge.startPolling()
     startIndexPolling(props.fileId)
   } catch (err) {
@@ -538,7 +541,9 @@ onBeforeUnmount(() => {
         :index-job="indexJob"
         :index-busy="indexBusy"
         :index-error="indexError"
-        @start="startIndex"
+        :can-reparse="isPdf"
+        @start="startIndex(false)"
+        @reparse="startIndex(true)"
         @cancel="cancelIndex"
         @retry="retryIndex"
       />

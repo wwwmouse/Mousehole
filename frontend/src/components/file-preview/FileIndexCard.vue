@@ -7,10 +7,12 @@ const props = defineProps<{
   indexJob: IndexJob | null
   indexBusy: boolean
   indexError: string | null
+  canReparse?: boolean
 }>()
 
 const emit = defineEmits<{
   start: []
+  reparse: []
   cancel: []
   retry: []
 }>()
@@ -141,13 +143,36 @@ const avgChunksPerPage = computed(() => {
         </template>
         <template v-else-if="indexJob.status === 'completed'">
           <button
+            v-if="canReparse && (indexJob.failed_pages ?? 0) > 0"
             type="button"
-            class="btn btn--ghost btn--sm"
+            class="btn btn--primary btn--sm"
             :disabled="indexBusy"
-            @click="emit('start')"
+            title="重新解析全部 PDF 页面（含 OCR）并重建索引"
+            @click="emit('reparse')"
           >
-            重建索引
+            重新解析并索引
           </button>
+          <template v-else>
+            <button
+              v-if="canReparse"
+              type="button"
+              class="btn btn--ghost btn--sm"
+              :disabled="indexBusy"
+              title="重新解析全部 PDF 页面（含 OCR）并重建索引"
+              @click="emit('reparse')"
+            >
+              重新解析
+            </button>
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              :disabled="indexBusy"
+              title="复用已有页文本，仅重跑分块与向量"
+              @click="emit('start')"
+            >
+              重建索引
+            </button>
+          </template>
         </template>
         <template v-else>
           <button
@@ -160,9 +185,21 @@ const avgChunksPerPage = computed(() => {
             重试
           </button>
           <button
+            v-if="canReparse"
             type="button"
             class="btn btn--ghost btn--sm"
             :disabled="indexBusy"
+            title="重新解析全部 PDF 页面（含 OCR）并重建索引"
+            @click="emit('reparse')"
+          >
+            重新解析
+          </button>
+          <button
+            v-else
+            type="button"
+            class="btn btn--ghost btn--sm"
+            :disabled="indexBusy"
+            title="复用已有页文本，仅重跑分块与向量"
             @click="emit('start')"
           >
             重建索引
