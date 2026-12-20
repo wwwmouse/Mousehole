@@ -3,11 +3,8 @@ from __future__ import annotations
 import asyncio
 import uuid
 
-import pytest
-
 import app.modules.execution.scheduler as scheduler_module
 from app.modules.execution import service as execution_service
-from app.modules.execution.models import Execution
 from app.modules.execution.scheduler import ExecutionScheduler
 from app.modules.project.models import Project
 from app.modules.task.models import Task

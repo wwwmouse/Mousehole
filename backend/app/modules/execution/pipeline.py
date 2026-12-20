@@ -16,7 +16,6 @@ from app.core.config import get_settings
 from app.modules.artifact import service as artifact_service
 from app.modules.context import builder
 from app.modules.context import service as context_service
-from app.modules.execution import repository
 from app.modules.execution import service as execution_service
 from app.modules.execution.events import event_bus
 from app.modules.execution.prompts import summary_messages

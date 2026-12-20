@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""PDF 分片 CLI：PyMuPDF 提取页文本，LangChain 递归切块并保留页码。
+"""PDF 分片 CLI：PyMuPDF 提取页文本，结构优先切块并保留页码。
 
 示例：
     python scripts/chunk_pdf.py "E:\\school\\3.计算机学院2024版本科培养方案.pdf"
@@ -29,7 +29,7 @@ from app.modules.rag.chunker import (  # noqa: E402
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="PDF 页文本 → LangChain 分片（保留 page_no）"
+        description="PDF 页文本 → 结构分片（保留 page_no）"
     )
     parser.add_argument("input", type=Path, help="输入 PDF")
     parser.add_argument(

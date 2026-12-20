@@ -8,13 +8,12 @@ import uuid
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.modules.file.models import File
 from app.modules.ocr import repository as ocr_repository
 from app.modules.rag import repository as rag_repository
-from app.modules.rag.models import FileChunk, IndexJob
+from app.modules.rag.models import FileChunk
 from app.modules.rag.service import run_job
 from app.shared.exceptions import ProviderError
 

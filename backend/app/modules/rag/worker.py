@@ -104,7 +104,7 @@ def start_workers(count: int | None = None) -> None:
             asyncio.create_task(_loop(worker_id, factory))
         )
     _reaper = asyncio.create_task(_reaper_loop(factory))
-    logger.warning("knowledge workers started: %s", total)
+    logger.info("knowledge workers started: %s", total)
 
 
 async def stop_workers() -> None:

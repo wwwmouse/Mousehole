@@ -1,0 +1,30 @@
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+testpaths = ["backend/tests"]
+addopts = "-p no:cacheprovider"
+markers = [
+    "postgres: optional PostgreSQL integration tests; require TEST_DATABASE_URL and run with `pytest -m postgres`",
+]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["backend"]
+exclude = [
+    "backend/.venv",
+    "backend/.test-artifacts",
+    "backend/alembic/versions",
+]
+
+[tool.ruff.lint]
+# 先锁定高信噪比错误/陷阱/异步阻塞规则；风格类 I/UP 可在在线环境跑通 ruff --fix 后逐步开启。
+select = ["E", "F", "B", "ASYNC"]
+ignore = [
+    # 中文提示文案与注释在 100 列下常自然超长，不强制为折行破坏可读性。
+    "E501",
+    # FastAPI 路由签名常见 File(...)/Query(...)/Depends(...) 默认参数。
+    "B008",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]

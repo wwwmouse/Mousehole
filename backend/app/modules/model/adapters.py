@@ -179,8 +179,6 @@ async def complete_openai(
         payload["temperature"] = temperature
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
-    if thinking is False and "deepseek" in (config.get("base_url") or ""):
-        payload["thinking"] = {"type": "disabled"}
     # DeepSeek V4 thinking mode: when tools are used, all prior reasoning_content
     # must be passed back. Callers that cannot provide complete reasoning history
     # can explicitly disable thinking for that request.

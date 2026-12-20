@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.infrastructure.database.base import Base
 from app.infrastructure.database.mixins import TimestampMixin
 from app.shared.db_types import UUIDType
-from app.shared.enums import PROJECT_STATUSES, ProjectStatus
+from app.shared.enums import ProjectStatus
 
 
 class Project(TimestampMixin, Base):

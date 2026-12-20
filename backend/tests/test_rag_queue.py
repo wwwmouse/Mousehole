@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.modules.file.models import File
-from app.modules.rag import queue, repository
+from app.modules.rag import queue
 from app.modules.rag.models import IndexJob
 from app.shared.exceptions import ConflictError
 

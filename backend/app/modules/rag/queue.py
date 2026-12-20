@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.rag import repository
 from app.modules.rag.models import IndexJob
-from app.shared.exceptions import ConflictError, NotFoundError
+from app.shared.exceptions import ConflictError
 
 STAGE_QUEUED = "queued"
 STAGE_PREPARE_PAGES = "prepare_pages"

@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import uuid
-from datetime import datetime, timezone
-
 from fastapi.testclient import TestClient
 
 from app.modules.artifact import service as artifact_service

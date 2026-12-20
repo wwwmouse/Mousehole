@@ -1,12 +1,10 @@
-"""RAG 分片器测试；需要先安装 langchain-text-splitters。"""
+"""RAG 分片器兼容入口测试（底层由 structure_chunker 驱动，无外部切分库依赖）。"""
 
 from __future__ import annotations
 
 import pytest
 
 from app.modules.rag.chunker import split_pages
-
-pytest.importorskip("langchain_text_splitters")
 
 
 def test_split_pages_preserves_page_numbers_and_order() -> None:

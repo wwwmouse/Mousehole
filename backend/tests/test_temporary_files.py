@@ -1,10 +1,6 @@
 from __future__ import annotations
 
-import uuid
-
 from fastapi.testclient import TestClient
-
-from app.modules.task.models import Task
 
 
 def _create_task(client: TestClient) -> str:

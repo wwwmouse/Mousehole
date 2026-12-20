@@ -12,7 +12,6 @@ Every tool only touches the current Task's files, artifacts and executions.
 """
 from __future__ import annotations
 
-import json
 import uuid
 
 from sqlalchemy.orm import Session

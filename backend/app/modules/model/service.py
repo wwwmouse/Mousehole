@@ -13,7 +13,6 @@ from app.modules.model import adapters
 from app.modules.model import config as provider_config
 from app.shared.exceptions import (
     ModelRequiredError,
-    ProviderError,
     ProviderNotConfiguredError,
 )
 

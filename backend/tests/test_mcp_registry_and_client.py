@@ -15,7 +15,6 @@ from app.modules.conversation.tool_registry import (
 )
 from app.modules.mcp import client as mcp_client
 from app.modules.mcp import config as mcp_config
-from app.modules.mcp import service as mcp_service
 
 
 @pytest.fixture(autouse=True)
