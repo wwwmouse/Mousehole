@@ -95,7 +95,7 @@ mousehole/
 │   ├── src/router/          路由
 │   ├── src/utils/           SSE、格式化、文件类型
 │   └── src/styles/          设计 token 与全局 CSS
-├── scripts/                 OCR CLI、备份/恢复、测试脚本
+├── scripts/                 备份/恢复、测试、RAG 评测与基准脚本
 ├── docs/                    ROADMAP / ARCHITECTURE / DATA_MODEL
 ├── data/                    Provider 配置等本地数据（不入 Git）
 ├── storage/                 文件内容寻址存储（不入 Git）
