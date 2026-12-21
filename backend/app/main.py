@@ -61,6 +61,7 @@ async def lifespan(app: FastAPI):
     await scheduler.shutdown()
     await rag_worker.stop_workers()
     ocr_service.shutdown_worker()
+    rag_service.shutdown()
     await model_service.shutdown()
 
 

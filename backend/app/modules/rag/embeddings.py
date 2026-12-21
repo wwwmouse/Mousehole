@@ -5,6 +5,7 @@
 # - EmbeddingConfig：地址、模型、超时配置。
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from typing import Any
 
@@ -12,6 +13,29 @@ import httpx
 
 from app.core.config import get_settings
 from app.shared.exceptions import ProviderError
+
+_DEFAULT_LIMITS = httpx.Limits(max_connections=16, max_keepalive_connections=8)
+_shared_client: httpx.Client | None = None
+_shared_client_lock = threading.Lock()
+
+
+def get_shared_client() -> httpx.Client:
+    """Return a process-wide pooled httpx.Client for synchronous embedding calls."""
+    global _shared_client
+    with _shared_client_lock:
+        if _shared_client is None or _shared_client.is_closed:
+            _shared_client = httpx.Client(limits=_DEFAULT_LIMITS)
+        return _shared_client
+
+
+def close_shared_client() -> None:
+    """Close and reset the shared embedding HTTP client pool on shutdown."""
+    global _shared_client
+    with _shared_client_lock:
+        client = _shared_client
+        _shared_client = None
+    if client is not None and not client.is_closed:
+        client.close()
 
 
 @dataclass(frozen=True)
@@ -38,13 +62,19 @@ class EmbeddingClient:
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.config = config or EmbeddingConfig.from_settings()
-        self._client = httpx.Client(
-            timeout=self.config.timeout_seconds,
-            transport=transport,
-        )
+        if transport is None:
+            self._client = get_shared_client()
+            self._owns_client = False
+        else:
+            self._client = httpx.Client(
+                timeout=self.config.timeout_seconds,
+                transport=transport,
+            )
+            self._owns_client = True
 
     def close(self) -> None:
-        self._client.close()
+        if self._owns_client and not self._client.is_closed:
+            self._client.close()
 
     def __enter__(self) -> "EmbeddingClient":
         return self
@@ -55,7 +85,9 @@ class EmbeddingClient:
     def _post(self, path: str, payload: dict[str, Any]) -> httpx.Response:
         url = self.config.base_url.rstrip("/") + path
         try:
-            return self._client.post(url, json=payload)
+            return self._client.post(
+                url, json=payload, timeout=self.config.timeout_seconds
+            )
         except httpx.TimeoutException as exc:
             raise ProviderError(
                 "Embedding 请求超时",

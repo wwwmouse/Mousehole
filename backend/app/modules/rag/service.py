@@ -622,3 +622,10 @@ def invalidate_file(session: Session, file_id: uuid.UUID) -> None:
         session, file_id, "页文本已更新，请重新建立索引"
     )
     session.commit()
+
+
+def shutdown() -> None:
+    """Release pooled synchronous embedding HTTP connections on shutdown."""
+    from app.modules.rag import embeddings as rag_embeddings
+
+    rag_embeddings.close_shared_client()

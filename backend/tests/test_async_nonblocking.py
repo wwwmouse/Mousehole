@@ -283,3 +283,31 @@ def test_model_adapter_reuses_and_closes_http_client() -> None:
         assert c3.is_closed
 
     asyncio.run(_run())
+
+
+def test_embedding_client_pools_default_client_and_isolates_transport() -> None:
+    from app.modules.rag import embeddings as rag_embeddings
+
+    rag_embeddings.close_shared_client()
+    try:
+        c1 = rag_embeddings.EmbeddingClient()
+        c2 = rag_embeddings.EmbeddingClient()
+        assert c1._client is c2._client
+        c1.close()
+        assert not c2._client.is_closed
+
+        custom_transport = httpx.MockTransport(
+            lambda req: httpx.Response(200, json={"embeddings": [[0.1, 0.2]]})
+        )
+        c_custom = rag_embeddings.EmbeddingClient(transport=custom_transport)
+        assert c_custom._client is not c2._client
+        assert c_custom.embed_texts(["hi"]) == [[0.1, 0.2]]
+        c_custom.close()
+        assert c_custom._client.is_closed
+        assert not c2._client.is_closed
+
+        shared = c2._client
+        rag_embeddings.close_shared_client()
+        assert shared.is_closed
+    finally:
+        rag_embeddings.close_shared_client()
