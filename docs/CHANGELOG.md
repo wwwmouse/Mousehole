@@ -3,6 +3,29 @@
 > 本文件记录每个版本的用户可见变更。版本号以 [docs/ROADMAP.md](ROADMAP.md) 的版本表为准；v1.0.0 前不打 Git tag。
 > 格式参考 Keep a Changelog；每个阶段的完整规格见 [docs/archive/phase-N/](archive/)。
 
+## [0.9.1] - 2026-12-21
+
+> Phase 10 后续补丁：默认非思考视觉 OCR 模型与失败页重解析闭环、`EmbeddingClient` 进程级连接池复用，以及通用双层 RAG 评测基线与 40 题跨文档压测验证（零数据库迁移）。
+
+### Added
+
+- **OCR 开关控制与失败页强制重解析闭环**：新增 `OCR_ENABLED` 环境变量开关（默认开启）与 `POST /api/v1/files/{id}/index?reparse=true` 强制重解析参数；前端 `FileIndexCard` / `FilePreviewModal` 补充「重新解析并索引 / 重新解析」入口（当 `failed_pages > 0` 时仅保留单一主按钮，消除与「重建索引」的重复操作），并新增 [`FileIndexCard.spec.ts`](../frontend/tests/unit/components/FileIndexCard.spec.ts)（4 项挂载组件测试，Vitest `138 → 142 passed`）。
+- **通用双层 RAG 评测脚本与离线单测**：升级 [`scripts/eval_rag.py`](../scripts/eval_rag.py)，支持检索层（`Recall@5/10/20`、`MRR`、`context_mrr`、`context_recall`、`multihop_full_context_recall`、分题型统计、embed/retrieval P50/P95 延迟）与生成层（引用落地率、幻觉引用率、拒答准确率、关键词覆盖率）双层评测、`--compare` Diff 对比、`--markdown` 报告导出及 `--max-tokens` 参数（默认 `4096`，兼容思考模型）；新增 [`backend/tests/test_eval_rag.py`](../backend/tests/test_eval_rag.py)（4 项离线单测）。
+
+### Changed
+
+- **默认 OCR 视觉模型切换至非思考变体并补齐诊断**：默认 `OCR_VLM_MODEL` 由 `qwen3-vl:4b` 切换为 `qwen3-vl:4b-instruct`，解决稠密页思考耗尽 4096 上下文导致空返回问题；`vlm_ocr.py` 新增思考耗尽（`finish_reason="length"` 且正文为空）的显式中文诊断；`rag/service.py` 与 `ocr/service.py` 在存在失败页或传入 `reparse=true` 时自动清空旧 `file_pages` 并重新解析。
+- **`EmbeddingClient` 连接池复用与优雅回收**：`rag/embeddings.py` 引入线程安全的进程级共享 `httpx.Client` 连接池（保留自定义 `transport` 隔离与单次请求超时），并在 `rag_service.shutdown()` + `main.py` `lifespan` 停机阶段优雅关闭。
+- **版本号统一升级至 `0.9.1`**：同步 `backend/app/main.py`、`file/url_importer.py`、`mcp/client.py`、`backend/tests/test_health.py`、`frontend/package.json`、`frontend/package-lock.json`、`SettingsView.vue` 及全套 living 文档（无数据库迁移，Alembic head 保持 `u1v2w3x4y5z6`）。
+
+### Verification
+
+- 后端 SQLite：`314 passed, 62 deselected`（仓库根目录 `28.15s` 与 `backend/` `25.95s` 双路径均通过，`backend/.test-artifacts` 目录为空）。
+- 后端 PostgreSQL：`62 passed, 314 deselected in 8.49s`（`mousehole_test` 实库运行）。
+- 前端：`vue-tsc --noEmit` 0 错误、`vitest run` `17/17 files, 142 passed`（含 20 项挂载组件测试）、`vite build` 通过（2.82s）。
+- 静态审计：全量 Python AST 静态审计扫描 197 个文件 0 告警，`B904` 专项审计 0 告警（待 GitHub Actions `ruff check` 云端核验）。
+- 本地双文档 40 题跨文档压测（336 页 / 384 切片，`deepseek/deepseek-flash`，`--max-tokens 4096`）：`recall@5/10/20 = 1.0`、`context_recall = 1.0`、`multihop_full_context_recall = 0.875`、`mrr = 0.8771`、`citation_grounded_rate = 0.9714`（较 `max_tokens=1024` 时的 `0.9143` 提升 `+0.0571`）、`citation_valid_rate = 1.0`、`invalid_source_rate = 0.0`、`avg_keyword_coverage = 0.95`（较 `0.8786` 提升 `+0.0714`）、`refusal_accuracy = 1.0`（5/5）、`embed_latency_ms_p50 = 87.6`、`retrieval_latency_ms_p50 = 252.92`。识别出 2 项后续演进点：PDF 跨页长表缺少 `heading_path` 向下继承（导致 `X02` 思考耗尽）、跨跳检索预算优化（`M01` 漏第 2 跳）。
+
 ## [0.9.0] - 2026-12-20
 
 > Phase 10 后续：单循环流式 Agent 重构、供应商特判下沉、前端安全外链/交错流式块/审批防误关，以及挂载级组件测试基线建立（零数据库迁移）。

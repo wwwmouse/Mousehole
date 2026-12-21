@@ -2,7 +2,7 @@
 
 > 面向个人用户的 **Local-first AI Workspace**：把资料、任务、执行过程和成果沉淀在同一个持续存在的工作空间里；同时定位为「强主张内核 + 薄扩展缝」的可扩展 AI 工作台基座，既可开箱自用，也可快速孵化垂直 AI 应用场景。
 
-**状态：v0.9.0 已交付（Phase 10「外部连接能力 · MCP Client」+ 单循环流式 Agent 重构与前端闭环补齐）：统一流式 `tool_call_delta` 单循环 Agent（零厂商特判、`MAX_TOOL_ROUNDS` 预算收口、副作用审计不可擦除）、零依赖标准 MCP Client、侧边栏「工具库（`/tools`）」、对话流交错渲染与审批防误关、安全 Markdown 外链、挂载级组件测试基线，以及覆盖 SQLite / PostgreSQL 62 用例 / 前端的 GitHub Actions CI。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)，变更记录见 [CHANGELOG](docs/CHANGELOG.md)。
+**状态：v0.9.1 已交付（Phase 10「外部连接能力 · MCP Client」+ 单循环流式 Agent 重构、OCR 重解析闭环与双层 RAG 评测基线）：统一流式 `tool_call_delta` 单循环 Agent（零厂商特判、`MAX_TOOL_ROUNDS` 预算收口、副作用审计不可擦除）、零依赖标准 MCP Client、侧边栏「工具库（`/tools`）」、对话流交错渲染与审批防误关、安全 Markdown 外链、非思考视觉 OCR 默认模型与失败页一键重解析、`EmbeddingClient` 连接池复用、可复用双层 RAG 评测脚本，以及覆盖 SQLite / PostgreSQL 62 用例 / 前端的 GitHub Actions CI。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)，变更记录见 [CHANGELOG](docs/CHANGELOG.md)。
 
 ## 核心闭环
 
