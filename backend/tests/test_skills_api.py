@@ -147,32 +147,3 @@ def test_skill_file_attachment_flow(client: TestClient) -> None:
     removed = client.delete(f"/api/v1/skills/{skill['id']}/files/{file_id}")
     assert removed.status_code == 204
     assert client.get(f"/api/v1/skills/{skill['id']}/files").json() == []
-
-
-def test_execution_can_use_library_skill(client: TestClient, monkeypatch) -> None:
-    from app.modules.model import service as model_service
-
-    monkeypatch.setattr(
-        model_service,
-        "resolve_model",
-        lambda *args, **kwargs: ("deepseek", "deepseek-flash", {}),
-    )
-    task_id = _create_task(client)
-    skill = next(
-        item
-        for item in client.get("/api/v1/skills").json()
-        if item["name"] == "内容摘要"
-    )
-    created = client.post(
-        f"/api/v1/tasks/{task_id}/executions",
-        json={"skill_id": skill["id"]},
-    )
-    assert created.status_code == 202, created.text
-    assert created.json()["skill_id"] == skill["id"]
-    assert created.json()["skill_name"] == "内容摘要"
-
-    unknown = client.post(
-        f"/api/v1/tasks/{task_id}/executions",
-        json={"skill_id": "00000000-0000-4000-8000-000000000000"},
-    )
-    assert unknown.status_code == 404

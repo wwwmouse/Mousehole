@@ -26,7 +26,7 @@ def test_work_mode_system_prompt_lists_all_tools() -> None:
     messages = build_messages(_fake_task(), [], include_tools=True, mode="work")
     system = messages[0]["content"]
     assert "工作模式" in system
-    for name in ("read_task_files", "read_task_file", "save_artifact", "create_execution"):
+    for name in ("read_task_files", "read_task_file", "save_artifact"):
         assert name in system
     # A trailer after history is what actually overrides old "no tools" answers.
     assert messages[-1]["role"] == "system"
@@ -151,7 +151,6 @@ def test_work_mode_always_runs_tool_prepass(client: TestClient, monkeypatch) -> 
         "read_task_files",
         "read_task_file",
         "save_artifact",
-        "create_execution",
     }
     stored = client.get(f"/api/v1/tasks/{task_id}/messages").json()["messages"]
     assert stored[0]["metadata"]["mode"] == "work"

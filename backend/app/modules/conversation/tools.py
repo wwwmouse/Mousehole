@@ -1,14 +1,14 @@
 # 模块职责：定义并执行模型可调用的受控工具；工具菜单从 ToolRegistry（内置 + MCP 白名单）动态生成。
 # 对外常量：
-# - TOOL_SPECS：内置受控工具（read_task_files / read_task_file / save_artifact / create_execution）的定义源。
+# - TOOL_SPECS：内置受控工具（read_task_files / read_task_file / save_artifact）的定义源。
 # 对外函数：
 # - tool_prompt(registry=None)：把工具注册表渲染成系统提示里的工具菜单。
-# - execute_tool(session, task, name, arguments, *, conversation_id=None)：执行内置工具。
-# - execute_registered_tool(session, task, registry, name, arguments, *, conversation_id=None)：按统一注册表路由执行内置或 MCP 工具。
+# - execute_tool(session, task, name, arguments, *, conversation_id=None, file_context=None)：执行内置工具。
+# - execute_registered_tool(session, task, registry, name, arguments, *, conversation_id=None, file_context=None)：按统一注册表路由执行内置或 MCP 工具。
 """Controlled tools the chat model may call.
 
 Hard boundaries: no arbitrary filesystem access, no shell, no external writes.
-Every tool only touches the current Task's files, artifacts and executions.
+Every tool only touches the current Task's files and artifacts.
 """
 from __future__ import annotations
 
@@ -20,10 +20,9 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.modules.artifact import service as artifact_service
 from app.modules.context import service as context_service
+from app.modules.conversation.citations import extract_citations
 from app.modules.conversation.tool_registry import ToolRegistry, build_tool_registry
 from app.modules.document import service as document_service
-from app.modules.execution import service as execution_service
-from app.modules.execution.scheduler import enqueue_safely
 from app.modules.file import storage as storage_module
 from app.modules.file.models import File
 from app.modules.mcp import service as mcp_service
@@ -101,17 +100,6 @@ TOOL_SPECS: list[dict] = [
         },
         ["title", "content"],
     ),
-    _wrap(
-        "create_execution",
-        "启动一次正式 Execution（多文档分析 Pipeline，由 Scheduler 异步执行）。"
-        "仅当用户需要完整的多文档分析流程时使用；普通问答或简单成果保存不要用。",
-        {
-            "skill_id": {
-                "type": "string",
-                "description": "可选：Skill Library 中的 Skill ID；不传则使用默认 Skill",
-            },
-        },
-    ),
 ]
 
 
@@ -136,6 +124,7 @@ async def execute_registered_tool(
     arguments: dict,
     *,
     conversation_id: uuid.UUID | None = None,
+    file_context=None,
 ) -> dict:
     registered = registry.get(name)
     if registered is None:
@@ -147,6 +136,7 @@ async def execute_registered_tool(
             registered.raw_tool_name,
             arguments,
             conversation_id=conversation_id,
+            file_context=file_context,
         )
     if not registered.server_id:
         return _result(False, f"外部工具配置无效：{name}")
@@ -164,6 +154,7 @@ async def execute_tool(
     arguments: dict,
     *,
     conversation_id: uuid.UUID | None = None,
+    file_context=None,
 ) -> dict:
     try:
         if name == "read_task_files":
@@ -171,9 +162,7 @@ async def execute_tool(
         if name == "read_task_file":
             return await _read_task_file(session, task, arguments)
         if name == "save_artifact":
-            return _save_artifact(session, task, arguments)
-        if name == "create_execution":
-            return await _create_execution(session, task, arguments)
+            return _save_artifact(session, task, arguments, file_context=file_context)
         return _result(False, f"未知工具：{name}")
     except AppError as exc:
         return _result(False, exc.message)
@@ -309,7 +298,13 @@ async def _read_task_file(session: Session, task: Task, arguments: dict) -> dict
     )
 
 
-def _save_artifact(session: Session, task: Task, arguments: dict) -> dict:
+def _save_artifact(
+    session: Session,
+    task: Task,
+    arguments: dict,
+    *,
+    file_context=None,
+) -> dict:
     title = str(arguments.get("title") or "").strip()
     content = str(arguments.get("content") or "").strip()
     if not title:
@@ -320,6 +315,7 @@ def _save_artifact(session: Session, task: Task, arguments: dict) -> dict:
         str(arguments.get("series_title") or "").strip()
         or f"{task.title} · 对话成果"
     )
+    citations = extract_citations(content, file_context) if file_context is not None else []
     series = artifact_service.get_or_create_series(session, task, series_title)
     artifact = artifact_service.append_artifact(
         session,
@@ -327,6 +323,7 @@ def _save_artifact(session: Session, task: Task, arguments: dict) -> dict:
         title=title,
         content=content,
         source_type="chat",
+        citations=citations or None,
     )
     session.commit()
     return _result(
@@ -337,29 +334,5 @@ def _save_artifact(session: Session, task: Task, arguments: dict) -> dict:
         artifact_version=artifact.version,
         series_id=str(series.id),
         series_title=series.title,
-    )
-
-
-async def _create_execution(session: Session, task: Task, arguments: dict) -> dict:
-    """启动一次正式 Execution。
-
-    创建逻辑与 HTTP 接口共用 `execution_service.start_execution`（Skill/模型/
-    参数默认值只解析一次）；入队失败时仍如实返回 pending 状态。
-    """
-    execution = execution_service.start_execution(
-        session,
-        task,
-        skill_id=str(arguments.get("skill_id") or "") or None,
-    )
-    queued = await enqueue_safely(execution.id)
-    summary = f"已启动执行「{execution.skill_name}」（{execution.id}）"
-    if not queued:
-        summary += "；调度器未启动，Execution 保持 pending"
-    return _result(
-        True,
-        summary,
-        execution_id=str(execution.id),
-        execution_status=execution.status,
-        skill_name=execution.skill_name,
-        queued=queued,
+        citation_count=len(citations),
     )

@@ -1,15 +1,14 @@
-# 模块职责：首页统计（按本地日期聚合对话轮次、执行数、token 与近期成果）。
+# 模块职责：首页统计（按本地日期聚合对话轮次、成果数、token 与近期成果）。
 
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.artifact.models import Artifact, ArtifactSeries
 from app.modules.conversation.models import Message
-from app.modules.execution.models import Execution
 from app.modules.project.models import Project
 from app.modules.stats.schemas import (
     DailyStats,
@@ -18,8 +17,6 @@ from app.modules.stats.schemas import (
     TokenStats,
 )
 from app.modules.task.models import Task
-
-TERMINAL_EXECUTION_STATUSES = {"completed", "failed", "cancelled"}
 
 
 def _local_date(value: datetime, tz) -> date:
@@ -74,18 +71,14 @@ def overview(session: Session, *, days: int = 7) -> StatsOverview:
         if not _add_usage(bucket, message.usage):
             tokens_complete = False
 
-    executions = list(
-        session.scalars(select(Execution).where(Execution.created_at >= since))
+    artifact_count = int(
+        session.scalar(
+            select(func.count())
+            .select_from(Artifact)
+            .where(Artifact.created_at >= since)
+        )
+        or 0
     )
-    for execution in executions:
-        if execution.status not in TERMINAL_EXECUTION_STATUSES:
-            continue
-        key = _local_date(execution.created_at, tz).isoformat()
-        bucket = daily.get(key)
-        if bucket is None:
-            continue
-        if not _add_usage(bucket, execution.usage):
-            tokens_complete = False
 
     daily_items = [daily[key] for key in sorted(daily)]
     tokens = TokenStats(
@@ -121,7 +114,7 @@ def overview(session: Session, *, days: int = 7) -> StatsOverview:
     return StatsOverview(
         period_days=days,
         conversation_turns=conversation_turns,
-        execution_count=len(executions),
+        artifact_count=artifact_count,
         tokens=tokens,
         tokens_complete=tokens_complete,
         daily=daily_items,

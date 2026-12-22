@@ -101,7 +101,6 @@ class _TurnAccumulator:
     reasoning_chunks: list[str] = field(default_factory=list)
     usage: dict[str, int] | None = None
     created_artifacts: list[str] = field(default_factory=list)
-    created_executions: list[str] = field(default_factory=list)
     tool_trace: list[dict[str, Any]] = field(default_factory=list)
     degraded: list[dict[str, Any]] = field(default_factory=list)
     tools_ok: bool = False
@@ -342,7 +341,6 @@ def _record_tool_outcome(
             "display_name": display_name,
             "approval": approval_state,
             "artifact_id": outcome.get("artifact_id"),
-            "execution_id": outcome.get("execution_id"),
         },
     )
 
@@ -454,11 +452,10 @@ async def _execute_single_tool_call(
             call["name"],
             arguments,
             conversation_id=plan.conversation_id,
+            file_context=plan.file_context,
         )
     if outcome.get("artifact_id"):
         acc.created_artifacts.append(outcome["artifact_id"])
-    if outcome.get("execution_id"):
-        acc.created_executions.append(outcome["execution_id"])
     yield _record_tool_outcome(messages, acc, call, registered, outcome, approval_state=approval_state)
 
 
@@ -575,7 +572,6 @@ def _persist_assistant_turn(
                 "duration_ms": int((time.monotonic() - plan.request_started) * 1000),
                 "skill": plan.skill_meta,
                 "artifacts": len(acc.created_artifacts),
-                "executions": len(acc.created_executions),
                 "citations": citations,
                 "citation_status": citation_info["status"],
                 "invalid_source_ids": citation_info["invalid_source_ids"],
@@ -656,7 +652,6 @@ async def _finalize_and_persist(
             "tools_enabled": acc.tools_ok,
             "mode": plan.mode,
             "artifacts": acc.created_artifacts,
-            "executions": acc.created_executions,
             "citations": citations,
             "citation_status": citation_info["status"],
             "context_kind": plan.context_kind,
@@ -810,9 +805,7 @@ async def _handle_step_error(
     round_idx: int,
     status_box: list[str],
 ) -> AsyncIterator[ChatTurnEvent]:
-    has_side_effects = bool(
-        acc.tool_trace or acc.created_artifacts or acc.created_executions
-    )
+    has_side_effects = bool(acc.tool_trace or acc.created_artifacts)
     if round_idx == 0 and not has_side_effects:
         logger.warning(
             "initial tool stream failed; falling back to plain chat (%s): %s",
@@ -832,13 +825,12 @@ async def _handle_step_error(
         status_box.append("fallback_done")
         return
     logger.warning(
-        "work-mode stream failed after tool activity (%s/%s): %s (trace=%d, artifacts=%d, executions=%d)",
+        "work-mode stream failed after tool activity (%s/%s): %s (trace=%d, artifacts=%d)",
         plan.provider,
         plan.model,
         exc.__class__.__name__,
         len(acc.tool_trace),
         len(acc.created_artifacts),
-        len(acc.created_executions),
     )
     acc.degraded.append(
         {
@@ -853,7 +845,6 @@ async def _handle_step_error(
             "code": getattr(exc, "code", "provider_error"),
             "message": getattr(exc, "message", str(exc)),
             "artifacts": list(acc.created_artifacts),
-            "executions": list(acc.created_executions),
             "tools": list(acc.tool_trace),
             "degraded": list(acc.degraded),
         },

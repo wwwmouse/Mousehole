@@ -1,6 +1,6 @@
 # ADR-0017: 架构定位：强主张内核 + 薄扩展缝
 
-- **状态：** 已接受（Accepted）
+- **状态：** Superseded by [ADR-0022](0022-personal-workspace-focus-and-single-track-chat.md)（2026-12-22）
 - **日期：** 2026-12-17
 - **阶段：** Phase 9（v0.7.0 · 演进路线收敛）
 - **相关：** [ROADMAP.md](../ROADMAP.md)、[ARCHITECTURE.md §1](../ARCHITECTURE.md)、[AGENTS.md §1](../../AGENTS.md)

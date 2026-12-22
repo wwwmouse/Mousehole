@@ -5,7 +5,8 @@ from app.modules.conversation.tools import TOOL_SPECS, tool_prompt
 
 def test_tool_specs_are_wrapped_and_descriptive() -> None:
     names = {spec["function"]["name"] for spec in TOOL_SPECS}
-    assert {"read_task_files", "read_task_file", "save_artifact", "create_execution"} <= names
+    assert {"read_task_files", "read_task_file", "save_artifact"} <= names
+    assert "create_execution" not in names
 
     for spec in TOOL_SPECS:
         function = spec["function"]

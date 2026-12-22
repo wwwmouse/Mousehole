@@ -56,19 +56,6 @@ def count_references(session: Session, file_id: uuid.UUID) -> tuple[int, int]:
     return project_refs, task_refs
 
 
-def count_snapshot_references(session: Session, file_id: uuid.UUID) -> int:
-    from app.modules.execution.models import ExecutionFileSnapshot
-
-    return int(
-        session.scalar(
-            select(func.count())
-            .select_from(ExecutionFileSnapshot)
-            .where(ExecutionFileSnapshot.file_id == file_id)
-        )
-        or 0
-    )
-
-
 # --- Phase 1: file domain additions (append-only) ---
 
 from app.modules.project.models import Project  # noqa: E402

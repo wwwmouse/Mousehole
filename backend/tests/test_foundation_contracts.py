@@ -1,10 +1,9 @@
 """地基收口的契约测试（v0.4.x 收口）。
 
-这些测试锁定四个容易被后续开发破坏的约定：
+这些测试锁定三个容易被后续开发破坏的约定：
 1. 降级必须可见：工具 pre-pass 失败时 done 事件要带 degraded；
 2. RAG 失败回退全文时，上下文要带降级原因，不能只写日志；
-3. Execution 创建只有一条路径：Skill/模型/参数默认值由 Service 统一解析；
-4. 内置 Skill 定义只有一个事实源（registry.SKILLS）。
+3. 内置 Skill 定义只有一个事实源（registry.SKILLS）。
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ import uuid
 from fastapi.testclient import TestClient
 
 from app.modules.conversation.chat_context import build_file_context
-from app.modules.execution import service as execution_service
 from app.modules.file.models import File, ProjectFile
 from app.modules.model import service as model_service
 from app.modules.project.models import Project
@@ -125,32 +123,6 @@ def test_rag_failure_falls_back_with_visible_reason(
     assert context.degraded_reason is not None
     assert "RAG 检索失败" in context.degraded_reason
     assert "全文正文" in context.text
-
-
-def test_start_execution_applies_workspace_defaults_and_resolves_skill(
-    monkeypatch, db_session, workspace
-) -> None:
-    """Execution 创建只有一条路径：默认值回退与 Skill 解析都在 Service 内。"""
-    monkeypatch.setattr(model_service, "resolve_model", _resolve_model)
-    workspace.default_temperature = 0.2
-    workspace.default_max_tokens = 1234
-    db_session.commit()
-    task = Task(workspace_id=workspace.id, title="执行地基")
-    db_session.add(task)
-    db_session.commit()
-    db_session.refresh(task)
-
-    execution = execution_service.start_execution(
-        db_session, task, skill_id="content_summary"
-    )
-
-    assert execution.status == "pending"
-    assert execution.sequence == 1
-    assert execution.temperature == 0.2
-    assert execution.max_tokens == 1234
-    assert execution.model_provider == "deepseek"
-    assert execution.skill_name == "内容摘要"
-    assert execution.input_summary == "执行地基 · 内容摘要"
 
 
 def test_builtin_skill_definitions_are_single_source() -> None:

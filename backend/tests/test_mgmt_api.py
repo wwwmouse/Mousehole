@@ -6,7 +6,6 @@ from fastapi.testclient import TestClient
 
 from app.modules.artifact import service as artifact_service
 from app.modules.conversation.models import Conversation, Message
-from app.modules.execution.models import Execution
 from app.modules.task.models import Task
 
 
@@ -32,7 +31,7 @@ def test_delete_task(client: TestClient) -> None:
     assert client.get(f"/api/v1/tasks/{task['id']}").status_code == 404
 
 
-def test_delete_task_cascades_conversation_execution_and_artifact(
+def test_delete_task_cascades_conversation_and_artifact(
     client: TestClient, db_session
 ) -> None:
     task = client.post("/api/v1/tasks", json={"title": "with dependents"}).json()
@@ -44,9 +43,8 @@ def test_delete_task_cascades_conversation_execution_and_artifact(
     artifact = artifact_service.append_artifact(
         db_session, series, title="报告", content="# hello"
     )
-    execution = Execution(task_id=task_id, sequence=1, status="pending")
     conversation = Conversation(task_id=task_id)
-    db_session.add_all([execution, conversation])
+    db_session.add(conversation)
     db_session.flush()
     db_session.add(
         Message(
@@ -57,7 +55,6 @@ def test_delete_task_cascades_conversation_execution_and_artifact(
         )
     )
     db_session.commit()
-    execution_id = execution.id
     conversation_id = conversation.id
     artifact_id = artifact.id
     series_id = series.id
@@ -67,7 +64,6 @@ def test_delete_task_cascades_conversation_execution_and_artifact(
 
     db_session.expire_all()
     assert db_session.get(Task, task_id) is None
-    assert db_session.get(Execution, execution_id) is None
     assert db_session.get(Conversation, conversation_id) is None
     assert db_session.get(type(artifact), artifact_id) is None
     assert db_session.get(type(series), series_id) is None

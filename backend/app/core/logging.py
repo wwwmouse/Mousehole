@@ -93,7 +93,7 @@ def configure_logging(level: str | None = None) -> None:
     if not any(getattr(h, _HANDLER_MARK, False) for h in root.handlers):
         root.addHandler(_make_handler())
     root.setLevel(numeric)
-    # Keep third-party noise below our own request/execution logs.
+    # Keep third-party noise below our own request logs.
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 
 

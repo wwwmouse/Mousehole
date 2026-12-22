@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -13,9 +13,9 @@ class ArtifactRead(BaseModel):
 
     id: uuid.UUID
     series_id: uuid.UUID
-    source_execution_id: uuid.UUID | None
     source_type: str
     source_message_id: uuid.UUID | None
+    citations: list[dict[str, Any]] | None = None
     version: int
     title: str
     content_type: str
@@ -51,7 +51,14 @@ class SeriesCurrentUpdate(BaseModel):
 class ArtifactVersionCreate(BaseModel):
     content: str = Field(min_length=1)
     title: str | None = Field(default=None, max_length=300)
-    source_type: Literal["manual", "chat", "execution"] = "manual"
+    source_type: Literal["manual", "chat"] = "manual"
+    citations: list[dict[str, Any]] | None = None
+
+
+class ArtifactFromMessageCreate(BaseModel):
+    message_id: uuid.UUID
+    title: str | None = Field(default=None, max_length=300)
+    series_title: str | None = Field(default=None, max_length=300)
 
 
 class ArtifactRewriteRequest(BaseModel):

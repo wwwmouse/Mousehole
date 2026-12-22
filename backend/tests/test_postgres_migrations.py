@@ -39,11 +39,6 @@ from app.infrastructure.database import models  # noqa: F401  (register all tabl
 from app.infrastructure.database.base import Base
 from app.modules.artifact.models import Artifact, ArtifactSeries
 from app.modules.conversation.models import Conversation, Message
-from app.modules.execution.models import (
-    Execution,
-    ExecutionFileSnapshot,
-    ExecutionStep,
-)
 from app.modules.file.models import File, ProjectFile, TaskFileOverride
 from app.modules.project.models import Project
 from app.modules.skill.models import Skill, SkillFile, TaskSkill
@@ -228,9 +223,6 @@ class Seed:
     override: uuid.UUID
     conversation: uuid.UUID
     message: uuid.UUID
-    execution: uuid.UUID
-    step: uuid.UUID
-    snapshot: uuid.UUID
     series: uuid.UUID
     artifact: uuid.UUID
     skill: uuid.UUID
@@ -316,29 +308,6 @@ def _seed_core(connection: Connection) -> Seed:
         sequence=1,
     )
 
-    execution = _insert(
-        connection, Execution, task_id=task, sequence=1, status="pending"
-    )
-    step = _insert(
-        connection,
-        ExecutionStep,
-        execution_id=execution,
-        sequence=1,
-        step_type="parse",
-        name="parse files",
-        status="pending",
-    )
-    snapshot = _insert(
-        connection,
-        ExecutionFileSnapshot,
-        execution_id=execution,
-        file_id=file,
-        filename_snapshot="notes.md",
-        content_hash_snapshot=content_hash,
-        source_type="task_added",
-        usage_mode="direct",
-    )
-
     series = _insert(
         connection, ArtifactSeries, task_id=task, title="Postgres Report"
     )
@@ -377,9 +346,6 @@ def _seed_core(connection: Connection) -> Seed:
         override=override,
         conversation=conversation,
         message=message,
-        execution=execution,
-        step=step,
-        snapshot=snapshot,
         series=series,
         artifact=artifact,
         skill=skill,
@@ -547,7 +513,8 @@ def test_downgrade_and_upgrade_roundtrip(
             column["name"] for column in inspect(connection).get_columns("artifacts")
         }
     assert {"skills", "skill_files", "task_skills"} <= tables
-    assert {"source_type", "source_message_id"} <= artifact_columns
+    assert {"source_type", "source_message_id", "citations"} <= artifact_columns
+    assert {"executions", "execution_steps", "execution_file_snapshots"}.isdisjoint(tables)
 
 
 def test_full_downgrade_to_base(
@@ -579,9 +546,6 @@ CORE_TABLES = {
     "task_file_overrides",
     "conversations",
     "messages",
-    "executions",
-    "execution_steps",
-    "execution_file_snapshots",
     "artifact_series",
     "artifacts",
     "skills",
@@ -651,48 +615,6 @@ REQUIRED_COLUMNS = {
         "metadata",
         "created_at",
     },
-    "executions": {
-        "id",
-        "task_id",
-        "sequence",
-        "status",
-        "skill_id",
-        "skill_name",
-        "model_provider",
-        "model_name",
-        "temperature",
-        "max_tokens",
-        "input_summary",
-        "error_message",
-        "error_code",
-        "usage",
-        "started_at",
-        "completed_at",
-        "created_at",
-    },
-    "execution_steps": {
-        "id",
-        "execution_id",
-        "sequence",
-        "step_type",
-        "name",
-        "status",
-        "input_summary",
-        "output_summary",
-        "started_at",
-        "completed_at",
-        "error_message",
-    },
-    "execution_file_snapshots": {
-        "id",
-        "execution_id",
-        "file_id",
-        "filename_snapshot",
-        "content_hash_snapshot",
-        "source_type",
-        "usage_mode",
-        "used_at",
-    },
     "artifact_series": {
         "id",
         "task_id",
@@ -705,9 +627,9 @@ REQUIRED_COLUMNS = {
     "artifacts": {
         "id",
         "series_id",
-        "source_execution_id",
         "source_type",
         "source_message_id",
+        "citations",
         "version",
         "title",
         "content_type",
@@ -841,18 +763,14 @@ POSTGRES_COLUMN_TYPES = [
     ColumnType("tasks", "usage", "jsonb"),
     ColumnType("messages", "usage", "jsonb"),
     ColumnType("messages", "metadata", "jsonb"),
-    ColumnType("executions", "usage", "jsonb"),
-    ColumnType("executions", "id", "uuid"),
-    ColumnType("execution_steps", "execution_id", "uuid"),
-    ColumnType("execution_file_snapshots", "file_id", "uuid"),
     ColumnType("artifacts", "id", "uuid"),
     ColumnType("artifacts", "series_id", "uuid"),
+    ColumnType("artifacts", "citations", "jsonb"),
     ColumnType("skills", "id", "uuid"),
     ColumnType("skill_files", "skill_id", "uuid"),
     ColumnType("task_skills", "task_id", "uuid"),
     ColumnType("files", "created_at", "timestamp with time zone"),
     ColumnType("workspaces", "created_at", "timestamp with time zone"),
-    ColumnType("executions", "created_at", "timestamp with time zone"),
     ColumnType("messages", "created_at", "timestamp with time zone"),
 ]
 
@@ -893,17 +811,8 @@ EXPECTED_FOREIGN_KEYS: dict[tuple[str, str], tuple[str, str, str]] = {
     ("task_file_overrides", "file_id"): ("files", "id", "RESTRICT"),
     ("conversations", "task_id"): ("tasks", "id", "RESTRICT"),
     ("messages", "conversation_id"): ("conversations", "id", "RESTRICT"),
-    ("executions", "task_id"): ("tasks", "id", "RESTRICT"),
-    ("execution_steps", "execution_id"): ("executions", "id", "RESTRICT"),
-    ("execution_file_snapshots", "execution_id"): (
-        "executions",
-        "id",
-        "RESTRICT",
-    ),
-    ("execution_file_snapshots", "file_id"): ("files", "id", "RESTRICT"),
     ("artifact_series", "task_id"): ("tasks", "id", "RESTRICT"),
     ("artifacts", "series_id"): ("artifact_series", "id", "RESTRICT"),
-    ("artifacts", "source_execution_id"): ("executions", "id", "RESTRICT"),
     ("artifacts", "source_message_id"): ("messages", "id", "SET NULL"),
     ("task_skills", "task_id"): ("tasks", "id", "CASCADE"),
     ("task_skills", "skill_id"): ("skills", "id", "CASCADE"),
@@ -980,7 +889,6 @@ def test_ondelete_restrict_blocks_parent_deletion(
         ("projects", pg_seed.project),
         ("tasks", pg_seed.task),
         ("files", pg_seed.file),
-        ("executions", pg_seed.execution),
         ("artifact_series", pg_seed.series),
     ]:
         with pytest.raises(DBAPIError) as excinfo:
@@ -1075,10 +983,6 @@ CHECK_CONSTRAINT_NAMES = {
     "ck_tasks_task_status_valid",
     "ck_task_file_overrides_override_action_valid",
     "ck_messages_message_role_valid",
-    "ck_executions_execution_status_valid",
-    "ck_execution_steps_execution_step_status_valid",
-    "ck_execution_file_snapshots_snapshot_source_type_valid",
-    "ck_execution_file_snapshots_snapshot_usage_mode_valid",
     "ck_artifacts_artifact_version_positive",
     "ck_file_chunks_file_chunk_block_type_valid",
     "ck_file_chunks_file_chunk_kind_valid",
@@ -1149,28 +1053,6 @@ CHECK_VIOLATION_CASES = [
         "ck_files_file_status_valid",
     ),
     _invalid_case(
-        "execution_status",
-        Execution,
-        lambda seed: {
-            "task_id": seed.task,
-            "sequence": 99,
-            "status": "archived",
-        },
-        "ck_executions_execution_status_valid",
-    ),
-    _invalid_case(
-        "execution_step_status",
-        ExecutionStep,
-        lambda seed: {
-            "execution_id": seed.execution,
-            "sequence": 99,
-            "step_type": "parse",
-            "name": "invalid step",
-            "status": "cancelled",
-        },
-        "ck_execution_steps_execution_step_status_valid",
-    ),
-    _invalid_case(
         "message_role",
         Message,
         lambda seed: {
@@ -1190,32 +1072,6 @@ CHECK_VIOLATION_CASES = [
             "action": "delete",
         },
         "ck_task_file_overrides_override_action_valid",
-    ),
-    _invalid_case(
-        "snapshot_source_type",
-        ExecutionFileSnapshot,
-        lambda seed: {
-            "execution_id": seed.execution,
-            "file_id": seed.second_file,
-            "filename_snapshot": "second.md",
-            "content_hash_snapshot": "b" * 64,
-            "source_type": "other",
-            "usage_mode": "direct",
-        },
-        "ck_execution_file_snapshots_snapshot_source_type_valid",
-    ),
-    _invalid_case(
-        "snapshot_usage_mode",
-        ExecutionFileSnapshot,
-        lambda seed: {
-            "execution_id": seed.execution,
-            "file_id": seed.second_file,
-            "filename_snapshot": "second.md",
-            "content_hash_snapshot": "b" * 64,
-            "source_type": "task_added",
-            "usage_mode": "full",
-        },
-        "ck_execution_file_snapshots_snapshot_usage_mode_valid",
     ),
     _invalid_case(
         "artifact_version",
@@ -1257,9 +1113,6 @@ UNIQUE_CONSTRAINT_NAMES = {
     "task_file_override_unique",
     "conversation_task_unique",
     "message_sequence_unique",
-    "execution_sequence_unique",
-    "execution_step_sequence_unique",
-    "execution_file_unique",
     "artifact_series_title_unique",
     "artifact_version_unique",
     "uq_skills_code",
@@ -1306,37 +1159,6 @@ DUPLICATE_VIOLATION_CASES = [
             "content_type": "text/markdown",
         },
         "artifact_version_unique",
-    ),
-    _duplicate_case(
-        "execution_sequence",
-        Execution,
-        lambda seed: {"task_id": seed.task, "sequence": 1, "status": "pending"},
-        "execution_sequence_unique",
-    ),
-    _duplicate_case(
-        "execution_step_sequence",
-        ExecutionStep,
-        lambda seed: {
-            "execution_id": seed.execution,
-            "sequence": 1,
-            "step_type": "parse",
-            "name": "duplicate step",
-            "status": "pending",
-        },
-        "execution_step_sequence_unique",
-    ),
-    _duplicate_case(
-        "execution_file_snapshot",
-        ExecutionFileSnapshot,
-        lambda seed: {
-            "execution_id": seed.execution,
-            "file_id": seed.file,
-            "filename_snapshot": "notes.md",
-            "content_hash_snapshot": "a" * 64,
-            "source_type": "task_added",
-            "usage_mode": "direct",
-        },
-        "execution_file_unique",
     ),
     _duplicate_case(
         "conversation_task",
@@ -1458,13 +1280,8 @@ EXPECTED_INDEXES: set[tuple[str, str]] = {
     ("task_file_overrides", "ix_task_file_overrides_task_id"),
     ("conversations", "ix_conversations_task_id"),
     ("messages", "ix_messages_conversation_id"),
-    ("executions", "ix_executions_task_id"),
-    ("execution_steps", "ix_execution_steps_execution_id"),
-    ("execution_file_snapshots", "ix_execution_file_snapshots_execution_id"),
-    ("execution_file_snapshots", "ix_execution_file_snapshots_file_id"),
     ("artifact_series", "ix_artifact_series_task_id"),
     ("artifacts", "ix_artifacts_series_id"),
-    ("artifacts", "ix_artifacts_source_execution_id"),
     ("artifacts", "ix_artifacts_source_message_id"),
     ("file_pages", "ix_file_pages_file_id"),
     ("ocr_jobs", "ix_ocr_jobs_file_id"),

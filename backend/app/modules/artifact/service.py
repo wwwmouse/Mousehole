@@ -50,10 +50,10 @@ def append_artifact(
     title: str,
     content: str,
     content_type: str = "text/markdown",
-    source_execution_id: uuid.UUID | None = None,
     storage_key: str | None = None,
-    source_type: str = "execution",
+    source_type: str = "chat",
     source_message_id: uuid.UUID | None = None,
+    citations: list[dict] | None = None,
 ) -> Artifact:
     """Append a new version; historical artifacts are never overwritten."""
     version = repository.next_version(session, series.id)
@@ -64,13 +64,60 @@ def append_artifact(
         title=title,
         content=content,
         content_type=content_type,
-        source_execution_id=source_execution_id,
         storage_key=storage_key,
         source_type=source_type,
         source_message_id=source_message_id,
+        citations=citations or None,
     )
     series.current_artifact_id = artifact.id
     session.flush()
+    return artifact
+
+
+def create_from_message(
+    session: Session,
+    task: Task,
+    *,
+    message_id: uuid.UUID,
+    title: str | None = None,
+    series_title: str | None = None,
+) -> Artifact:
+    """将指定 assistant 消息一键转存为独立版本化 Artifact，保留服务端校验过的引用快照。"""
+    from app.modules.conversation.models import Conversation, Message
+
+    message = session.get(Message, message_id)
+    if message is None:
+        raise NotFoundError("消息不存在", details={"message_id": str(message_id)})
+    conversation = session.get(Conversation, message.conversation_id)
+    if conversation is None or conversation.task_id != task.id:
+        raise UnprocessableError("该消息不属于当前任务")
+    if message.role != "assistant":
+        raise UnprocessableError("仅支持将助手回答转存为成果")
+    content = (message.content or "").strip()
+    if not content:
+        raise UnprocessableError("消息内容为空，无法转存为成果")
+
+    meta = message.message_metadata if isinstance(message.message_metadata, dict) else {}
+    raw_citations = meta.get("citations")
+    citations = (
+        [dict(item) for item in raw_citations if isinstance(item, dict)]
+        if isinstance(raw_citations, list) and raw_citations
+        else None
+    )
+    resolved_title = (title or "").strip() or content.splitlines()[0].lstrip("# ").strip()[:60] or f"{task.title} · 对话成果"
+    resolved_series_title = (series_title or "").strip() or resolved_title
+    series = get_or_create_series(session, task, resolved_series_title)
+    artifact = append_artifact(
+        session,
+        series,
+        title=resolved_title,
+        content=content,
+        source_type="chat",
+        source_message_id=message.id,
+        citations=citations,
+    )
+    session.commit()
+    session.refresh(artifact)
     return artifact
 
 
@@ -176,17 +223,24 @@ def create_manual_version(
     content: str,
     title: str | None = None,
     source_type: str = "manual",
+    citations: list[dict] | None = None,
 ) -> Artifact:
     """基于系列追加新版本（画布编辑 / AI 改写采纳），永不覆盖历史。"""
     if not content.strip():
         raise UnprocessableError("成果内容不能为空")
     resolved_title = (title or "").strip() or series.title
+    inherited_citations = citations
+    if inherited_citations is None and series.current_artifact_id is not None:
+        current = repository.get_artifact(session, series.current_artifact_id)
+        if current is not None and current.citations:
+            inherited_citations = list(current.citations)
     artifact = append_artifact(
         session,
         series,
         title=resolved_title,
         content=content,
         source_type=source_type,
+        citations=inherited_citations,
     )
     session.commit()
     session.refresh(artifact)

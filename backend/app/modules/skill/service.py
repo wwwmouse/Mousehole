@@ -135,7 +135,7 @@ def _builtin_resolved(code: str) -> ResolvedSkill:
 
 
 def resolve_skill(session: Session, skill_id: str | None) -> ResolvedSkill:
-    """Resolve a skill for execution; fall back to library default / builtin."""
+    """Resolve a skill; fall back to library default / builtin."""
     if skill_id:
         try:
             return _to_resolved(get_skill(session, skill_id))
@@ -219,7 +219,7 @@ def update_skill(
 
 
 def delete_skill(session: Session, skill: Skill) -> None:
-    # Keep execution snapshots; remove Task references first.
+    # Remove Task references first.
     for link in session.scalars(
         select(TaskSkill).where(TaskSkill.skill_id == skill.id)
     ):

@@ -529,7 +529,7 @@ def _discard_temporary_file_if_unused(
         session.delete(file_row)
         session.commit()
     except IntegrityError:
-        # Historical Execution snapshot still references the file; keep it.
+        # 仍被其他引用占用时保留文件。
         session.rollback()
         return
     try:
@@ -574,7 +574,7 @@ def _discard_project_private_file_if_unused(
         session.delete(file_row)
         session.commit()
     except IntegrityError:
-        # 历史 Execution 快照仍引用该文件，保留。
+        # 仍被其他引用占用时保留文件。
         session.rollback()
         return
     try:

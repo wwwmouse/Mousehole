@@ -37,7 +37,7 @@ class RecentArtifact(BaseModel):
 class StatsOverview(BaseModel):
     period_days: int
     conversation_turns: int
-    execution_count: int
+    artifact_count: int
     tokens: TokenStats
     tokens_complete: bool
     daily: list[DailyStats]

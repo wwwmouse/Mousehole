@@ -10,11 +10,13 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.database.base import Base
@@ -61,21 +63,18 @@ class Artifact(Base):
         nullable=False,
         index=True,
     )
-    source_execution_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUIDType,
-        ForeignKey("executions.id", ondelete="RESTRICT"),
-        nullable=True,
-        index=True,
-    )
-    # execution | chat | manual
+    # chat | manual
     source_type: Mapped[str] = mapped_column(
-        String(20), nullable=False, default="execution"
+        String(20), nullable=False, default="chat"
     )
     source_message_id: Mapped[uuid.UUID | None] = mapped_column(
         UUIDType,
         ForeignKey("messages.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
+    )
+    citations: Mapped[list[dict] | None] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=True
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     title: Mapped[str] = mapped_column(String(300), nullable=False)

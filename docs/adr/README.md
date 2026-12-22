@@ -19,7 +19,7 @@
 | 编号 | 决策 | 阶段 | 决策日期 | 状态 |
 |---|---|---|---|---|
 | [0001](0001-stack-and-layering.md) | 技术栈与分层（Vue 3 / FastAPI / PostgreSQL / SSE） | Phase 1–4 | 2026-11-22 | 已接受 |
-| [0002](0002-in-process-scheduler.md) | 单进程调度器，不引入消息队列 | Phase 3 | 2026-11-22 | 已接受 |
+| [0002](0002-in-process-scheduler.md) | 单进程调度器，不引入消息队列 | Phase 3 | 2026-11-22 | 已被 ADR-0022 取代 |
 | [0003](0003-content-addressed-files.md) | 文件内容寻址与继承/引用分离 | Phase 1 | 2026-11-22 | 已接受 |
 | [0004](0004-artifact-versioning.md) | Artifact 独立版本化，不写入 Conversation | Phase 1–5 | 2026-11-22 | 已接受 |
 | [0005](0005-context-budget.md) | 上下文预算：可用上下文 ≠ 实际输入 | Phase 1 | 2026-11-22 | 已由 ADR-0018 修订 |
@@ -34,11 +34,12 @@
 | [0014](0014-rag-lexical-channel.md) | RAG 混合召回：独立词法通道（精确 token + 中文 bigram） | Phase 7（v0.5.1） | 2026-12-13 | 已接受 |
 | [0015](0015-atelier-ui-system.md) | 正式版 UI 设计系统（Atelier 双主题 · 双动效语域 · 自托管字体） | Phase 8（v0.6.0） | 2026-12-14 | 已接受 |
 | [0016](0016-document-parsing-and-markdown-boundary.md) | 文档解析边界：Markdown 中间层收敛与 PDF 纯扫描页无字兜底 | Phase 9（v0.7.0） | 2026-12-17 | 已接受 |
-| [0017](0017-opinionated-core-and-thin-extension-seams.md) | 架构定位：强主张内核 + 薄扩展缝 | Phase 9（v0.7.0） | 2026-12-17 | 已接受 |
+| [0017](0017-opinionated-core-and-thin-extension-seams.md) | 架构定位：强主张内核 + 薄扩展缝 | Phase 9（v0.7.0） | 2026-12-17 | 已被 ADR-0022 取代 |
 | [0018](0018-decoupled-citation-and-full-chunks.md) | 上下文装配与引用溯源解耦（小文档全量切片引用） | Phase 9（v0.7.0） | 2026-12-17 | 已接受 |
 | [0019](0019-static-url-import-and-ssrf-boundary.md) | 网页资料接入：显式静态抓取入库与 SSRF 安全边界 | Phase 9（v0.7.0） | 2026-12-17 | 已接受 |
 | [0020](0020-mcp-client-and-tool-approval.md) | 外部连接能力：标准 MCP Client 与工具人工审批边界 | Phase 10（v0.8.0） | 2026-12-19 | 已接受 |
 | [0021](0021-single-loop-streaming-agent.md) | 单循环流式 Agent 重构与前端高风险闭环补齐 | Phase 10 后续（v0.9.0） | 2026-12-20 | 已接受 |
+| [0022](0022-personal-workspace-focus-and-single-track-chat.md) | 定位收口为个人轻量工作台并全面单轨化至 Chat | v0.9.2 | 2026-12-22 | 已接受 |
 
 ## 怎么读
 

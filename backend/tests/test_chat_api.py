@@ -413,27 +413,6 @@ def test_chat_tool_saves_artifact_with_chat_source(
     assert assistant_meta["tools"][0]["ok"] is True
 
 
-def test_chat_tool_creates_execution(client: TestClient, monkeypatch) -> None:
-    monkeypatch.setattr(model_service, "resolve_model", fake_resolve)
-    monkeypatch.setattr(
-        model_service,
-        "stream_chat",
-        _tool_call_stream("create_execution", {}),
-    )
-    task_id = _create_task(client)
-
-    with client.stream(
-        "POST", f"/api/v1/tasks/{task_id}/messages", json={"content": "做多文档分析"}
-    ) as response:
-        body = "".join(response.iter_text())
-
-    assert "event: tool_result" in body
-    executions = client.get(f"/api/v1/tasks/{task_id}/executions").json()
-    assert len(executions) == 1
-    assert executions[0]["status"] == "pending"
-    assert executions[0]["skill_name"] == "多文档分析"
-
-
 def test_chat_tool_read_task_files(client: TestClient, monkeypatch) -> None:
     monkeypatch.setattr(model_service, "resolve_model", fake_resolve)
     monkeypatch.setattr(

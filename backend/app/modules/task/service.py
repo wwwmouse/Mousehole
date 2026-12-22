@@ -156,18 +156,13 @@ def update_task(session: Session, task_id: uuid.UUID, payload: TaskUpdate) -> Ta
 def delete_task(session: Session, task_id: uuid.UUID) -> None:
     task = get_task(session, task_id)
 
-    # Task owns conversations/messages, executions (steps/snapshots), artifact
-    # series/versions and temporary files. Their FKs are RESTRICT, so delete
-    # dependents explicitly in dependency order instead of relying on cascades.
+    # Task owns conversations/messages, artifact series/versions and temporary
+    # files. Their FKs are RESTRICT, so delete dependents explicitly in
+    # dependency order instead of relying on cascades.
     from sqlalchemy import delete, select
 
     from app.modules.artifact.models import Artifact, ArtifactSeries
     from app.modules.conversation.models import Conversation, Message
-    from app.modules.execution.models import (
-        Execution,
-        ExecutionFileSnapshot,
-        ExecutionStep,
-    )
     from app.modules.file.models import File, TaskFileOverride
     from app.modules.file.storage import get_storage
     from app.modules.skill.models import TaskSkill
@@ -178,27 +173,10 @@ def delete_task(session: Session, task_id: uuid.UUID) -> None:
         )
     )
     if series_ids:
-        # Artifact -> Execution FK is RESTRICT, so remove versions before runs.
         session.execute(delete(Artifact).where(Artifact.series_id.in_(series_ids)))
         session.execute(
             delete(ArtifactSeries).where(ArtifactSeries.id.in_(series_ids))
         )
-
-    execution_ids = list(
-        session.scalars(select(Execution.id).where(Execution.task_id == task_id))
-    )
-    if execution_ids:
-        session.execute(
-            delete(ExecutionFileSnapshot).where(
-                ExecutionFileSnapshot.execution_id.in_(execution_ids)
-            )
-        )
-        session.execute(
-            delete(ExecutionStep).where(
-                ExecutionStep.execution_id.in_(execution_ids)
-            )
-        )
-        session.execute(delete(Execution).where(Execution.id.in_(execution_ids)))
 
     conversation_ids = list(
         session.scalars(

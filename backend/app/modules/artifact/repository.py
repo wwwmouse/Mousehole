@@ -57,10 +57,10 @@ def create_artifact(
     title: str,
     content: str | None,
     content_type: str,
-    source_execution_id: uuid.UUID | None,
     storage_key: str | None = None,
-    source_type: str = "execution",
+    source_type: str = "chat",
     source_message_id: uuid.UUID | None = None,
+    citations: list[dict] | None = None,
 ) -> Artifact:
     artifact = Artifact(
         series_id=series_id,
@@ -68,10 +68,10 @@ def create_artifact(
         title=title,
         content=content,
         content_type=content_type,
-        source_execution_id=source_execution_id,
         storage_key=storage_key,
         source_type=source_type,
         source_message_id=source_message_id,
+        citations=citations,
     )
     session.add(artifact)
     session.flush()
@@ -86,17 +86,6 @@ def list_by_project(session: Session, project_id: uuid.UUID):
         .join(Task, Task.id == ArtifactSeries.task_id)
         .where(Task.project_id == project_id)
         .order_by(ArtifactSeries.created_at.desc())
-    )
-    return list(session.scalars(stmt))
-
-
-def list_by_execution(
-    session: Session, execution_id: uuid.UUID
-) -> list[Artifact]:
-    stmt = (
-        select(Artifact)
-        .where(Artifact.source_execution_id == execution_id)
-        .order_by(Artifact.created_at)
     )
     return list(session.scalars(stmt))
 

@@ -8,8 +8,9 @@ from urllib.parse import quote
 from fastapi import APIRouter, Query, Response
 
 from app.api.deps import DbSession
-from app.modules.artifact import service as artifact_service
+from app.modules.artifact import docx_exporter, service as artifact_service
 from app.modules.artifact.schemas import (
+    ArtifactFromMessageCreate,
     ArtifactIndexItem,
     ArtifactRead,
     ArtifactRewriteRequest,
@@ -80,6 +81,26 @@ def rename_series(
 
 
 @router.post(
+    "/tasks/{task_id}/artifacts/from-message",
+    response_model=ArtifactRead,
+    status_code=201,
+)
+def create_artifact_from_message(
+    task_id: uuid.UUID, payload: ArtifactFromMessageCreate, db: DbSession
+) -> ArtifactRead:
+    """将指定 assistant 消息一键转存为独立版本化 Artifact（保留引用快照）。"""
+    task = task_service.get_task(db, task_id)
+    artifact = artifact_service.create_from_message(
+        db,
+        task,
+        message_id=payload.message_id,
+        title=payload.title,
+        series_title=payload.series_title,
+    )
+    return ArtifactRead.model_validate(artifact)
+
+
+@router.post(
     "/artifact-series/{series_id}/versions",
     response_model=ArtifactRead,
     status_code=201,
@@ -95,6 +116,7 @@ def create_series_version(
         content=payload.content,
         title=payload.title,
         source_type=payload.source_type,
+        citations=payload.citations,
     )
     return ArtifactRead.model_validate(artifact)
 
@@ -159,6 +181,35 @@ def export_artifact_to_library(
     """Copy the artifact's Markdown into the Global Library as a normal File."""
     artifact = artifact_service.get_artifact(db, artifact_id)
     return artifact_service.export_to_library(db, artifact)
+
+
+@router.get("/artifacts/{artifact_id}/export")
+def export_artifact(
+    artifact_id: uuid.UUID,
+    db: DbSession,
+    format: str = Query(default="docx", pattern="^(docx|md)$"),
+):
+    """零重依赖导出成果为 DOCX 或 Markdown（自动附带参考来源）。"""
+    artifact = artifact_service.get_artifact(db, artifact_id)
+    if format == "md":
+        return download_artifact(artifact_id, db)
+    content = docx_exporter.render_artifact_docx(
+        artifact.title,
+        artifact.content or "",
+        citations=artifact.citations,
+    )
+    filename = f"{artifact.title}.docx"
+    encoded = quote(filename)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={
+            "Content-Disposition": (
+                f"attachment; filename=\"artifact-{artifact.version}.docx\"; "
+                f"filename*=UTF-8''{encoded}"
+            )
+        },
+    )
 
 
 @router.get("/artifacts/{artifact_id}/download")

@@ -16,8 +16,6 @@ from app.infrastructure.database.session import get_db
 from app.main import create_app
 from app.modules.conversation import tools as chat_tools
 from app.modules.document import service as document_service
-from app.modules.execution import service as execution_service
-from app.modules.execution.pipeline import run_execution
 from app.modules.file import storage as storage_module
 from app.modules.file.models import File, TaskFileOverride
 from app.modules.model import adapters as model_adapters
@@ -142,69 +140,6 @@ def test_chat_rag_retrieval_does_not_block_event_loop(
     latencies = asyncio.run(_run())
     assert len(latencies) >= 6, f"expected concurrent health probes, got {len(latencies)}"
     assert max(latencies) < 100.0, f"event loop blocked during Chat RAG: max={max(latencies):.1f}ms"
-
-
-def test_execution_rag_retrieval_does_not_block_event_loop(
-    session_factory: sessionmaker[Session],
-    db_session: Session,
-    workspace,
-    test_storage_root,
-    monkeypatch,
-) -> None:
-    task_id, _ = _seed_task_with_indexed_file(db_session, workspace)
-    monkeypatch.setattr(
-        model_service, "resolve_model", lambda *a, **k: ("deepseek", "deepseek-flash", {})
-    )
-    task_row = db_session.get(Task, task_id)
-    assert task_row is not None
-    execution = execution_service.start_execution(db_session, task_row)
-    execution_id = execution.id
-
-    def _slow_execution_context(session, task, **kwargs):
-        from app.modules.conversation.chat_context import ChatFileContext
-
-        time.sleep(0.45)
-        return ChatFileContext(
-            text="[S1] manual.md 第 1 页\n执行检索上下文。",
-            files=[],
-            citations=[],
-            kind="rag",
-        )
-
-    async def _fake_stream(provider, model, messages, **kwargs):
-        yield {"type": "delta", "text": "# 执行报告\n\n完成。"}
-
-    monkeypatch.setattr(rag_service, "build_execution_context", _slow_execution_context)
-    app = _build_test_app(session_factory, test_storage_root, monkeypatch)
-
-    async def _run() -> list[float]:
-        latencies_ms: list[float] = []
-        done = asyncio.Event()
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
-            async def _probe_health() -> None:
-                while not done.is_set():
-                    t0 = time.perf_counter()
-                    resp = await client.get("/api/v1/health")
-                    assert resp.status_code == 200
-                    latencies_ms.append((time.perf_counter() - t0) * 1000.0)
-                    await asyncio.sleep(0.025)
-
-            probe = asyncio.create_task(_probe_health())
-            try:
-                await run_execution(
-                    execution_id,
-                    session_factory=session_factory,
-                    model_stream=_fake_stream,
-                )
-            finally:
-                done.set()
-                await probe
-        return latencies_ms
-
-    latencies = asyncio.run(_run())
-    assert len(latencies) >= 6
-    assert max(latencies) < 100.0, f"event loop blocked during Execution RAG: max={max(latencies):.1f}ms"
 
 
 def test_read_task_file_tool_does_not_block_event_loop(
