@@ -1,8 +1,8 @@
 # DATA_MODEL.md — mousehole 数据模型
 
-**文档版本：** v0.9.1（Phase 10 后续补丁：OCR 稳健性与重解析、Embedding 连接池复用与双层 RAG 评测基线，无表结构变更）
+**文档版本：** v0.9.2（移除 Execution 表与 `artifacts.source_execution_id`，新增 `artifacts.citations`）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-21
+**最后更新：** 2026-12-22
 **定位：** 核心实体、关系、不变量、删除规则与迁移策略。**字段级定义以 `backend/app/modules/*/models.py` 和 `backend/alembic/versions/` 为准**，本文不复制完整字段表。  
 **相关文档：** `ARCHITECTURE.md`（模块与流程）、`ROADMAP.md`（阶段规划）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）。
 
@@ -344,8 +344,9 @@ erDiagram
 
 - `s9t0u1v2w3x4_knowledge_chunks.py`：file_chunks 结构列 + index_jobs 队列/阶段列（down_revision `r8s9t0u1v2w3`）；
 - `t0u1v2w3x4y5_file_profiles.py`：曾新增 file_profiles（已被下一迁移移除，保留历史）；
-- `u1v2w3x4y5z6_drop_file_profiles.py`：删除 file_profiles，并把 index_jobs 阶段约束收敛为不含 `tag`（当前 head，down_revision `t0u1v2w3x4y5`）；
-- 均提供 downgrade；Postgres 迁移链、列/约束/索引/FK 已由 62 项集成测试覆盖。
+- `u1v2w3x4y5z6_drop_file_profiles.py`：删除 file_profiles，并把 index_jobs 阶段约束收敛为不含 `tag`（down_revision `t0u1v2w3x4y5`）；
+- `v2w3x4y5z6a7_v092_drop_execution_add_artifact_citations.py`：`artifacts` 新增可空 `citations` JSON/JSONB 快照、归一化历史 `source_type='execution' → 'chat'`、移除 `artifacts.source_execution_id` 及 `execution_file_snapshots` / `execution_steps` / `executions` 三表（当前 head，down_revision `u1v2w3x4y5z6`）；
+- 均提供可逆 downgrade，由 `tests/test_postgres_migrations.py` 在 PostgreSQL 实库覆盖迁移链与约束。
 
 ### 8.5 生命周期不变量
 
@@ -355,7 +356,7 @@ erDiagram
 - 编辑切片先嵌入成功再落库；失败整体回滚；
 - 事务归属与派生数据规则见 `ARCHITECTURE.md` §8。
 
-### 8.6 非目标
+### 8.6 非目标与规模红线
 
-- `pgvector` 或独立向量库；切片版本历史；跨文件全局检索；
-- Word/Excel 图片 OCR、`.doc/.xls` 旧格式、Office 导出。
+- `pgvector` 或独立向量库（单库切片 > 20,000 条或检索 P95 > 800ms 时再评估）；切片版本历史；
+- Word/Excel 图片 OCR、`.doc/.xls` 旧格式。

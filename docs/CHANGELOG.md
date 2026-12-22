@@ -3,6 +3,49 @@
 > 本文件记录每个版本的用户可见变更。版本号以 [docs/ROADMAP.md](ROADMAP.md) 的版本表为准；v1.0.0 前不打 Git tag。
 > 格式参考 Keep a Changelog；每个阶段的完整规格见 [docs/archive/phase-N/](archive/)。
 
+## [0.9.2] - 2026-12-22
+
+> 定位收口与架构减法（[ADR-0022](adr/0022-personal-workspace-focus-and-single-track-chat.md)）：全面单轨化至流式工作模式 Chat、补齐 Artifact 引用快照与零重依赖 DOCX/PDF 导出、轻量化热配置（自定义 OpenAI 兼容 Provider + Embedding/OCR 脱离 Ollama 强绑定 + 健康诊断 + Linux/macOS 备份脚本）、全局资料库内容快查 + PDF 跨页 `heading_path` 继承 + 多跳配额、定向拆分 3 个巨型 SFC、版本号单一事实源与 Playwright Mock E2E 接入 CI。
+
+### Added
+
+- **ADR-0022 与版本号单一事实源**：新增 [`docs/adr/0022-personal-workspace-focus-and-single-track-chat.md`](adr/0022-personal-workspace-focus-and-single-track-chat.md)（取代 ADR-0017 与 ADR-0002）；新增根级 `VERSION`（`0.9.2`）、`backend/app/core/version.py`、`scripts/check_version.py`（已接入 CI）；`SettingsView.vue` 直接导入 `package.json` 版本号。
+- **Artifact 引用快照、消息一键转存与 DOCX / PDF 打印导出**：
+  - Alembic 迁移 `v2w3x4y5z6a7` 为 `artifacts` 新增可空 `citations` JSON/JSONB 列；
+  - `save_artifact` 工具自动提取当前轮已校验引用写入 `citations`；编辑/改写生成新版本自动继承当前引用；
+  - 新增 `POST /api/v1/tasks/{task_id}/artifacts/from-message` 与前端助手消息「存为成果」按钮；
+  - 新增 [`backend/app/modules/artifact/docx_exporter.py`](../backend/app/modules/artifact/docx_exporter.py)（基于已安装的 `python-docx`，零新增依赖，支持标题/粗斜体/行内代码/列表/表格/代码块/文末参考来源）与 `GET /api/v1/artifacts/{artifact_id}/export?format=docx|md`；
+  - `frontend/src/styles/main.css` 新增 `@media print` 纸面打印样式与「打印 / PDF」按钮；`TaskArtifacts` 与 `ArtifactsView` 支持直接点击 `[S#]` 跳转原文页/切片高亮。
+- **自定义 OpenAI 兼容 Provider、Embedding/OCR 热配置、健康诊断与运维脚本**：
+  - `model/config.py` & `api/v1/providers.py` 新增常用模板（硅基流动 / OpenRouter / 阿里云百炼 / LM Studio / vLLM）及 `POST /providers`、`DELETE /providers/{name}`（内置项受保护）；
+  - 新增 `model/runtime_services.py`（`data/runtime_services.json`，POSIX 下 `chmod 0600`）与 `GET/PUT /api/v1/settings/services`；`rag/embeddings.py` 同时支持 Ollama（`/embed`、`/embeddings`）与标准 OpenAI `/v1/embeddings`（含 Bearer Auth 与 `index` 排序）；`vlm_ocr.py` / `ocr/service.py` 接入热配置；切换 Embedding 协议/模型时显式提示重建索引；
+  - 新增 `GET /api/v1/health/diagnostics` 一键检测 DB / 默认模型 / Embedding / OCR / MCP；新增 `scripts/backup.sh` 与 `scripts/restore.sh`。
+- **全局资料库内容快查与 RAG 精准补短板**：
+  - 新增 `POST /api/v1/rag/search`（`rag_service.search_library`），在全库已索引文件中优先混合召回，Embedding 不可用或模型不匹配时自动降级纯词法检索并显式提示；`LibraryView` 新增「按文件名 / 搜全文内容」切换与「带命中文件新建任务」，`CommandPalette`（`Ctrl+K`）接入全文检索分组；
+  - `pdf_router.py` 新增 `extract_pdf_toc_headings()`，`markdown_blocks.py` / `structure_chunker.py` 支持 TOC 与纯文本中文/编号章节跨页继承并保留至 `BLOCK_TABLE_PAGE`；
+  - `rag/query.py` 增加通用条件复合问句拆分，`rag/retriever.py` 为多子查询增加每跳最低召回配额保护。
+- **前端「按 Skill 一键发送」与 CI 升级**：`ChatComposer` / `ChatPanel` 新增选中 Skill 后一键切换工作模式发送入口；`.github/workflows/ci.yml` 新增 `scripts/check_version.py` 校验与 `frontend-e2e`（Playwright Mock API `core-flow.spec.ts`）job；`playwright.config.ts` 新增 `webServer` 自举静态预览并按 `CI` 自动切换 Chromium/Edge。
+- **新增后端测试**：`backend/tests/test_artifact_export.py`、`backend/tests/test_v092_services_and_search.py`。
+
+### Changed
+
+- **彻底移除旧 Execution 与进程内 Scheduler（一步到位）**：删除 `backend/app/modules/execution/`、`api/v1/executions.py`、4 个纯执行测试文件、`frontend/src/api/execution.ts`、`RunProgress.vue`、`useExecutionProgress.ts`、`executionProgress.spec.ts`；Alembic `v2w3x4y5z6a7` 归一化历史 `source_type='execution' → 'chat'`，删除 `artifacts.source_execution_id` 与 `execution_file_snapshots` / `execution_steps` / `executions` 三表（含完整可逆 downgrade）；首页统计 `StatsOverview` 改用 `artifact_count`。
+- **定向拆分 3 个巨型 SFC**：
+  - `TaskArtifacts.vue`（`1,527 → 779` 行）→ 拆出 `ArtifactReaderEditor.vue`、`ArtifactDiffPanel.vue`、`ArtifactRewriteModal.vue`；
+  - `ToolsView.vue`（`1,030 → 495` 行）→ 拆出 `McpServerCardList.vue`、`McpToolPolicyTable.vue`；
+  - `FilePreviewModal.vue`（`948 → 797` 行）→ 拆出 `FileContentPane.vue`。
+- **Living 文档口径清理**：同步 `AGENTS.md`、`README.md`、`ARCHITECTURE.md`、`DATA_MODEL.md`、`ROADMAP.md` 至 `v0.9.2`，移除易过期的硬编码用例数，明确 PostgreSQL JSON 向量规模红线（20,000 切片 / P95 800ms）。
+
+### Verification
+
+- 版本校验：`python scripts/check_version.py` → `OK: 版本号一致 (0.9.2)`。
+- 静态审计：全量 Python AST 审计（扫描 188 个文件及 52 个改动/新增文件）修复 `scripts/bench_rag_retrieval.py:41` `B905` 与 `url_importer.py` / `mcp/client.py` 2 处 `E402` 后 0 真实告警。
+- 后端 SQLite：仓库根目录 `298 passed, 51 deselected (24.65s)`；`backend/` 目录 `298 passed, 51 deselected (23.96s)`。
+- 迁移验证：SQLite 临时库实跑 `v2w3x4y5z6a7` 升降级往返（`u1v2w3x4y5z6 → v2w3x4y5z6a7 → u1v2w3x4y5z6 → v2w3x4y5z6a7`）通过。
+- PostgreSQL 实库测试：`51 passed, 298 deselected (8.35s)`（`mousehole_test` 实库运行，含 `v2w3x4y5z6a7` 升降级往返、全库降级回 `base` 与零 schema drift 校验）。
+- 前端：`vue-tsc --noEmit` 0 错误、`vitest run` `16/16 files, 120 passed (901ms)`、`vite build` 通过（2.52s）。
+- Playwright Mock E2E（`core-flow.spec.ts`）：`3 passed (6.7s)`。
+
 ## [0.9.1] - 2026-12-21
 
 > Phase 10 后续补丁：默认非思考视觉 OCR 模型与失败页重解析闭环、`EmbeddingClient` 进程级连接池复用，以及通用双层 RAG 评测基线与 40 题跨文档压测验证（零数据库迁移）。

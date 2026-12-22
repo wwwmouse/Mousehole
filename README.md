@@ -2,7 +2,7 @@
 
 > 面向个人用户的 **Local-first AI Workspace**：把资料、任务、执行过程和成果沉淀在同一个持续存在的工作空间里；同时定位为「强主张内核 + 薄扩展缝」的可扩展 AI 工作台基座，既可开箱自用，也可快速孵化垂直 AI 应用场景。
 
-**状态：v0.9.1 已交付（Phase 10「外部连接能力 · MCP Client」+ 单循环流式 Agent 重构、OCR 重解析闭环与双层 RAG 评测基线）：统一流式 `tool_call_delta` 单循环 Agent（零厂商特判、`MAX_TOOL_ROUNDS` 预算收口、副作用审计不可擦除）、零依赖标准 MCP Client、侧边栏「工具库（`/tools`）」、对话流交错渲染与审批防误关、安全 Markdown 外链、非思考视觉 OCR 默认模型与失败页一键重解析、`EmbeddingClient` 连接池复用、可复用双层 RAG 评测脚本，以及覆盖 SQLite / PostgreSQL 62 用例 / 前端的 GitHub Actions CI。** 后续阶段规划见 [演进路线](docs/ROADMAP.md)，变更记录见 [CHANGELOG](docs/CHANGELOG.md)。
+**状态：v0.9.2（见 `VERSION`）— 面向个人的轻量 Local-first 资料查询与文档交付工作台：单轨流式工作模式 Chat（已移除旧 Execution 与进程内调度器，见 ADR-0022）、Artifact 引用快照 + 零新增依赖 DOCX / 打印 PDF 导出、自定义 OpenAI 兼容 Provider、Embedding（Ollama / OpenAI 双协议）与 OCR 运行时热配置、一键系统健康检查、全局资料库内容快查、PDF 跨页章节路径继承与多跳召回配额、核心 SFC 拆分与 CI 版本校验/Playwright Mock E2E。** 后续规划见 [演进路线](docs/ROADMAP.md)，变更与各版测试记录见 [CHANGELOG](docs/CHANGELOG.md)。
 
 ## 核心闭环
 
@@ -106,18 +106,20 @@ docker compose up -d
 
 ```powershell
 # 后端（SQLite 快测支持从仓库根目录或 backend/ 运行 + Postgres 集成）
-.\backend\.venv\Scripts\python.exe -m pytest -q -m "not postgres"   # 当前 296 passed（根路径与 backend/ 均支持）
+.\backend\.venv\Scripts\python.exe scripts/check_version.py
+.\backend\.venv\Scripts\python.exe -m pytest -q -m "not postgres"
 cd backend
 $env:TEST_DATABASE_URL="postgresql+pg8000://mousehole:mousehole@localhost:5433/mousehole_test"
-.\.venv\Scripts\python.exe -m pytest -q -m postgres                 # 当前 62 passed
+.\.venv\Scripts\python.exe -m pytest -q -m postgres
 
 # 前端构建与单测
 cd ..\frontend
 npm run typecheck
-npm run test:unit                                     # 当前 118 passed
+npm run test:unit
 npm run build
 
-# Playwright E2E（Mock API，不调用真实模型；支持启动本地 vite preview 后指定 PLAYWRIGHT_BASE_URL）
+# Playwright E2E（Mock API，自动拉起本地 vite preview，不调用真实模型）
+npx playwright test e2e/core-flow.spec.ts
 npm run test:e2e                                      # 当前 3 passed（1 skipped: real-model）
 ```
 

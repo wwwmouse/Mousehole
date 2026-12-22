@@ -1,8 +1,8 @@
 # ARCHITECTURE.md — mousehole 系统架构
 
-**文档版本：** v0.9.1（Phase 10 后续补丁：OCR 稳健性与重解析、Embedding 连接池复用与双层 RAG 评测基线）
+**文档版本：** v0.9.2（定位收口与单轨化至 Chat、交付闭环、轻量化热配置、全局快查与前端拆解）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-21
+**最后更新：** 2026-12-22
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）、`AGENTS.md`（工程约束）。
 
@@ -582,17 +582,15 @@ api/v1
 
 ### 8.5 后台任务
 
-- 载体：Execution Scheduler（asyncio）、OCR ThreadPoolExecutor、知识库 worker + reaper（asyncio + `to_thread`）、启动恢复（`recover_interrupted`）。
+- **载体**：OCR ThreadPoolExecutor、知识库 worker + reaper（asyncio + `to_thread`，基于 PostgreSQL `SKIP LOCKED`）、启动恢复（`recover_interrupted`）。旧 Execution 模块与进程内 Scheduler 已于 v0.9.2 按 [ADR-0022](adr/0022-personal-workspace-focus-and-single-track-chat.md) 移除。
 - 单实例假设不变；知识库队列本身支持多进程领取，但 SSE / 事件总线仍是进程内。
 - 进程内线程池 shutdown 后不可复用；新增后台任务必须自己管理生命周期。
 
-### 8.6 基线测试
+### 8.6 质量验证与规模红线
 
-- SQLite：**304 passed**（`pytest -q -m "not postgres"`，支持从仓库根目录与 `backend/` 双目录运行，`DATA_DIR/STORAGE_DIR` 全局隔离且会话结束自动清理 `.test-artifacts`；含单循环流式、离线多供应商夹具、并发非阻塞与连接池测试）。
-- Postgres：**62 passed**（需要一次性测试库；`TEST_DATABASE_URL=... pytest -q -m postgres`，已接入 `.github/workflows/ci.yml` 独立 `postgres:16-alpine` 容器实跑）。
-- 前端：单元测试与组件测试 **138 passed**（Vitest 16 个文件，含 16 项 `@vue/test-utils` + `happy-dom` 挂载级组件测试）、`vue-tsc` + `vite build` 通过、Playwright E2E 核心闭环通过（3 passed；Mock API）。
-- 检索性能基线（`scripts/bench_rag_retrieval.py`，dims=1024，不含 Ollama 网络与 DB 传输）：1k 切片 P95 **`27.52ms`**、5k 切片 P95 **`114.42ms`**、10k 切片 P95 **`233.57ms`**（相对纯 Python 旧版提速 ~3.9×，个人规模下暂无需引入 `pgvector`）。
-- 核心规则（状态流转、引用检查、降级可见、事务归属、SKIP LOCKED、切片生命周期与块类型约束、UI 原语与 Markdown/Diff/引文定位）必须有测试；`tests/test_foundation_contracts.py`、`tests/test_postgres_knowledge_queue.py`、`tests/unit/ui.spec.ts`、`tests/unit/markdown.spec.ts`、`tests/unit/citation.spec.ts`、`tests/unit/documentLocator.spec.ts` 是示例。
+- 自动化门禁（`.github/workflows/ci.yml`）：`scripts/check_version.py` 版本一致性校验、`ruff check`、SQLite 双路径单测、PostgreSQL 实库迁移与约束集成测试、前端 `typecheck / test:unit / build`，以及 Playwright Mock E2E（`core-flow.spec.ts`）。
+- 向量检索规模红线：当前采用 PostgreSQL JSON 向量 + Python 3.14 `math.sumprod`（零独立向量库）；约定**单库切片超过 20,000 条或检索端到端 P95 > 800ms** 时再评估引入 `pgvector`。
+- 具体版本测试通过数与基准数据只记录在 [CHANGELOG.md](CHANGELOG.md) 对应发版条目中，不在本文件重复维护易过期数字。
 
 ---
 

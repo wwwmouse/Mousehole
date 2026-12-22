@@ -5,11 +5,11 @@
 
 ## 1. 项目本质（先记住这一句）
 
-mousehole 是**面向个人用户的 Local-first AI Workspace，同时定位为「强主张内核 + 薄扩展缝」的可扩展工作台基座**（不是聊天壳子，不是自主改代码的 Coding Agent，也不是重型低代码拖拽编排平台；扩展走统一扩展缝，不将垂直业务逻辑硬编码进内核）。
-骨架：Workspace → Project → Task → Execution → Artifact；File 提供资料，Conversation 记录交流。
-核心闭环：建 Project → 组织资料与上下文 → 建 Task → 流式对话 / 后台执行 → 沉淀独立版本化 Artifact → 跨任务复用。
+mousehole 是**面向个人用户的轻量 Local-first 资料查询与文档交付工作台**（不是聊天壳子，不是自主改代码的 Coding Agent，也不是重型低代码拖拽编排平台或第三方垂直 SaaS 二次开发框架）。
+骨架：Workspace → Project → Task → Conversation / Artifact；File 提供资料，MCP Client 提供受控外部只读/审批工具。
+核心闭环：建 Project（或直接全局资料库快查）→ 组织资料与上下文 → 建 Task → 流式工作模式 Chat（含按 Skill 一键发送）→ 沉淀带引用快照的独立版本化 Artifact（支持 DOCX / PDF 打印导出）→ 跨任务复用。
 
-当前状态：**v0.8.0 已交付**（Phase 10「外部连接能力 · MCP Client」）：在 v0.7.0 基础上落地第一条薄扩展缝——基于现有 `httpx` 与标准库 `asyncio` 的零依赖标准 MCP（`2025-03-26`）Client（Streamable HTTP / `stdio`）、侧边栏「工具库（`/tools`）」与逐工具三级信任策略（`allow / ask / deny`）、统一动态 `ToolRegistry` 以及对话流内嵌人工审批卡片（只读直通、写操作/未标注工具默认审批）。post-MVP 的规划与验收记录在 `docs/ROADMAP.md`；已交付阶段的完整规格归档在 `docs/archive/phase-N/`；难逆决策记 `docs/adr/`；版本变更记 `docs/CHANGELOG.md`。
+当前状态：**v0.9.2 已落地**（详见 `docs/ROADMAP.md`、`docs/CHANGELOG.md` 与 `docs/adr/0022-personal-workspace-focus-and-single-track-chat.md`）。版本号以根级 `VERSION` 为单一事实源。
 MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPMENT_PLAN`）已归档冻结在 `docs/archive/mvp/`，只读；`ARCHITECTURE` / `DATA_MODEL` 为技术现状文档，可包含已确认但尚未实现的阶段增量（必须标注"未实现"），阶段交付后回填实装补充。
 
 ## 2. 开工前必读（按顺序）
@@ -22,13 +22,13 @@ MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPME
 
 历史文档：`docs/archive/mvp/`（MVP 只读归档）、`docs/archive/phase-N/`（已交付阶段，冻结）；版本变更：`docs/CHANGELOG.md`。
 
-> 文档版本跟随最近交付阶段：当前为 `v0.8.0`；living 文档已按 Phase 10 交付回填。
+> 文档版本跟随根级 `VERSION`（当前 `v0.9.2`）；具体测试数字仅记录在 `docs/CHANGELOG.md` 对应发版条目中。
 
 只做当前 Phase 的事。不属于本 Phase 的"顺手改进"一律不做，最多记入待办。
 
 ## 3. 不可自行决定（先提案，等用户确认）
 
-- 更换既定技术栈（Vue 3 / FastAPI / PostgreSQL / SSE / 进程内 Scheduler）；
+- 更换既定技术栈（Vue 3 / FastAPI / PostgreSQL / SSE / PostgreSQL SKIP LOCKED 队列）；
 - 修改核心实体、字段、关系或状态枚举；
 - 调整模块职责、依赖方向、分层规则；
 - 扩大或缩小当前阶段的范围；
