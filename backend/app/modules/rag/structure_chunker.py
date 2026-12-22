@@ -355,6 +355,7 @@ def split_markdown(
     overlap: int = 80,
     table_page_target: int = 900,
     table_page_detector: Callable[[str], bool] | None = looks_like_table_page,
+    page_headings: dict[int, str] | None = None,
 ) -> list[ChunkDraft]:
     """把页级文本切成分片；结构优先，超长段落走递归兜底。"""
     if target <= 0:
@@ -365,7 +366,9 @@ def split_markdown(
         raise ValueError("overlap 必须 >= 0 且小于 target")
 
     blocks = parse_markdown_pages(
-        pages, table_page_detector=table_page_detector
+        pages,
+        table_page_detector=table_page_detector,
+        page_headings=page_headings,
     )
     pieces: list[_Piece] = []
     buffer: list[Block] = []

@@ -36,6 +36,12 @@ _TABLE_LINE_RE = re.compile(r"^\s*\|.*\|\s*$")
 _TABLE_SEP_RE = re.compile(r"^\s*\|?[\s:|-]+\|[\s:|-]*$")
 _MATH_RE = re.compile(r"^\s*\$\$")
 _COURSE_CODE_RE = re.compile(r"\b[A-Z]{2}\d{6}\b")
+_PLAIN_CHAPTER_RE = re.compile(
+    r"^\s*(?:第[一二三四五六七八九十百零\d]+[章节篇]\s*\S{1,40}|[“\"《][^”\"》\n]{2,36}[”\"》]专业培养方案)\s*$"
+)
+_PLAIN_SECTION_RE = re.compile(
+    r"^\s*[一二三四五六七八九十]+、\s*\S{1,36}\s*$"
+)
 _TABLE_PAGE_KEY = "\x00table_page_"
 
 
@@ -112,8 +118,9 @@ def parse_markdown_pages(
     pages: Iterable[tuple[int, str]],
     *,
     table_page_detector: Callable[[str], bool] | None = None,
+    page_headings: dict[int, str] | None = None,
 ) -> list[Block]:
-    """把页级文本解析成结构块；页之间插入空行强制段落边界。"""
+    """把页级文本解析成结构块；页之间插入空行强制段落边界，支持 TOC 与纯文本章节跨页继承。"""
     entries: list[tuple[str, int]] = []
     table_pages: dict[str, str] = {}
     for page_no, text in pages:
@@ -132,7 +139,20 @@ def parse_markdown_pages(
     blocks: list[Block] = []
     heading_stack: list[tuple[int, str]] = []
     current_path: str | None = None
+    last_page_no: int | None = None
     paragraph: list[tuple[str, int]] = []
+
+    def apply_page_heading(page_no: int) -> None:
+        nonlocal current_path, last_page_no
+        if page_no == last_page_no:
+            return
+        last_page_no = page_no
+        if page_headings and page_headings.get(page_no):
+            current_path = page_headings[page_no].strip()
+            heading_stack.clear()
+            parts = [p.strip() for p in current_path.split(">") if p.strip()]
+            for lvl, part in enumerate(parts, start=1):
+                heading_stack.append((lvl, part))
 
     def flush_paragraph() -> None:
         nonlocal paragraph
@@ -154,6 +174,10 @@ def parse_markdown_pages(
     while index < len(entries):
         line, page_no = entries[index]
         stripped = line.strip()
+        if page_no != last_page_no:
+            if page_headings and page_headings.get(page_no):
+                flush_paragraph()
+            apply_page_heading(page_no)
 
         if line in table_pages:
             flush_paragraph()
@@ -264,6 +288,42 @@ def parse_markdown_pages(
             )
             index += 1
             continue
+
+        if (
+            not (page_headings and page_headings.get(page_no))
+            and not stripped.startswith("|")
+            and len(stripped) <= 44
+        ):
+            if _PLAIN_CHAPTER_RE.match(stripped):
+                flush_paragraph()
+                current_path = _heading_path(heading_stack, 1, stripped)
+                blocks.append(
+                    Block(
+                        type=BLOCK_HEADING,
+                        text=stripped,
+                        page_start=page_no,
+                        page_end=page_no,
+                        level=1,
+                        heading_path=current_path,
+                    )
+                )
+                index += 1
+                continue
+            if _PLAIN_SECTION_RE.match(stripped):
+                flush_paragraph()
+                current_path = _heading_path(heading_stack, 2, stripped)
+                blocks.append(
+                    Block(
+                        type=BLOCK_HEADING,
+                        text=stripped,
+                        page_start=page_no,
+                        page_end=page_no,
+                        level=2,
+                        heading_path=current_path,
+                    )
+                )
+                index += 1
+                continue
 
         if _RULE_RE.match(line):
             flush_paragraph()

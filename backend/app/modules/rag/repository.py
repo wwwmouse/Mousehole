@@ -316,6 +316,27 @@ def indexed_file_ids(
     return set(rows)
 
 
+def list_all_indexed_file_ids(session: Session) -> list[uuid.UUID]:
+    """返回全库所有至少拥有一条切片的 file_id 列表。"""
+    return list(session.scalars(select(FileChunk.file_id).distinct()).all())
+
+
+def list_chunks_for_files(
+    session: Session,
+    file_ids: list[uuid.UUID],
+) -> list[FileChunk]:
+    """按文件列表返回所有切片（不依赖 Embedding，用于词法降级检索）。"""
+    if not file_ids:
+        return []
+    return list(
+        session.scalars(
+            select(FileChunk)
+            .where(FileChunk.file_id.in_(file_ids))
+            .order_by(FileChunk.file_id, FileChunk.chunk_index)
+        ).all()
+    )
+
+
 def list_chunks_with_embeddings(
     session: Session,
     file_ids: list[uuid.UUID],

@@ -1,39 +1,77 @@
-# 模块职责：Provider 配置的读写（JSON 文件 + 内置定义），Key 只以掩码对外。
+# 模块职责：Provider 配置的读写（内置模板 + 自定义 OpenAI 兼容服务），Key 只以掩码对外。
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
 from pathlib import Path
 from typing import Any
 
 from app.core.config import get_settings
-from app.shared.exceptions import NotFoundError, UnprocessableError
+from app.shared.exceptions import ConflictError, NotFoundError, UnprocessableError
 
-# Built-in provider definitions. Users only fill in api_key / base_url / models.
+# Built-in provider definitions (cannot be deleted).
 PROVIDER_DEFINITIONS: dict[str, dict[str, Any]] = {
     "deepseek": {
         "kind": "openai",
         "base_url": "https://api.deepseek.com",
-        # Official model IDs (DeepSeek API Docs, 2026-11):
-        # deepseek-flash = DeepSeek-V4.1-Flash, deepseek-v4-pro = DeepSeek-V4-Pro
         "default_model": "deepseek-flash",
         "models": ["deepseek-flash", "deepseek-v4-pro"],
+        "label": "DeepSeek",
     },
     "openai": {
         "kind": "openai",
         "base_url": "https://api.openai.com/v1",
         "default_model": "gpt-4o-mini",
         "models": ["gpt-4o-mini", "gpt-4o"],
+        "label": "OpenAI",
     },
     "ollama": {
         "kind": "ollama",
         "base_url": None,
         "default_model": "llama3.2",
         "models": ["llama3.2"],
+        "label": "Ollama（本地）",
     },
 }
+
+# Quick-add templates for arbitrary OpenAI-compatible endpoints.
+PROVIDER_TEMPLATES: list[dict[str, Any]] = [
+    {
+        "name": "siliconflow",
+        "label": "硅基流动 SiliconFlow",
+        "base_url": "https://api.siliconflow.cn/v1",
+        "models": ["Qwen/Qwen2.5-72B-Instruct", "deepseek-ai/DeepSeek-V3"],
+    },
+    {
+        "name": "openrouter",
+        "label": "OpenRouter",
+        "base_url": "https://openrouter.ai/api/v1",
+        "models": ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet"],
+    },
+    {
+        "name": "dashscope",
+        "label": "阿里云百炼 DashScope",
+        "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "models": ["qwen-plus", "qwen-max"],
+    },
+    {
+        "name": "lmstudio",
+        "label": "LM Studio（本地）",
+        "base_url": "http://127.0.0.1:1234/v1",
+        "models": [],
+    },
+    {
+        "name": "vllm",
+        "label": "vLLM（本地/内网）",
+        "base_url": "http://127.0.0.1:8000/v1",
+        "models": [],
+    },
+]
+
+_PROVIDER_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,48}$")
 
 CONFIG_FILENAME = "provider_config.json"
 
@@ -47,6 +85,14 @@ NON_CHAT_MODEL_TOKENS: tuple[str, ...] = (
     "dall-e",
     "moderation",
 )
+
+
+def _chmod_private(path: Path) -> None:
+    if os.name == "posix":
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
 
 
 def _normalize_model_key(name: str) -> str:
@@ -113,7 +159,9 @@ def _save_raw(raw: dict[str, Any]) -> None:
         json.dumps(raw, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+    _chmod_private(temp)
     os.replace(temp, path)
+    _chmod_private(path)
 
 
 def _save(providers: dict[str, dict[str, Any]]) -> None:
@@ -122,11 +170,31 @@ def _save(providers: dict[str, dict[str, Any]]) -> None:
     _save_raw(raw)
 
 
+def _all_names(stored: dict[str, dict[str, Any]]) -> list[str]:
+    names = list(PROVIDER_DEFINITIONS.keys())
+    for key in stored:
+        if key not in PROVIDER_DEFINITIONS and isinstance(stored.get(key), dict):
+            names.append(key)
+    return names
+
+
 def _merged(name: str, stored: dict[str, Any]) -> dict[str, Any]:
-    definition = PROVIDER_DEFINITIONS[name]
+    is_builtin = name in PROVIDER_DEFINITIONS
+    definition = PROVIDER_DEFINITIONS.get(
+        name,
+        {
+            "kind": "openai",
+            "base_url": "",
+            "default_model": None,
+            "models": [],
+            "label": name,
+        },
+    )
     raw_models = stored.get("models")
     models = filter_chat_models(
-        list(raw_models) if isinstance(raw_models, list) and raw_models else list(definition["models"])
+        list(raw_models)
+        if isinstance(raw_models, list) and raw_models
+        else list(definition["models"])
     )
     candidate_default = stored.get("default_model") or definition["default_model"]
     default_model = (
@@ -139,24 +207,29 @@ def _merged(name: str, stored: dict[str, Any]) -> dict[str, Any]:
         if name == "ollama"
         else str(definition["base_url"])
     )
-    merged = {
+    return {
         "name": name,
-        "kind": definition["kind"],
+        "label": str(stored.get("label") or definition.get("label") or name),
+        "kind": str(stored.get("kind") or definition["kind"]) if not is_builtin else definition["kind"],
         "base_url": stored.get("base_url") or default_base_url,
         "api_key": stored.get("api_key") or "",
         "models": models,
         "default_model": default_model,
         "stored": bool(stored),
+        "is_builtin": is_builtin,
     }
-    return merged
 
 
 def list_providers() -> list[dict[str, Any]]:
     stored = _load()
     return [
         _public(_merged(name, stored.get(name, {})))
-        for name in PROVIDER_DEFINITIONS
+        for name in _all_names(stored)
     ]
+
+
+def list_templates() -> list[dict[str, Any]]:
+    return [dict(item) for item in PROVIDER_TEMPLATES]
 
 
 def _public(config: dict[str, Any]) -> dict[str, Any]:
@@ -164,15 +237,17 @@ def _public(config: dict[str, Any]) -> dict[str, Any]:
     if config.get("kind") == "ollama":
         configured = bool(config.get("stored"))
     else:
-        configured = bool(key)
+        configured = bool(key) or not config.get("is_builtin", True) and bool(config.get("base_url"))
     return {
         "name": config["name"],
+        "label": config.get("label") or config["name"],
         "kind": config["kind"],
         "base_url": config["base_url"],
         "configured": configured,
         "masked_key": mask_key(key),
         "models": config.get("models") or [],
         "default_model": config.get("default_model"),
+        "is_builtin": bool(config.get("is_builtin", True)),
     }
 
 
@@ -185,17 +260,49 @@ def mask_key(key: str) -> str:
 
 
 def get_provider(name: str) -> dict[str, Any]:
-    if name not in PROVIDER_DEFINITIONS:
-        raise NotFoundError("未知的模型 Provider", details={"provider": name})
     stored = _load()
+    if name not in PROVIDER_DEFINITIONS and name not in stored:
+        raise NotFoundError("未知的模型 Provider", details={"provider": name})
     return _merged(name, stored.get(name, {}))
 
 
-def update_provider(name: str, payload: dict[str, Any]) -> dict[str, Any]:
-    if name not in PROVIDER_DEFINITIONS:
-        raise NotFoundError("未知的模型 Provider", details={"provider": name})
+def create_provider(payload: dict[str, Any]) -> dict[str, Any]:
+    """Create a custom OpenAI-compatible provider."""
+    name = str(payload.get("name") or "").strip().lower()
+    if not _PROVIDER_NAME_RE.match(name):
+        raise UnprocessableError(
+            "Provider 标识需为 2–49 位小写字母/数字/短横线/下划线，且以字母或数字开头",
+            details={"name": name},
+        )
     stored = _load()
-    current = stored.get(name, {})
+    if name in PROVIDER_DEFINITIONS or name in stored:
+        raise ConflictError("同名 Provider 已存在", details={"name": name})
+    base_url = str(payload.get("base_url") or "").strip()
+    if not base_url or not base_url.startswith(("http://", "https://")):
+        raise UnprocessableError("base_url 必须以 http:// 或 https:// 开头")
+    raw_models = payload.get("models") or []
+    models = [str(item).strip() for item in raw_models if str(item).strip()]
+    default_model = str(payload.get("default_model") or "").strip() or (models[0] if models else None)
+    entry: dict[str, Any] = {
+        "kind": "openai",
+        "label": str(payload.get("label") or name).strip() or name,
+        "base_url": base_url,
+        "api_key": str(payload.get("api_key") or "").strip(),
+        "models": models,
+        "default_model": default_model,
+    }
+    stored[name] = entry
+    _save(stored)
+    return _public(_merged(name, entry))
+
+
+def update_provider(name: str, payload: dict[str, Any]) -> dict[str, Any]:
+    stored = _load()
+    if name not in PROVIDER_DEFINITIONS and name not in stored:
+        raise NotFoundError("未知的模型 Provider", details={"provider": name})
+    current = dict(stored.get(name, {}))
+    if payload.get("label") is not None and name not in PROVIDER_DEFINITIONS:
+        current["label"] = str(payload["label"]).strip() or name
     if payload.get("api_key") is not None:
         current["api_key"] = payload["api_key"].strip()
     if payload.get("base_url") is not None:
@@ -213,10 +320,31 @@ def update_provider(name: str, payload: dict[str, Any]) -> dict[str, Any]:
     return _public(_merged(name, current))
 
 
+def delete_provider(name: str) -> None:
+    """Delete a custom provider; built-in providers cannot be deleted."""
+    if name in PROVIDER_DEFINITIONS:
+        raise UnprocessableError(
+            f"内置 Provider「{name}」不可删除",
+            details={"provider": name},
+        )
+    raw = _load_raw()
+    providers = raw.get("providers")
+    if not isinstance(providers, dict) or name not in providers:
+        raise NotFoundError("未知的模型 Provider", details={"provider": name})
+    del providers[name]
+    raw["providers"] = providers
+    explicit = raw.get("default")
+    if isinstance(explicit, dict) and str(explicit.get("provider") or "").strip() == name:
+        raw.pop("default", None)
+    _save_raw(raw)
+
+
 def is_configured(name: str) -> bool:
     config = get_provider(name)
     if config.get("kind") == "ollama":
         return bool(config.get("stored"))
+    if not config.get("is_builtin", True):
+        return bool(config.get("api_key")) or bool(config.get("base_url"))
     return bool(config.get("api_key"))
 
 
@@ -237,18 +365,15 @@ def available_models() -> list[dict[str, str]]:
 
 
 def get_default_model() -> dict[str, Any]:
-    """返回全局生效的工作空间默认模型。
-
-    优先读取 `provider_config.json` 中显式设置的 `default`；若未设置或所属 Provider
-    不再可用，则回退到首个已配置 Provider 的默认模型（explicit=False）。
-    """
+    """返回全局生效的工作空间默认模型。"""
     raw = _load_raw()
+    stored = _load()
     explicit = raw.get("default")
     if isinstance(explicit, dict):
         provider_name = str(explicit.get("provider") or "").strip()
         model_name = str(explicit.get("model") or "").strip()
         if (
-            provider_name in PROVIDER_DEFINITIONS
+            (provider_name in PROVIDER_DEFINITIONS or provider_name in stored)
             and is_configured(provider_name)
             and model_name
         ):
@@ -278,7 +403,8 @@ def set_default_model(provider: str, model: str) -> dict[str, Any]:
     """显式设置全局默认模型，对未覆盖模型的新/旧任务生效。"""
     provider_name = provider.strip()
     model_name = model.strip()
-    if provider_name not in PROVIDER_DEFINITIONS:
+    stored = _load()
+    if provider_name not in PROVIDER_DEFINITIONS and provider_name not in stored:
         raise NotFoundError("未知的模型 Provider", details={"provider": provider_name})
     if not is_configured(provider_name):
         raise UnprocessableError(
@@ -298,7 +424,6 @@ def set_default_model(provider: str, model: str) -> dict[str, Any]:
 
 
 def default_selection() -> tuple[str, str] | None:
-    """Pick the workspace default provider/model when the Task has none configured."""
     resolved = get_default_model()
     if resolved["provider"] and resolved["model"]:
         return str(resolved["provider"]), str(resolved["model"])

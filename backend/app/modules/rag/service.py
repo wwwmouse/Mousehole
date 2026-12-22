@@ -3,7 +3,7 @@
 # - start_job(session, file_id)：创建排队任务（不再要求先有页文本）。
 # - latest_job / active_jobs / retry_job / cancel_job：任务查询与人工干预。
 # - run_job(job_id, *, client, session_factory, worker_id)：执行一次任务。
-# - should_use_rag / build_chat_context / build_execution_context：召回入口。
+# - should_use_rag / build_chat_context / search_library：召回入口。
 # - invalidate_file / recover_interrupted：页文本更新与重启恢复。
 # 约定：
 # - 状态只能通过 rag/queue.py 流转；本模块负责阶段编排与失败分类；
@@ -241,32 +241,117 @@ def build_full_chunks_context(
     )
 
 
-def build_execution_context(
-    session: Session,
-    task,
-    *,
-    query: str | None = None,
-):
-    """Execution 复用同一套 RAG；没有索引时返回 None 走原 Pipeline。"""
-    from app.modules.context import service as context_service
+# ---------------------------------------------------------------------------
+# 全局资料库快查（免建 Task）
+# ---------------------------------------------------------------------------
 
-    response = context_service.compute_task_files(session, task)
-    file_ids = [entry.file.id for entry in response.available]
-    if not file_ids or not should_use_rag(session, file_ids):
-        return None
-    text = query or "\n".join(
-        item
-        for item in (task.title, task.description or "")
-        if item
+
+def search_library(
+    session: Session,
+    query: str,
+    *,
+    limit: int = 12,
+    file_ids: list[uuid.UUID] | None = None,
+) -> dict:
+    """跨全库已索引文件检索；Embedding 不可用时自动降级纯词法检索并显式告知。"""
+    from app.modules.file.models import File
+    from app.modules.rag.query import build_retrieval_queries
+    from app.modules.rag.retriever import retrieve_lexical, retrieve_many
+
+    clean_query = query.strip()
+    if not clean_query:
+        return {
+            "query": "",
+            "mode": "hybrid",
+            "degraded_reason": None,
+            "total": 0,
+            "items": [],
+        }
+
+    target_ids = (
+        list(file_ids)
+        if file_ids
+        else repository.list_all_indexed_file_ids(session)
     )
-    if not text.strip():
-        return None
-    return build_chat_context(
-        session,
-        file_ids,
-        text,
-        budget_tokens=get_settings().rag_context_budget_tokens,
-    )
+    if not target_ids:
+        return {
+            "query": clean_query,
+            "mode": "hybrid",
+            "degraded_reason": None,
+            "total": 0,
+            "items": [],
+        }
+
+    settings = get_settings()
+    queries = build_retrieval_queries(clean_query, [])
+    mode = "hybrid"
+    degraded_reason: str | None = None
+    try:
+        candidates = retrieve_many(
+            session,
+            target_ids,
+            queries,
+            top_k=max(1, min(limit, 50)),
+            rrf_k=settings.rag_rrf_k,
+        )
+        if not candidates:
+            candidates = retrieve_lexical(
+                session,
+                target_ids,
+                queries,
+                top_k=max(1, min(limit, 50)),
+            )
+            if candidates:
+                mode = "lexical_fallback"
+                degraded_reason = "当前向量模型与已有索引不匹配，已降级为词法检索"
+    except ProviderError as exc:
+        mode = "lexical_fallback"
+        degraded_reason = f"Embedding 服务暂不可用（{exc.message}），已降级为词法检索"
+        candidates = retrieve_lexical(
+            session,
+            target_ids,
+            queries,
+            top_k=max(1, min(limit, 50)),
+        )
+
+    file_map: dict[uuid.UUID, File] = {}
+    unique_fids = {item.chunk.file_id for item in candidates}
+    for fid in unique_fids:
+        row = session.get(File, fid)
+        if row is not None:
+            file_map[fid] = row
+
+    items: list[dict] = []
+    for item in candidates:
+        chunk = item.chunk
+        file_row = file_map.get(chunk.file_id)
+        if file_row is None:
+            continue
+        score = item.rrf_score if mode == "hybrid" else item.keyword_score
+        items.append(
+            {
+                "chunk_id": str(chunk.id),
+                "file_id": str(chunk.file_id),
+                "filename": file_row.filename,
+                "file_type": file_row.file_type,
+                "page_start": chunk.page_start,
+                "page_end": chunk.page_end,
+                "heading_path": chunk.heading_path,
+                "block_type": chunk.block_type,
+                "chunk_kind": chunk.chunk_kind,
+                "snippet": chunk.text[:320],
+                "score": round(float(score), 4),
+                "vector_score": round(float(item.vector_score), 4),
+                "keyword_score": round(float(item.keyword_score), 4),
+            }
+        )
+    return {
+        "query": clean_query,
+        "mode": mode,
+        "degraded_reason": degraded_reason,
+        "total": len(items),
+        "items": items,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -386,6 +471,16 @@ def _run_stages(
 
     queue.set_stage(session, job, queue.STAGE_CHUNK, worker_id)
     settings = get_settings()
+    page_headings: dict[int, str] | None = None
+    if file_row.file_type == "pdf":
+        from app.modules.document.pdf_router import extract_pdf_toc_headings
+        from app.modules.file.storage import get_storage
+
+        try:
+            pdf_bytes = get_storage().read(file_row.storage_key)
+            page_headings = extract_pdf_toc_headings(pdf_bytes) or None
+        except Exception:  # noqa: BLE001 - 书签读取失败不影响正文分块
+            page_headings = None
     target = settings.rag_chunk_target_chars
     chunks = split_markdown(
         pages,
@@ -394,6 +489,7 @@ def _run_stages(
         hard_cap=max(target, settings.rag_atomic_hard_cap_chars),
         overlap=settings.rag_chunk_fallback_overlap,
         table_page_target=settings.rag_table_page_chunk_chars,
+        page_headings=page_headings,
     )
     if not chunks:
         raise UnprocessableError("文档没有可索引的分片")

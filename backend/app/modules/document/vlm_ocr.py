@@ -18,7 +18,6 @@ from dataclasses import dataclass
 
 import httpx
 
-from app.core.config import get_settings
 from app.shared.exceptions import ProviderError
 
 DEFAULT_PROMPT = (
@@ -40,14 +39,16 @@ class VlmOcrConfig:
 
     @classmethod
     def from_settings(cls) -> "VlmOcrConfig":
-        """从统一 Settings 读取 OCR 配置（环境变量仍可覆盖同名项）。"""
-        settings = get_settings()
+        """从运行时热配置读取 OCR 设置（回落至 Settings / 环境变量默认值）。"""
+        from app.modules.model import runtime_services
+
+        cfg = runtime_services.get_ocr_config()
         return cls(
-            base_url=settings.ocr_vlm_base_url,
-            model=settings.ocr_vlm_model,
-            api_key=settings.ocr_vlm_api_key,
-            timeout_seconds=settings.ocr_vlm_timeout_seconds,
-            max_tokens=settings.ocr_vlm_max_tokens,
+            base_url=cfg["base_url"],
+            model=cfg["model"],
+            api_key=cfg["api_key"],
+            timeout_seconds=cfg["timeout_seconds"],
+            max_tokens=cfg["max_tokens"],
         )
 
 

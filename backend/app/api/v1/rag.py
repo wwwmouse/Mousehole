@@ -6,6 +6,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Query, Response, status
+from pydantic import BaseModel, Field
 
 from app.api.deps import DbSession
 from app.modules.file import service as file_service
@@ -71,6 +72,23 @@ def list_active_jobs(db: DbSession) -> list[IndexJobRead]:
         IndexJobRead.model_validate(job)
         for job in rag_service.active_jobs(db)
     ]
+
+
+class LibrarySearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=500)
+    limit: int = Field(default=12, ge=1, le=50)
+    file_ids: list[uuid.UUID] | None = None
+
+
+@router.post("/rag/search")
+def search_library(payload: LibrarySearchRequest, db: DbSession) -> dict:
+    """全局资料库内容快查（免建 Task；Embedding 不可用时自动降级词法检索）。"""
+    return rag_service.search_library(
+        db,
+        payload.query,
+        limit=payload.limit,
+        file_ids=payload.file_ids,
+    )
 
 
 # --- 切片治理（HITL）-------------------------------------------------------

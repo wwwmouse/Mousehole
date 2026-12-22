@@ -213,12 +213,14 @@ def retrieve_many(
         )
     rrf_scores = [0.0] * len(rows)
     vector_weight = 1.0 / len(query_vectors)
+    per_query_orders: list[list[int]] = []
     for query_index in range(len(query_vectors)):
         ordered = sorted(
             range(len(rows)),
             key=lambda row_index: score_matrix[row_index][query_index],
             reverse=True,
         )
+        per_query_orders.append(ordered)
         for rank, row_index in enumerate(ordered, start=1):
             rrf_scores[row_index] += vector_weight / (rrf_k + rank)
 
@@ -244,9 +246,62 @@ def retrieve_many(
                 rrf_score=rrf_scores[index],
             )
         )
+    limit = max(1, top_k)
     order = sorted(
         range(len(results)),
         key=lambda index: rrf_scores[index],
         reverse=True,
     )
-    return [results[index] for index in order[: max(1, top_k)]]
+    if len(per_query_orders) > 1 and limit >= len(per_query_orders):
+        # 多跳/对比查询配额保护：确保每个子查询至少有 min_per_query 条高分切片入围。
+        min_per_query = max(2, limit // (len(per_query_orders) * 2))
+        chosen: set[int] = set()
+        for q_order in per_query_orders:
+            for row_index in q_order[:min_per_query]:
+                if len(chosen) >= limit:
+                    break
+                chosen.add(row_index)
+        for row_index in order:
+            if len(chosen) >= limit:
+                break
+            chosen.add(row_index)
+        final_order = sorted(chosen, key=lambda index: rrf_scores[index], reverse=True)
+        return [results[index] for index in final_order[:limit]]
+    return [results[index] for index in order[:limit]]
+
+
+def retrieve_lexical(
+    session: Session,
+    file_ids: list[uuid.UUID],
+    queries: list[str],
+    *,
+    top_k: int = 20,
+) -> list[RetrievedChunk]:
+    """纯词法兜底检索：Embedding 不可用时仍支持跨文档关键词快查。"""
+    cleaned = [query.strip() for query in queries if query.strip()]
+    if not file_ids or not cleaned:
+        return []
+    chunks = repository.list_chunks_for_files(session, file_ids)
+    if not chunks:
+        return []
+    compiled_queries = [_CompiledLexicalQuery.compile(query) for query in cleaned]
+    scored: list[RetrievedChunk] = []
+    for chunk in chunks:
+        haystack = (
+            f"{chunk.heading_path} {chunk.text}"
+            if chunk.heading_path
+            else chunk.text
+        )
+        score = max((compiled.score(haystack) for compiled in compiled_queries), default=0.0)
+        if score <= 0.0:
+            continue
+        scored.append(
+            RetrievedChunk(
+                chunk=chunk,
+                vector_score=0.0,
+                keyword_score=score,
+                rrf_score=score,
+            )
+        )
+    scored.sort(key=lambda item: item.keyword_score, reverse=True)
+    return scored[: max(1, top_k)]

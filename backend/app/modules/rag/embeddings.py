@@ -1,8 +1,8 @@
-# 模块职责：Ollama 本地 embedding 客户端。
+# 模块职责：Embedding 客户端，同时支持 Ollama（/embed、/embeddings）与标准 OpenAI /v1/embeddings 协议。
 # 对外函数：
 # - embed_texts(texts)：把文本批量转成向量；失败显式抛 ProviderError。
 # 对外类型：
-# - EmbeddingConfig：地址、模型、超时配置。
+# - EmbeddingConfig：协议、地址、模型、API Key、超时配置。
 from __future__ import annotations
 
 import threading
@@ -11,7 +11,6 @@ from typing import Any
 
 import httpx
 
-from app.core.config import get_settings
 from app.shared.exceptions import ProviderError
 
 _DEFAULT_LIMITS = httpx.Limits(max_connections=16, max_keepalive_connections=8)
@@ -43,14 +42,20 @@ class EmbeddingConfig:
     base_url: str = "http://127.0.0.1:11434/api"
     model: str = "bge-m3"
     timeout_seconds: float = 120.0
+    protocol: str = "ollama"  # ollama | openai
+    api_key: str = ""
 
     @classmethod
     def from_settings(cls) -> "EmbeddingConfig":
-        settings = get_settings()
+        from app.modules.model import runtime_services
+
+        cfg = runtime_services.get_embedding_config()
         return cls(
-            base_url=settings.rag_embedding_base_url,
-            model=settings.rag_embedding_model,
-            timeout_seconds=settings.rag_embedding_timeout_seconds,
+            base_url=cfg["base_url"],
+            model=cfg["model"],
+            timeout_seconds=cfg["timeout_seconds"],
+            protocol=cfg["protocol"],
+            api_key=cfg["api_key"],
         )
 
 
@@ -82,11 +87,19 @@ class EmbeddingClient:
     def __exit__(self, *args: object) -> None:
         self.close()
 
+    def _headers(self) -> dict[str, str]:
+        if self.config.api_key:
+            return {"Authorization": f"Bearer {self.config.api_key}"}
+        return {}
+
     def _post(self, path: str, payload: dict[str, Any]) -> httpx.Response:
         url = self.config.base_url.rstrip("/") + path
         try:
             return self._client.post(
-                url, json=payload, timeout=self.config.timeout_seconds
+                url,
+                json=payload,
+                headers=self._headers(),
+                timeout=self.config.timeout_seconds,
             )
         except httpx.TimeoutException as exc:
             raise ProviderError(
@@ -104,6 +117,8 @@ class EmbeddingClient:
     def embed_texts(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
+        if self.config.protocol == "openai":
+            return self._embed_openai(texts)
         payload = {"model": self.config.model, "input": texts}
         response = self._post("/embed", payload)
         # 兼容旧版 Ollama：/api/embed 不存在时逐条调用 /api/embeddings。
@@ -120,23 +135,64 @@ class EmbeddingClient:
             if vectors is None and "embedding" in body:
                 vectors = [body["embedding"]]
         except (ValueError, AttributeError) as exc:
-            raise ProviderError("Embedding 返回格式异常") from exc
+            raise ProviderError(
+                "Embedding 响应不是合法 JSON",
+                details={"model": self.config.model},
+            ) from exc
         if not isinstance(vectors, list) or len(vectors) != len(texts):
             raise ProviderError(
                 "Embedding 返回数量与输入不一致",
-                details={"expected": len(texts), "actual": len(vectors or [])},
+                details={
+                    "model": self.config.model,
+                    "expected": len(texts),
+                    "actual": len(vectors) if isinstance(vectors, list) else None,
+                },
             )
-        result: list[list[float]] = []
-        for vector in vectors:
-            if not isinstance(vector, list) or not vector:
-                raise ProviderError("Embedding 返回空向量")
-            result.append([float(value) for value in vector])
-        return result
+        return [[float(x) for x in vec] for vec in vectors]
+
+    def _embed_openai(self, texts: list[str]) -> list[list[float]]:
+        payload = {"model": self.config.model, "input": texts}
+        response = self._post("/embeddings", payload)
+        if response.status_code >= 400:
+            raise ProviderError(
+                f"Embedding 返回 HTTP {response.status_code}：{response.text[:300]}",
+                details={"model": self.config.model},
+            )
+        try:
+            body = response.json()
+            items = body.get("data")
+        except (ValueError, AttributeError) as exc:
+            raise ProviderError(
+                "Embedding 响应不是合法 JSON",
+                details={"model": self.config.model},
+            ) from exc
+        if not isinstance(items, list) or len(items) != len(texts):
+            raise ProviderError(
+                "Embedding 返回数量与输入不一致",
+                details={
+                    "model": self.config.model,
+                    "expected": len(texts),
+                    "actual": len(items) if isinstance(items, list) else None,
+                },
+            )
+        ordered = sorted(
+            items,
+            key=lambda item: int(item.get("index", 0)) if isinstance(item, dict) else 0,
+        )
+        vectors: list[list[float]] = []
+        for item in ordered:
+            vec = item.get("embedding") if isinstance(item, dict) else None
+            if not isinstance(vec, list):
+                raise ProviderError(
+                    "Embedding 响应缺少 embedding 数组",
+                    details={"model": self.config.model},
+                )
+            vectors.append([float(x) for x in vec])
+        return vectors
 
     def _embed_one(self, text: str) -> list[float]:
         response = self._post(
-            "/embeddings",
-            {"model": self.config.model, "prompt": text},
+            "/embeddings", {"model": self.config.model, "prompt": text}
         )
         if response.status_code >= 400:
             raise ProviderError(
@@ -146,12 +202,13 @@ class EmbeddingClient:
         try:
             vector = response.json().get("embedding")
         except (ValueError, AttributeError) as exc:
-            raise ProviderError("Embedding 返回格式异常") from exc
-        if not isinstance(vector, list) or not vector:
-            raise ProviderError("Embedding 返回空向量")
-        return [float(value) for value in vector]
-
-
-def embed_texts(texts: list[str]) -> list[list[float]]:
-    with EmbeddingClient() as client:
-        return client.embed_texts(texts)
+            raise ProviderError(
+                "Embedding 响应不是合法 JSON",
+                details={"model": self.config.model},
+            ) from exc
+        if not isinstance(vector, list):
+            raise ProviderError(
+                "Embedding 响应缺少 embedding",
+                details={"model": self.config.model},
+            )
+        return [float(x) for x in vector]

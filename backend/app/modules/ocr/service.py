@@ -66,8 +66,10 @@ def _max_pixels() -> int:
 
 
 def _ocr_enabled() -> bool:
-    """是否启用扫描/图片页 VLM OCR；关闭时跳过图片页并显式留痕。"""
-    return get_settings().ocr_enabled
+    """是否启用扫描/图片页 VLM OCR；优先读取运行时热配置，关闭时跳过图片页并显式留痕。"""
+    from app.modules.model import runtime_services
+
+    return bool(runtime_services.get_ocr_config()["enabled"])
 
 
 def _format_page_list(pages: list[int], limit: int = 10) -> str:

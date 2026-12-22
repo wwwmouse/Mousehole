@@ -193,3 +193,36 @@ def inspect_pdf(
         )
     finally:
         doc.close()
+
+
+def extract_pdf_toc_headings(data: bytes) -> dict[int, str]:
+    """Extract page -> 'Parent > Child' heading breadcrumbs from PDF bookmarks (TOC)."""
+    try:
+        doc = pymupdf.open(stream=data, filetype="pdf")
+    except Exception:  # noqa: BLE001 - 书签缺失或损坏不影响主索引流程
+        return {}
+    try:
+        if doc.needs_pass or doc.page_count <= 0:
+            return {}
+        toc = doc.get_toc(simple=True) or []
+        if not toc:
+            return {}
+        stack: list[tuple[int, str]] = []
+        result: dict[int, str] = {}
+        for entry in toc:
+            if not isinstance(entry, (list, tuple)) or len(entry) < 3:
+                continue
+            level = int(entry[0] or 1)
+            title = str(entry[1] or "").strip()
+            page_no = int(entry[2] or 0)
+            if not title or page_no < 1 or page_no > doc.page_count:
+                continue
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+            stack.append((level, title))
+            result[page_no] = " > ".join(item for _, item in stack)
+        return result
+    except Exception:  # noqa: BLE001
+        return {}
+    finally:
+        doc.close()

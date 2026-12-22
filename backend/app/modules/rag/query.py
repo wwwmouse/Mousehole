@@ -131,12 +131,32 @@ def _extract_comparison_subqueries(base: str) -> list[str]:
     return [f"{subject} {aspect}".strip() for subject in subjects]
 
 
+_CONDITIONAL_MULTIHOP_RE = re.compile(
+    r"^(?:如果|若|假如|当)\s*(.{4,48}?)\s*[，,]\s*(.{4,48}?)(?:吗|呢|？|\?)*$"
+)
+
+
+def _extract_conditional_subqueries(base: str) -> list[str]:
+    """拆分通用条件复合问句（如「如果 A，那么 B 吗」），均衡多跳召回。"""
+    focus_line = base.splitlines()[-1].strip()
+    match = _CONDITIONAL_MULTIHOP_RE.match(focus_line)
+    if not match:
+        return []
+    cond = match.group(1).strip(" \t\r\n，,：:；;")
+    conseq = match.group(2).strip(" \t\r\n，,：:？?。！!;；")
+    if len(cond) < 4 or len(conseq) < 4:
+        return []
+    return [cond, conseq]
+
+
 def build_retrieval_queries(current: str, history: list[Any]) -> list[str]:
-    """生成检索 query 列表；对比类多主体问句自动拆分为多条平衡子查询。"""
+    """生成检索 query 列表；对比类多主体与条件复合问句自动拆分为多条平衡子查询。"""
     base = build_retrieval_query(current, history)
     if not base:
         return []
     subqueries = _extract_comparison_subqueries(base)
+    if not subqueries:
+        subqueries = _extract_conditional_subqueries(base)
     if not subqueries:
         return [base]
     return list(dict.fromkeys([base, *subqueries]))
