@@ -12,12 +12,10 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, SQLAlchemyError
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
+from app.core.version import APP_VERSION
 from app.core.logging import RequestIDMiddleware, configure_logging
 from app.infrastructure.database.session import dispose_engine, get_session_factory
-from app.modules.execution import repository as execution_repository
 from app.modules.skill import service as skill_service
-from app.modules.execution import service as execution_service
-from app.modules.execution.scheduler import scheduler
 from app.modules.model import service as model_service
 from app.modules.ocr import service as ocr_service
 from app.modules.rag import service as rag_service
@@ -36,29 +34,17 @@ async def lifespan(app: FastAPI):
         with get_session_factory()() as session:
             ensure_default_workspace(session, settings.default_workspace_name)
             skill_service.ensure_builtin_skills(session)
-            recovered = execution_service.recover_interrupted(session)
             ocr_recovered = ocr_service.recover_interrupted(session)
             rag_recovered = rag_service.recover_interrupted(session)
-            pending_ids = execution_repository.list_pending_ids(session)
-        if recovered:
-            logger.warning("marked %s interrupted execution(s) as failed", recovered)
         if ocr_recovered:
             logger.warning("marked %s interrupted OCR job(s) as failed", ocr_recovered)
         if rag_recovered:
             logger.warning("marked %s interrupted RAG job(s) as failed", rag_recovered)
-        scheduler.configure(
-            session_factory=get_session_factory(),
-            max_concurrency=settings.max_concurrency,
-        )
-        await scheduler.start()
-        for execution_id in pending_ids:
-            await scheduler.enqueue(execution_id)
         # 知识库 worker：DB 队列 + 心跳；启动前已完成 running 任务的回收。
         rag_worker.start_workers(settings.rag_worker_count)
     except SQLAlchemyError as exc:  # migrations may not have run yet
         logger.warning("database not ready during startup: %s", exc)
     yield
-    await scheduler.shutdown()
     await rag_worker.stop_workers()
     ocr_service.shutdown_worker()
     rag_service.shutdown()
@@ -70,7 +56,7 @@ def create_app() -> FastAPI:
     configure_logging(settings.log_level)
     app = FastAPI(
         title="mousehole API",
-        version="0.9.1",
+        version=APP_VERSION,
         description="Local-first AI workspace backend",
         lifespan=lifespan,
     )

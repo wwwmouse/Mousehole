@@ -11,12 +11,14 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 from lxml import etree, html as lxml_html
 
+from app.core.version import APP_VERSION
 from app.shared.exceptions import PayloadTooLargeError, UnprocessableError
 
 DEFAULT_TIMEOUT_SECONDS = 15.0
 MAX_HTML_BYTES = 5 * 1024 * 1024
 MAX_REDIRECTS = 5
-USER_AGENT = "mousehole/0.9.1 (+https://github.com/wwwmouse/Mousehole)"
+
+USER_AGENT = f"mousehole/{APP_VERSION} (+https://github.com/wwwmouse/Mousehole)"
 
 NOISE_TAGS = frozenset(
     {

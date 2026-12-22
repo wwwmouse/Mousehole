@@ -15,10 +15,12 @@ from typing import Any
 import httpx
 
 from app.core.logging import redact
+from app.core.version import APP_VERSION
 from app.modules.mcp.schemas import validate_mcp_http_url
 
 MCP_PROTOCOL_VERSION = "2025-03-26"
-CLIENT_INFO = {"name": "mousehole", "version": "0.9.1"}
+
+CLIENT_INFO = {"name": "mousehole", "version": APP_VERSION}
 MAX_LIST_PAGES = 20
 _STDERR_SNIPPET_LIMIT = 400
 _STDERR_RING_MAX_BYTES = 4_096
