@@ -27,6 +27,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt ruff
 
+      - name: Check version consistency
+        run: python scripts/check_version.py
+
       - name: Run Ruff lint
         run: ruff check backend/app backend/tests
 
@@ -100,3 +103,30 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+  frontend-e2e:
+    name: Frontend Playwright Mock E2E
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Run Playwright core flow E2E (mock API)
+        run: npx playwright test e2e/core-flow.spec.ts

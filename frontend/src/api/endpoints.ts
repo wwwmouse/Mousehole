@@ -15,10 +15,9 @@ import type {
   FileDetail,
   FileItem,
   FilePages,
-  Execution,
-  ExecutionDetail,
   FileListQuery,
   IndexJob,
+  LibrarySearchResult,
   McpPreset,
   McpServer,
   McpServerCreatePayload,
@@ -31,12 +30,17 @@ import type {
   ProjectFile,
   ProjectListQuery,
   Provider,
+  ProviderCreatePayload,
+  ProviderTemplate,
   ProviderTestResult,
   ProviderUpdate,
+  RuntimeServicesConfig,
+  RuntimeServicesUpdateResult,
   Skill,
   SkillFileInfo,
   StatsOverview,
   SkillPayload,
+  SystemDiagnostics,
   Task,
   TaskFileContext,
   TaskFileMutationPayload,
@@ -189,17 +193,7 @@ export function setConversationContext(
   )
 }
 
-/* -------------------------------- executions --------------------------------- */
-
-export function createExecution(
-  taskId: string,
-  skillId?: string,
-): Promise<Execution> {
-  return request<Execution>(`/tasks/${encodeURIComponent(taskId)}/executions`, {
-    method: 'POST',
-    json: skillId ? { skill_id: skillId } : undefined,
-  })
-}
+/* ---------------------------------- skills ----------------------------------- */
 
 export function listSkills(): Promise<Skill[]> {
   return request<Skill[]>('/skills')
@@ -273,23 +267,6 @@ export function removeTaskSkill(
   )
 }
 
-export function listExecutions(taskId: string): Promise<Execution[]> {
-  return request<Execution[]>(`/tasks/${encodeURIComponent(taskId)}/executions`)
-}
-
-export function getExecution(executionId: string): Promise<ExecutionDetail> {
-  return request<ExecutionDetail>(
-    `/executions/${encodeURIComponent(executionId)}`,
-  )
-}
-
-export function cancelExecution(executionId: string): Promise<Execution> {
-  return request<Execution>(
-    `/executions/${encodeURIComponent(executionId)}/cancel`,
-    { method: 'POST' },
-  )
-}
-
 /* --------------------------------- artifacts ---------------------------------- */
 
 export function listAllArtifacts(params?: {
@@ -333,12 +310,29 @@ export function renameArtifactSeries(
 
 export function createArtifactVersion(
   seriesId: string,
-  payload: { content: string; title?: string; source_type?: 'manual' | 'chat' | 'execution' },
+  payload: { content: string; title?: string; source_type?: 'manual' | 'chat' },
 ): Promise<Artifact> {
   return request<Artifact>(
     `/artifact-series/${encodeURIComponent(seriesId)}/versions`,
     { method: 'POST', json: payload },
   )
+}
+
+export function createArtifactFromMessage(
+  taskId: string,
+  payload: { message_id: string; title?: string; series_title?: string },
+): Promise<Artifact> {
+  return request<Artifact>(
+    `/tasks/${encodeURIComponent(taskId)}/artifacts/from-message`,
+    { method: 'POST', json: payload },
+  )
+}
+
+export function artifactExportUrl(
+  artifactId: string,
+  format: 'docx' | 'md' = 'docx',
+): string {
+  return `/api/v1/artifacts/${encodeURIComponent(artifactId)}/export?format=${encodeURIComponent(format)}`
 }
 
 export function setCurrentArtifact(
@@ -659,4 +653,62 @@ export function decideToolApproval(
       json: { approved, reason: reason || undefined },
     },
   )
+}
+
+/* ---------------------- v0.9.2 providers / services / search ------------------ */
+
+export function listProviderTemplates(): Promise<ProviderTemplate[]> {
+  return request<ProviderTemplate[]>('/providers/templates')
+}
+
+export function createProvider(payload: ProviderCreatePayload): Promise<Provider> {
+  return request<Provider>('/providers', { method: 'POST', json: payload })
+}
+
+export function deleteProvider(name: string): Promise<void> {
+  return request<void>(`/providers/${encodeURIComponent(name)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function getRuntimeServices(): Promise<RuntimeServicesConfig> {
+  return request<RuntimeServicesConfig>('/settings/services')
+}
+
+export function updateRuntimeServices(payload: {
+  embedding?: Partial<{
+    protocol: 'ollama' | 'openai'
+    base_url: string
+    model: string
+    api_key: string
+    timeout_seconds: number
+  }>
+  ocr?: Partial<{
+    enabled: boolean
+    base_url: string
+    model: string
+    api_key: string
+    timeout_seconds: number
+    max_tokens: number
+  }>
+}): Promise<RuntimeServicesUpdateResult> {
+  return request<RuntimeServicesUpdateResult>('/settings/services', {
+    method: 'PUT',
+    json: payload,
+  })
+}
+
+export function getSystemDiagnostics(): Promise<SystemDiagnostics> {
+  return request<SystemDiagnostics>('/health/diagnostics')
+}
+
+export function searchLibrary(payload: {
+  query: string
+  limit?: number
+  file_ids?: string[]
+}): Promise<LibrarySearchResult> {
+  return request<LibrarySearchResult>('/rag/search', {
+    method: 'POST',
+    json: payload,
+  })
 }

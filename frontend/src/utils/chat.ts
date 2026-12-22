@@ -10,7 +10,6 @@ export const TOOL_LABELS: Record<string, string> = {
   read_task_files: '读取可用文件',
   read_task_file: '读取文件内容',
   save_artifact: '保存成果',
-  create_execution: '启动执行',
 }
 
 /** Where an attached file came from (message metadata / task context). */

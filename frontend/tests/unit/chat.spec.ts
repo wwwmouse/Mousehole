@@ -19,7 +19,7 @@ import { makeMessage } from './factories'
 describe('tool / file source labels', () => {
   it('maps known tool names and falls back to the raw name', () => {
     expect(toolLabel('read_task_files')).toBe(TOOL_LABELS.read_task_files)
-    expect(toolLabel('create_execution')).toBe('启动执行')
+    expect(toolLabel('save_artifact')).toBe('保存成果')
     expect(toolLabel('custom_tool')).toBe('custom_tool')
     expect(toolLabel('mcp__gh__create_issue', 'create_issue', 'GitHub')).toBe(
       'GitHub · create_issue',

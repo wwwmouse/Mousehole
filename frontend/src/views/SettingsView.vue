@@ -6,20 +6,35 @@ import LoadingState from '@/components/LoadingState.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
+import pkg from '../../package.json'
 import {
+  createProvider,
+  deleteProvider,
+  getRuntimeServices,
+  getSystemDiagnostics,
   listModels,
   listProviders,
+  listProviderTemplates,
   setDefaultModel,
   testProvider,
   updateProvider,
+  updateRuntimeServices,
   updateWorkspace,
 } from '@/api/endpoints'
-import type { ModelInfo, Provider, ProviderTestResult, ProviderUpdate } from '@/api/types'
+import type {
+  ModelInfo,
+  Provider,
+  ProviderTemplate,
+  ProviderTestResult,
+  ProviderUpdate,
+  RuntimeServicesConfig,
+  SystemDiagnostics,
+} from '@/api/types'
 import { useAppStore } from '@/stores/app'
 import { errorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
 
-type SectionKey = 'appearance' | 'providers' | 'defaults' | 'workspace' | 'about'
+type SectionKey = 'appearance' | 'providers' | 'services' | 'defaults' | 'diagnostics' | 'workspace' | 'about'
 
 const app = useAppStore()
 const activeSection = ref<SectionKey>('providers')
@@ -45,6 +60,30 @@ const testResults = ref<Record<string, ProviderTestResult | null>>({})
 const defaultModelDraft = ref('')
 const savingDefaultModel = ref(false)
 
+const templates = ref<ProviderTemplate[]>([])
+const newProviderName = ref('')
+const newProviderLabel = ref('')
+const newProviderBaseUrl = ref('')
+const newProviderKey = ref('')
+const newProviderModels = ref('')
+const creatingProvider = ref(false)
+const deletingProvider = ref<string | null>(null)
+
+const servicesConfig = ref<RuntimeServicesConfig | null>(null)
+const embProtocol = ref<'ollama' | 'openai'>('ollama')
+const embBaseUrl = ref('')
+const embModel = ref('')
+const embApiKey = ref('')
+const ocrEnabled = ref(true)
+const ocrBaseUrl = ref('')
+const ocrModel = ref('')
+const ocrApiKey = ref('')
+const savingServices = ref(false)
+const reindexWarning = ref<string | null>(null)
+
+const diagnostics = ref<SystemDiagnostics | null>(null)
+const runningDiagnostics = ref(false)
+
 const workspace = computed(() => app.currentWorkspace)
 const configuredCount = computed(
   () => providers.value.filter((item) => item.configured).length,
@@ -57,7 +96,9 @@ const canSave = computed(() => {
 
 const sections: { id: SectionKey; label: string }[] = [
   { id: 'providers', label: '模型 Provider' },
+  { id: 'services', label: 'Embedding / OCR' },
   { id: 'defaults', label: '默认模型与参数' },
+  { id: 'diagnostics', label: '系统健康检查' },
   { id: 'appearance', label: '外观主题' },
   { id: 'workspace', label: '工作空间' },
   { id: 'about', label: '关于' },
@@ -147,13 +188,15 @@ async function loadProviders(): Promise<void> {
   loadingProviders.value = true
   providerError.value = null
   try {
-    const [providerList, modelList] = await Promise.all([
+    const [providerList, modelList, tplList] = await Promise.all([
       listProviders(),
       listModels(),
+      listProviderTemplates().catch(() => [] as ProviderTemplate[]),
       app.loadDefaultModel(),
     ])
     providers.value = providerList
     availableModels.value = modelList
+    templates.value = tplList
     for (const provider of providers.value) {
       baseUrlDraft.value[provider.name] = provider.base_url
       if (!(provider.name in keyDraft.value)) keyDraft.value[provider.name] = ''
@@ -238,9 +281,124 @@ async function runTest(name: string): Promise<void> {
   }
 }
 
+async function applyTemplate(tpl: ProviderTemplate): Promise<void> {
+  newProviderName.value = tpl.name
+  newProviderLabel.value = tpl.label
+  newProviderBaseUrl.value = tpl.base_url
+  newProviderModels.value = tpl.models.join(', ')
+}
+
+async function handleCreateProvider(): Promise<void> {
+  const name = newProviderName.value.trim().toLowerCase()
+  const baseUrl = newProviderBaseUrl.value.trim()
+  if (!name || !baseUrl) {
+    app.notify('error', '请填写 Provider 标识与 Base URL')
+    return
+  }
+  creatingProvider.value = true
+  try {
+    const models = newProviderModels.value
+      .split(/[,，\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+    await createProvider({
+      name,
+      label: newProviderLabel.value.trim() || name,
+      base_url: baseUrl,
+      api_key: newProviderKey.value.trim(),
+      models,
+    })
+    newProviderName.value = ''
+    newProviderLabel.value = ''
+    newProviderBaseUrl.value = ''
+    newProviderKey.value = ''
+    newProviderModels.value = ''
+    app.notify('success', `已添加自定义 Provider「${name}」`)
+    await loadProviders()
+  } catch (error) {
+    app.notifyError(error)
+  } finally {
+    creatingProvider.value = false
+  }
+}
+
+async function handleDeleteProvider(name: string): Promise<void> {
+  deletingProvider.value = name
+  try {
+    await deleteProvider(name)
+    app.notify('success', `已删除自定义 Provider「${name}」`)
+    await loadProviders()
+  } catch (error) {
+    app.notifyError(error)
+  } finally {
+    deletingProvider.value = null
+  }
+}
+
+async function loadRuntimeServices(): Promise<void> {
+  try {
+    const cfg = await getRuntimeServices()
+    servicesConfig.value = cfg
+    embProtocol.value = cfg.embedding.protocol
+    embBaseUrl.value = cfg.embedding.base_url
+    embModel.value = cfg.embedding.model
+    embApiKey.value = ''
+    ocrEnabled.value = cfg.ocr.enabled
+    ocrBaseUrl.value = cfg.ocr.base_url
+    ocrModel.value = cfg.ocr.model
+    ocrApiKey.value = ''
+  } catch (error) {
+    app.notifyError(error)
+  }
+}
+
+async function saveRuntimeServices(): Promise<void> {
+  savingServices.value = true
+  reindexWarning.value = null
+  try {
+    const res = await updateRuntimeServices({
+      embedding: {
+        protocol: embProtocol.value,
+        base_url: embBaseUrl.value.trim(),
+        model: embModel.value.trim(),
+        ...(embApiKey.value.trim() ? { api_key: embApiKey.value.trim() } : {}),
+      },
+      ocr: {
+        enabled: ocrEnabled.value,
+        base_url: ocrBaseUrl.value.trim(),
+        model: ocrModel.value.trim(),
+        ...(ocrApiKey.value.trim() ? { api_key: ocrApiKey.value.trim() } : {}),
+      },
+    })
+    servicesConfig.value = res
+    embApiKey.value = ''
+    ocrApiKey.value = ''
+    if (res.embedding_changed && res.indexed_file_count > 0) {
+      reindexWarning.value = `Embedding 协议或模型已变更，当前有 ${res.indexed_file_count} 份已索引资料，请在资料库重建索引以避免向量维度不一致。`
+    }
+    app.notify('success', 'Embedding / OCR 运行时配置已热更新')
+  } catch (error) {
+    app.notifyError(error)
+  } finally {
+    savingServices.value = false
+  }
+}
+
+async function runDiagnostics(): Promise<void> {
+  runningDiagnostics.value = true
+  try {
+    diagnostics.value = await getSystemDiagnostics()
+  } catch (error) {
+    app.notifyError(error)
+  } finally {
+    runningDiagnostics.value = false
+  }
+}
+
 onMounted(() => {
   void reloadWorkspace()
   void loadProviders()
+  void loadRuntimeServices()
 })
 </script>
 
@@ -397,6 +555,15 @@ onMounted(() => {
                 >
                   测试连接
                 </UiButton>
+                <UiButton
+                  v-if="provider.is_builtin === false"
+                  variant="ghost"
+                  size="sm"
+                  :loading="deletingProvider === provider.name"
+                  @click="handleDeleteProvider(provider.name)"
+                >
+                  删除
+                </UiButton>
                 <span
                   v-if="testResults[provider.name]"
                   class="test-result"
@@ -405,6 +572,164 @@ onMounted(() => {
                   {{ testResults[provider.name]?.message }}
                 </span>
               </div>
+            </div>
+
+            <div class="provider-block">
+              <div class="provider-block__head">
+                <div class="provider-block__title">
+                  <strong>添加自定义 OpenAI 兼容服务</strong>
+                  <UiBadge tone="neutral">模板快选</UiBadge>
+                </div>
+              </div>
+              <div v-if="templates.length" class="provider-actions" style="flex-wrap: wrap">
+                <UiButton
+                  v-for="tpl in templates"
+                  :key="tpl.name"
+                  variant="ghost"
+                  size="sm"
+                  @click="applyTemplate(tpl)"
+                >
+                  {{ tpl.label }}
+                </UiButton>
+              </div>
+              <div class="provider-grid">
+                <UiField label="标识（slug，如 siliconflow）">
+                  <input v-model="newProviderName" type="text" class="input num" placeholder="siliconflow" />
+                </UiField>
+                <UiField label="显示名称">
+                  <input v-model="newProviderLabel" type="text" class="input" placeholder="硅基流动" />
+                </UiField>
+                <UiField label="Base URL">
+                  <input v-model="newProviderBaseUrl" type="text" class="input num" placeholder="https://api.siliconflow.cn/v1" />
+                </UiField>
+                <UiField label="API Key（本地服务可留空）">
+                  <input v-model="newProviderKey" type="password" class="input num" placeholder="sk-..." autocomplete="off" />
+                </UiField>
+                <UiField label="模型列表（逗号分隔，可后测拉取）">
+                  <input v-model="newProviderModels" type="text" class="input num" placeholder="Qwen/Qwen2.5-72B-Instruct" />
+                </UiField>
+              </div>
+              <div class="provider-actions">
+                <UiButton variant="primary" size="sm" :loading="creatingProvider" @click="handleCreateProvider">
+                  添加 Provider
+                </UiButton>
+                <span class="section-desc">API Key 明文保存在本机 data/provider_config.json（POSIX 下 0600），请勿提交至仓库。</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Runtime Embedding & OCR Services -->
+        <section v-else-if="activeSection === 'services'" class="settings-section">
+          <div class="section-intro">
+            <h2 class="section-title">Embedding 与 OCR 运行时热配置</h2>
+            <p class="section-desc">
+              支持切换至云端 OpenAI 兼容 <code>/v1/embeddings</code>（例如硅基流动 <code>BAAI/bge-m3</code>）与云端视觉 OCR，免去本机常驻 Ollama，保存即刻生效（密钥仅存本机 <code>data/runtime_services.json</code>，POSIX 下 <code>0600</code>）。
+            </p>
+          </div>
+
+          <div v-if="reindexWarning" class="panel panel--error">
+            <AppIcon name="alert" :size="16" />
+            <div>
+              <p class="panel--error__title">需要重建索引</p>
+              <p class="panel--error__desc">{{ reindexWarning }}</p>
+            </div>
+          </div>
+
+          <div class="provider-list">
+            <div class="provider-block">
+              <div class="provider-block__head">
+                <div class="provider-block__title">
+                  <strong>Embedding 向量服务</strong>
+                  <UiBadge :tone="embProtocol === 'openai' ? 'accent' : 'neutral'" mono>
+                    {{ embProtocol }}
+                  </UiBadge>
+                </div>
+              </div>
+              <div class="provider-grid">
+                <UiField label="协议">
+                  <select v-model="embProtocol" class="input">
+                    <option value="ollama">Ollama 原生（/api/embed）</option>
+                    <option value="openai">OpenAI 兼容（/v1/embeddings）</option>
+                  </select>
+                </UiField>
+                <UiField label="Base URL">
+                  <input v-model="embBaseUrl" type="text" class="input num" placeholder="https://api.siliconflow.cn/v1" />
+                </UiField>
+                <UiField label="模型名">
+                  <input v-model="embModel" type="text" class="input num" placeholder="BAAI/bge-m3" />
+                </UiField>
+                <UiField
+                  label="API Key（OpenAI 协议必填）"
+                  :hint="servicesConfig?.embedding.masked_key ? `当前已保存：${servicesConfig.embedding.masked_key}` : '留空保持原值'"
+                >
+                  <input v-model="embApiKey" type="password" class="input num" placeholder="输入新 API Key…" autocomplete="off" />
+                </UiField>
+              </div>
+            </div>
+
+            <div class="provider-block">
+              <div class="provider-block__head">
+                <div class="provider-block__title">
+                  <strong>扫描件 OCR 视觉服务</strong>
+                  <UiBadge :tone="ocrEnabled ? 'success' : 'neutral'">
+                    {{ ocrEnabled ? '已启用' : '已关闭' }}
+                  </UiBadge>
+                </div>
+                <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+                  <input v-model="ocrEnabled" type="checkbox" />
+                  启用扫描件 OCR
+                </label>
+              </div>
+              <div class="provider-grid">
+                <UiField label="Base URL（OpenAI 兼容 /v1）">
+                  <input v-model="ocrBaseUrl" type="text" class="input num" />
+                </UiField>
+                <UiField label="视觉模型名">
+                  <input v-model="ocrModel" type="text" class="input num" />
+                </UiField>
+                <UiField
+                  label="API Key"
+                  :hint="servicesConfig?.ocr.masked_key ? `当前已保存：${servicesConfig.ocr.masked_key}` : '留空保持原值'"
+                >
+                  <input v-model="ocrApiKey" type="password" class="input num" placeholder="输入新 API Key…" autocomplete="off" />
+                </UiField>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-actions">
+            <UiButton variant="primary" size="sm" :loading="savingServices" @click="saveRuntimeServices">
+              保存热配置
+            </UiButton>
+          </div>
+        </section>
+
+        <!-- Diagnostics -->
+        <section v-else-if="activeSection === 'diagnostics'" class="settings-section">
+          <div class="section-intro">
+            <h2 class="section-title">系统健康检查</h2>
+            <p class="section-desc">一键探测数据库、默认模型、Embedding、OCR 与 MCP 连接器的可达性与延迟。</p>
+          </div>
+          <div class="section-actions">
+            <UiButton variant="primary" size="sm" :loading="runningDiagnostics" @click="runDiagnostics">
+              立即检测
+            </UiButton>
+          </div>
+          <div v-if="diagnostics" class="provider-list">
+            <div v-for="item in diagnostics.checks" :key="item.key" class="provider-block">
+              <div class="provider-block__head">
+                <div class="provider-block__title">
+                  <strong>{{ item.label }}</strong>
+                  <UiBadge
+                    :tone="item.status === 'ok' ? 'success' : item.status === 'error' ? 'danger' : item.status === 'warning' ? 'accent' : 'neutral'"
+                  >
+                    {{ item.status }}
+                  </UiBadge>
+                </div>
+                <span class="num section-desc">{{ item.latency_ms }} ms</span>
+              </div>
+              <p class="section-desc" style="margin:0">{{ item.message }}</p>
             </div>
           </div>
         </section>
@@ -516,15 +841,15 @@ onMounted(() => {
           <dl class="about-dl">
             <div>
               <dt>界面版本</dt>
-              <dd class="num">v0.9.1 · Atelier UI 2.0</dd>
+              <dd class="num">v{{ pkg.version }} · Atelier UI 2.0</dd>
             </div>
             <div>
               <dt>核心骨架</dt>
-              <dd>工作空间 → 项目 → 任务 → 执行 → 成果</dd>
+              <dd>工作空间 → 项目 → 任务 → 对话 / 成果</dd>
             </div>
             <div>
               <dt>数据位置</dt>
-              <dd class="num">PostgreSQL · storage/ · data/provider_config.json</dd>
+              <dd class="num">PostgreSQL · storage/ · data/provider_config.json · data/runtime_services.json</dd>
             </div>
           </dl>
         </section>

@@ -11,11 +11,13 @@ import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiTable, { type UiTableColumn } from '@/components/ui/UiTable.vue'
 import {
   artifactDownloadUrl,
+  artifactExportUrl,
   exportArtifactToLibrary,
   getArtifact,
   listAllArtifacts,
 } from '@/api/endpoints'
-import type { Artifact, ArtifactIndexItem } from '@/api/types'
+import FilePreviewModal from '@/components/FilePreviewModal.vue'
+import type { Artifact, ArtifactIndexItem, CitationSelection } from '@/api/types'
 import { useAppStore } from '@/stores/app'
 import { errorMessage } from '@/utils/errors'
 import { formatDateTime, formatRelative } from '@/utils/format'
@@ -29,7 +31,8 @@ const items = ref<ArtifactIndexItem[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 const search = ref('')
-const sourceFilter = ref<'all' | 'execution' | 'chat' | 'manual'>('all')
+const sourceFilter = ref<'all' | 'chat' | 'manual'>('all')
+const activeCitation = ref<CitationSelection | null>(null)
 const sortKey = ref<string>('created_at')
 const sortDir = ref<SortDirection>('desc')
 
@@ -63,9 +66,12 @@ const drawerBodyContent = computed(() => {
 })
 
 function sourceLabel(kind: string): string {
-  if (kind === 'execution') return '执行'
   if (kind === 'chat') return '对话'
   return '手动'
+}
+
+function printArtifact(): void {
+  window.print()
 }
 
 const visibleItems = computed(() => {
@@ -161,7 +167,6 @@ onMounted(() => void load())
           v-for="opt in [
             { id: 'all', label: '全部' },
             { id: 'chat', label: '对话' },
-            { id: 'execution', label: '执行' },
             { id: 'manual', label: '手动' },
           ]"
           :key="opt.id"
@@ -261,7 +266,7 @@ onMounted(() => void load())
             </UiButton>
           </header>
 
-          <div class="drawer-actions">
+          <div class="drawer-actions no-print">
             <a
               :href="artifactDownloadUrl(selectedMeta.id)"
               class="btn btn--secondary btn--sm"
@@ -270,6 +275,17 @@ onMounted(() => void load())
               <AppIcon name="download" :size="13" />
               下载 Markdown
             </a>
+            <a
+              :href="artifactExportUrl(selectedMeta.id, 'docx')"
+              class="btn btn--secondary btn--sm"
+              download
+            >
+              <AppIcon name="file" :size="13" />
+              导出 DOCX
+            </a>
+            <UiButton variant="secondary" size="sm" @click="printArtifact">
+              打印 / PDF
+            </UiButton>
             <UiButton
               variant="secondary"
               size="sm"
@@ -296,14 +312,39 @@ onMounted(() => void load())
             </UiButton>
           </div>
 
-          <div class="drawer-body">
+          <div class="drawer-body print-surface">
             <LoadingState v-if="detailLoading" compact label="正在加载正文…" />
-            <MarkdownText v-else-if="drawerBodyContent" :text="drawerBodyContent" />
+            <MarkdownText
+              v-else-if="drawerBodyContent"
+              :text="drawerBodyContent"
+              :citations="selectedDetail?.citations ?? undefined"
+              @open-citation="activeCitation = $event"
+            />
             <p v-else class="drawer-empty">该成果没有 Markdown 正文。</p>
+            <div v-if="selectedDetail?.citations?.length" class="message-citations">
+              <span class="message-citations__label">参考来源</span>
+              <button
+                v-for="(cite, idx) in selectedDetail.citations"
+                :key="`${cite.file_id}-${cite.page_no}-${idx}`"
+                type="button"
+                class="chip chip--citation"
+                @click="activeCitation = { citation: cite }"
+              >
+                {{ cite.source_id ? `[${cite.source_id}] ` : '' }}{{ cite.filename }} p.{{ cite.page_no }}
+              </button>
+            </div>
           </div>
         </aside>
       </Transition>
     </div>
+    <FilePreviewModal
+      v-if="activeCitation"
+      :file-id="activeCitation.citation.file_id"
+      :page="activeCitation.citation.page_no"
+      :chunk-id="activeCitation.citation.chunk_id ?? null"
+      :quote="activeCitation.quote ?? null"
+      @close="activeCitation = null"
+    />
   </section>
 </template>
 

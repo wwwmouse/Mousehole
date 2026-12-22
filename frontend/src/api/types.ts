@@ -229,7 +229,6 @@ export interface ChatMessageMetadata {
   tools?: MessageToolMeta[]
   duration_ms?: number
   artifacts?: number
-  executions?: number
   citations?: Citation[]
   citation_status?: 'grounded' | 'partial' | 'missing' | 'not_applicable'
   invalid_source_ids?: string[]
@@ -377,7 +376,7 @@ export interface DailyStats {
 export interface StatsOverview {
   period_days: number
   conversation_turns: number
-  execution_count: number
+  artifact_count: number
   tokens: StatsTokens
   tokens_complete: boolean
   daily: DailyStats[]
@@ -402,19 +401,107 @@ export interface ConversationContext {
 
 export interface Provider {
   name: string
+  label?: string
   kind: string
   base_url: string
   configured: boolean
   masked_key: string
   models: string[]
   default_model: string | null
+  is_builtin?: boolean
+}
+
+export interface ProviderTemplate {
+  name: string
+  label: string
+  base_url: string
+  models: string[]
+}
+
+export interface ProviderCreatePayload {
+  name: string
+  label?: string
+  base_url: string
+  api_key?: string
+  models?: string[]
+  default_model?: string | null
 }
 
 export interface ProviderUpdate {
+  label?: string
   api_key?: string
   base_url?: string
   models?: string[]
   default_model?: string | null
+}
+
+export interface EmbeddingServiceConfig {
+  protocol: 'ollama' | 'openai'
+  base_url: string
+  model: string
+  masked_key: string
+  has_key: boolean
+  timeout_seconds: number
+  overridden: boolean
+}
+
+export interface OcrServiceConfig {
+  enabled: boolean
+  base_url: string
+  model: string
+  masked_key: string
+  has_key: boolean
+  timeout_seconds: number
+  max_tokens: number
+  overridden: boolean
+}
+
+export interface RuntimeServicesConfig {
+  embedding: EmbeddingServiceConfig
+  ocr: OcrServiceConfig
+}
+
+export interface RuntimeServicesUpdateResult extends RuntimeServicesConfig {
+  embedding_changed: boolean
+  indexed_file_count: number
+}
+
+export interface DiagnosticCheckItem {
+  key: string
+  label: string
+  status: 'ok' | 'warning' | 'error' | 'disabled'
+  latency_ms: number
+  message: string
+}
+
+export interface SystemDiagnostics {
+  version: string
+  overall: 'ok' | 'warning' | 'error'
+  checks: DiagnosticCheckItem[]
+}
+
+export interface LibrarySearchItem {
+  chunk_id: string
+  file_id: string
+  filename: string
+  file_type: string
+  page_start: number
+  page_end: number
+  heading_path: string | null
+  block_type: string
+  chunk_kind: ChunkKind
+  snippet: string
+  score: number
+  vector_score: number
+  keyword_score: number
+}
+
+export interface LibrarySearchResult {
+  query: string
+  mode: 'hybrid' | 'lexical_fallback'
+  degraded_reason: string | null
+  total: number
+  items: LibrarySearchItem[]
 }
 
 export interface ProviderTestResult {
@@ -432,36 +519,6 @@ export interface DefaultModelInfo {
   provider: string | null
   model: string | null
   explicit: boolean
-}
-
-export type ExecutionStatus =
-  | 'pending'
-  | 'running'
-  | 'completed'
-  | 'failed'
-  | 'cancelled'
-
-export interface ExecutionStep {
-  id: string
-  sequence: number
-  step_type: string
-  name: string
-  status: string
-  input_summary: string | null
-  output_summary: string | null
-  started_at: string | null
-  completed_at: string | null
-  error_message: string | null
-}
-
-export interface ExecutionSnapshot {
-  id: string
-  file_id: string
-  filename_snapshot: string
-  content_hash_snapshot: string
-  source_type: string
-  usage_mode: string
-  used_at: string
 }
 
 export interface Skill {
@@ -493,32 +550,6 @@ export interface SkillPayload {
   system_prompt?: string | null
 }
 
-export interface Execution {
-  id: string
-  task_id: string
-  sequence: number
-  status: ExecutionStatus
-  skill_id: string | null
-  skill_name: string | null
-  model_provider: string | null
-  model_name: string | null
-  temperature: number | null
-  max_tokens: number | null
-  input_summary: string | null
-  error_message: string | null
-  error_code: string | null
-  usage: TaskUsage | null
-  started_at: string | null
-  completed_at: string | null
-  created_at: string
-}
-
-export interface ExecutionDetail extends Execution {
-  steps: ExecutionStep[]
-  snapshots: ExecutionSnapshot[]
-  artifact_ids: string[]
-}
-
 export interface ArtifactSeries {
   id: string
   task_id: string
@@ -532,9 +563,9 @@ export interface ArtifactSeries {
 export interface Artifact {
   id: string
   series_id: string
-  source_execution_id: string | null
   source_type: string
   source_message_id: string | null
+  citations?: Citation[] | null
   version: number
   title: string
   content_type: string

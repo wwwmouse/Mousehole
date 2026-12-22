@@ -52,6 +52,7 @@ const emit = defineEmits<{
   'open-citation': [payload: CitationSelection]
   'notify-info': [message: string]
   'resolve-approval': [approvalId: string, approved: boolean]
+  'save-artifact': [message: ChatMessage]
 }>()
 
 function onCitationChipClick(message: ChatMessage, citation: Citation): void {
@@ -187,6 +188,17 @@ defineExpose({
           <header class="chat-message__head">
             <span class="chat-message__role">{{ message.role === 'user' ? 'You' : 'Assistant' }}</span>
             <div class="chat-message__head-right">
+              <button
+                v-if="message.role === 'assistant' && message.content"
+                type="button"
+                class="chat-message__copy"
+                aria-label="存为成果"
+                title="将此回答（含引用快照）存为独立版本化成果"
+                @click="emit('save-artifact', message)"
+              >
+                <AppIcon name="file" :size="12" />
+                <span>存为成果</span>
+              </button>
               <button
                 v-if="message.role === 'assistant' && message.content"
                 type="button"

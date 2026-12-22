@@ -923,3 +923,45 @@ html[data-theme='dark'] .textarea {
     opacity: 1;
   }
 }
+
+@media print {
+  .sidebar,
+  .shell-topbar,
+  .task-head,
+  .task-pane--sources,
+  .artifacts-head,
+  .artifacts-preview__actions,
+  .drawer-head,
+  .drawer-actions,
+  .index-head,
+  .index-bar,
+  .no-print,
+  button,
+  .btn {
+    display: none !important;
+  }
+
+  body,
+  .app-shell,
+  .shell-main,
+  .artifact-drawer,
+  .print-surface {
+    background: #ffffff !important;
+    color: #111827 !important;
+    box-shadow: none !important;
+    border: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-surface {
+    padding: 16px 0 !important;
+    font-size: 11pt !important;
+    line-height: 1.6 !important;
+  }
+}

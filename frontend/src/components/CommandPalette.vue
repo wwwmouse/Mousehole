@@ -9,8 +9,9 @@ import {
   listProjects,
   listSkills,
   listTasks,
+  searchLibrary,
 } from '@/api/endpoints'
-import type { FileItem, Project, Skill, Task } from '@/api/types'
+import type { FileItem, LibrarySearchItem, Project, Skill, Task } from '@/api/types'
 import { useAppStore } from '@/stores/app'
 
 interface CommandItem {
@@ -36,6 +37,8 @@ const projects = ref<Project[]>([])
 const tasks = ref<Task[]>([])
 const files = ref<FileItem[]>([])
 const skills = ref<Skill[]>([])
+const contentHits = ref<LibrarySearchItem[]>([])
+let contentSearchTimer: number | undefined
 
 function close(): void {
   emit('close')
@@ -141,15 +144,25 @@ const allItems = computed<CommandItem[]>(() => {
 
 const filtered = computed<CommandItem[]>(() => {
   const q = query.value.trim().toLowerCase()
+  const contentItems: CommandItem[] = contentHits.value.map((hit) => ({
+    id: `hit-${hit.chunk_id}`,
+    group: '资料全文',
+    label: `${hit.filename} · p.${hit.page_start}`,
+    meta: hit.snippet.slice(0, 56).replace(/\s+/g, ' '),
+    icon: 'search',
+    run: () =>
+      router.push({ path: '/library', query: { mode: 'content', q: query.value.trim() } }),
+  }))
   if (!q) return allItems.value.slice(0, 18)
-  return allItems.value
+  const baseMatches = allItems.value
     .filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
         (item.meta && item.meta.toLowerCase().includes(q)) ||
         item.group.toLowerCase().includes(q),
     )
-    .slice(0, 20)
+    .slice(0, 16)
+  return [...baseMatches, ...contentItems]
 })
 
 const grouped = computed(() => {
@@ -169,6 +182,23 @@ const grouped = computed(() => {
 
 watch(filtered, () => {
   activeIndex.value = 0
+})
+
+watch(query, (val) => {
+  if (contentSearchTimer !== undefined) window.clearTimeout(contentSearchTimer)
+  const trimmed = val.trim()
+  if (trimmed.length < 2 || !props.open) {
+    contentHits.value = []
+    return
+  }
+  contentSearchTimer = window.setTimeout(async () => {
+    try {
+      const res = await searchLibrary({ query: trimmed, limit: 5 })
+      if (query.value.trim() === trimmed) contentHits.value = res.items
+    } catch {
+      contentHits.value = []
+    }
+  }, 280)
 })
 
 watch(

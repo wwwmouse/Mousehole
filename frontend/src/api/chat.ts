@@ -12,7 +12,6 @@ export interface ChatStreamDone {
   task_usage: Record<string, number> | null
   tools_enabled: boolean
   artifacts: string[]
-  executions: string[]
   citations?: Array<{
     file_id: string
     filename: string
@@ -36,7 +35,6 @@ export interface ChatToolResult {
   ok: boolean
   summary: string
   artifact_id: string | null
-  execution_id: string | null
   display_name?: string | null
   source?: 'builtin' | 'mcp'
   server_name?: string | null
@@ -185,7 +183,6 @@ export function normaliseChatEvent(
       ok: Boolean(data.ok),
       summary: asString(data.summary),
       artifact_id: (data.artifact_id as string | null) ?? null,
-      execution_id: (data.execution_id as string | null) ?? null,
     }
     if (data.display_name) result.display_name = asString(data.display_name)
     if (data.source === 'mcp' || data.source === 'builtin') result.source = data.source
@@ -218,7 +215,6 @@ export function normaliseChatEvent(
         task_usage: asNumberRecord(data.task_usage),
         tools_enabled: Boolean(data.tools_enabled),
         artifacts: asStringArray(data.artifacts),
-        executions: asStringArray(data.executions),
         citations: Array.isArray(data.citations)
           ? data.citations
               .filter(

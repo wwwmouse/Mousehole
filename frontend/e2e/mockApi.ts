@@ -61,7 +61,7 @@ export async function installMockApi(page: Page): Promise<MockState> {
       return json(route, {
         period_days: 7,
         conversation_turns: 3,
-        execution_count: 0,
+        artifact_count: 0,
         tokens: { prompt_tokens: 300, completion_tokens: 120, total_tokens: 420 },
         tokens_complete: true,
         daily: Array.from({ length: 7 }, (_, index) => ({
@@ -164,7 +164,6 @@ export async function installMockApi(page: Page): Promise<MockState> {
           task_exclude_count: 0,
         })
       if (parts[2] === 'skills' && method === 'GET') return json(route, [])
-      if (parts[2] === 'executions' && method === 'GET') return json(route, [])
       if (parts[2] === 'messages' && method === 'GET')
         return json(route, {
           task_id: task.id,
@@ -199,7 +198,6 @@ export async function installMockApi(page: Page): Promise<MockState> {
           {
             id: 'a1',
             series_id: 's1',
-            source_execution_id: null,
             source_type: 'chat',
             source_message_id: 'm2',
             version: 1,
@@ -234,13 +232,13 @@ export async function installMockApi(page: Page): Promise<MockState> {
           'data: {"name":"save_artifact","arguments":{"title":"E2E 成果"}}',
           '',
           'event: tool_result',
-          'data: {"name":"save_artifact","ok":true,"summary":"已保存成果「E2E 成果」v1","artifact_id":"a1","execution_id":null}',
+          'data: {"name":"save_artifact","ok":true,"summary":"已保存成果「E2E 成果」v1","artifact_id":"a1"}',
           '',
           'event: delta',
           'data: {"text":"# E2E 成果\n\n这是 Mock 生成的核心闭环成果。"}',
           '',
           'event: done',
-          'data: {"message_id":"m2","usage":null,"task_usage":null,"tools_enabled":true,"artifacts":["a1"],"executions":[]}',
+          'data: {"message_id":"m2","usage":null,"task_usage":null,"tools_enabled":true,"artifacts":["a1"]}',
           '',
         ].join('\n')
         return route.fulfill({

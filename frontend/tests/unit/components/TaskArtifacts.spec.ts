@@ -25,7 +25,6 @@ function makeArtifact(overrides: Partial<Artifact> = {}): Artifact {
   return {
     id: 'art-1',
     series_id: 'series-1',
-    source_execution_id: null,
     title: '架构评审',
     content_type: 'text/markdown',
     content: '# 架构评审\n\n第一版正文\n第二行',

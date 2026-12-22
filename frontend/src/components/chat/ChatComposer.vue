@@ -28,6 +28,7 @@ const emit = defineEmits<{
   'update:skillPickerOpen': [value: boolean]
   'update:selectedMcpIds': [value: string[]]
   send: []
+  'quick-send-skill': []
   stop: []
   'upload-file': [file: File]
   'remove-extra': [item: TaskAvailableFile]
@@ -171,6 +172,15 @@ defineExpose({
         <button
           type="button"
           class="chip__close"
+          title="按此 Skill 一键发送（工作模式）"
+          :disabled="sending || !hasModel"
+          @click="emit('quick-send-skill')"
+        >
+          一键发送
+        </button>
+        <button
+          type="button"
+          class="chip__close"
           title="取消选择"
           @click="emit('clear-skill')"
         >
@@ -299,7 +309,7 @@ defineExpose({
               :class="{ 'composer__mode-btn--active': mode === 'work' }"
               :aria-pressed="mode === 'work'"
               :disabled="sending"
-              title="工作模式：可调用工具（读取文件 / 保存成果 / 启动执行），由模型自行判断"
+              title="工作模式：可调用工具（读取文件 / 保存成果 / 外部 MCP 工具），由模型自行判断"
               @click="emit('update:mode', 'work')"
             >
               工作

@@ -2,9 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
-import MarkdownText from '@/components/MarkdownText.vue'
 import Modal from '@/components/Modal.vue'
 import FileChunksPanel from '@/components/file-preview/FileChunksPanel.vue'
+import FileContentPane from '@/components/files/FileContentPane.vue'
 import FileIndexCard from '@/components/file-preview/FileIndexCard.vue'
 import {
   cancelFileIndex,
@@ -72,8 +72,7 @@ const qaBusy = ref(false)
 const highlightedChunk = ref<FileChunk | null>(null)
 const locationMatched = ref<boolean | null>(null)
 const chunksPanelRef = ref<InstanceType<typeof FileChunksPanel> | null>(null)
-const previewBodyRef = ref<HTMLElement | null>(null)
-const plainHitRef = ref<HTMLElement | null>(null)
+const contentPaneRef = ref<InstanceType<typeof FileContentPane> | null>(null)
 let pollTimer: number | null = null
 let indexPollTimer: number | null = null
 
@@ -431,7 +430,7 @@ async function syncContentLocation(): Promise<void> {
   }
   await nextTick()
   if (isRichPreview.value) {
-    const res = highlightAndScrollRichPreview(previewBodyRef.value, {
+    const res = highlightAndScrollRichPreview(contentPaneRef.value?.previewBodyRef ?? null, {
       chunkText: highlightedChunk.value?.text ?? null,
       headingPath: effectiveHeadingPath.value,
       blockType: highlightedChunk.value?.block_type ?? null,
@@ -440,8 +439,11 @@ async function syncContentLocation(): Promise<void> {
     locationMatched.value = res.matched
     return
   }
-  if (plainTextSegments.value && plainHitRef.value) {
-    scrollChildIntoContainer(previewBodyRef.value, plainHitRef.value)
+  if (plainTextSegments.value && contentPaneRef.value?.plainHitRef) {
+    scrollChildIntoContainer(
+      contentPaneRef.value.previewBodyRef ?? null,
+      contentPaneRef.value.plainHitRef,
+    )
     locationMatched.value = true
     return
   }
@@ -602,50 +604,22 @@ onBeforeUnmount(() => {
         </button>
       </nav>
 
-      <template v-if="viewTab === 'content'">
-        <div v-if="content?.truncated || showPdfToggle" class="preview-topbar">
-          <p
-            v-if="content?.truncated && hasCitationContext && locationMatched === false"
-            class="preview-note"
-          >
-            内容预览仅加载前 {{ contentLimitLabel }}，当前引用位置超出范围，请切换「切片治理」直接查看对应切片。
-          </p>
-          <p v-else-if="content?.truncated" class="preview-note">
-            内容预览仅显示前 {{ contentLimitLabel }}，知识库索引使用全文。
-          </p>
-          <span v-else />
-          <div v-if="showPdfToggle" class="preview-toggle" role="group" aria-label="PDF 查看方式">
-            <button
-              type="button"
-              class="preview-toggle__item"
-              :class="{ 'preview-toggle__item--active': pdfTab === 'preview' }"
-              @click="pdfTab = 'preview'"
-            >
-              原始页面
-            </button>
-            <button
-              type="button"
-              class="preview-toggle__item"
-              :class="{ 'preview-toggle__item--active': pdfTab === 'text' }"
-              @click="pdfTab = 'text'"
-            >
-              文字
-            </button>
-          </div>
-        </div>
-        <div ref="previewBodyRef" class="preview-body">
-          <iframe
-            v-if="isPdf && pdfTab === 'preview'"
-            :src="rawUrl"
-            class="preview-pdf"
-            title="PDF 原始页面预览"
-          />
-          <MarkdownText v-else-if="isRichPreview && content" :text="richMarkdown" />
-          <pre v-else-if="plainTextSegments" class="preview-text">{{ plainTextSegments.before }}<mark ref="plainHitRef" class="preview-hit-mark">{{ plainTextSegments.hit }}</mark>{{ plainTextSegments.after }}</pre>
-          <pre v-else-if="content" class="preview-text">{{ content.text }}</pre>
-          <p v-else class="preview-empty">没有可显示的内容。</p>
-        </div>
-      </template>
+      <FileContentPane
+        v-if="viewTab === 'content'"
+        ref="contentPaneRef"
+        :content="content"
+        :content-limit-label="contentLimitLabel"
+        :has-citation-context="hasCitationContext"
+        :location-matched="locationMatched"
+        :show-pdf-toggle="showPdfToggle"
+        :pdf-tab="pdfTab"
+        :is-pdf="isPdf"
+        :raw-url="rawUrl"
+        :is-rich-preview="isRichPreview"
+        :rich-markdown="richMarkdown"
+        :plain-text-segments="plainTextSegments"
+        @update:pdf-tab="pdfTab = $event"
+      />
 
       <FileChunksPanel
         v-else
@@ -704,133 +678,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
-}
-
-.preview-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 10px;
-  margin-bottom: 8px;
-}
-
-.preview-topbar .preview-note {
-  margin: 0;
-}
-
-.preview-toggle {
-  display: inline-flex;
-  gap: 2px;
-  margin-left: auto;
-}
-
-.preview-toggle__item {
-  padding: 5px 10px 6px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
-  transition: color var(--dur-1) var(--ease-soft), border-color var(--dur-1) var(--ease-soft);
-}
-
-.preview-toggle__item--active {
-  border-bottom-color: var(--accent);
-  color: var(--text);
-  font-weight: 600;
-}
-
-.preview-body {
-  max-height: 48vh;
-  overflow-y: auto;
-  padding: 16px;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: var(--bg-sunken);
-}
-
-.preview-pdf {
-  display: block;
-  width: 100%;
-  height: 48vh;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-sm);
-  background: #ffffff;
-}
-
-.preview-text {
-  margin: 0;
-  padding: 16px 18px;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-sm);
-  background: var(--bg-paper);
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  line-height: 1.75;
-  color: var(--text-secondary);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.preview-body :deep(.md-content) {
-  padding: 16px 20px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-paper);
-}
-
-.preview-body :deep(.md-table) {
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-.preview-body :deep(.preview-hit) {
-  position: relative;
-  border-radius: var(--radius-xs);
-  background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.preview-body :deep(p.preview-hit),
-.preview-body :deep(li.preview-hit),
-.preview-body :deep(blockquote.preview-hit),
-.preview-body :deep(h1.preview-hit),
-.preview-body :deep(h2.preview-hit),
-.preview-body :deep(h3.preview-hit),
-.preview-body :deep(h4.preview-hit),
-.preview-body :deep(h5.preview-hit),
-.preview-body :deep(h6.preview-hit) {
-  padding: 6px 10px 6px 12px;
-}
-
-.preview-body :deep(tr.preview-hit) {
-  box-shadow: none;
-}
-
-.preview-body :deep(tr.preview-hit td) {
-  background: var(--accent-soft);
-  color: var(--text);
-}
-
-.preview-body :deep(tr.preview-hit td:first-child) {
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.preview-hit-mark {
-  padding: 1px 3px;
-  border-radius: var(--radius-xs);
-  background: var(--accent-soft-strong);
-  color: var(--text);
-  box-shadow: 0 0 0 1px var(--accent-border);
-}
-
-.preview-empty {
-  margin: 0;
-  padding: 24px 4px;
-  font-size: var(--text-sm);
-  color: var(--text-muted);
 }
 
 .view-switcher {

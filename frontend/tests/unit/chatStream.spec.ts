@@ -25,7 +25,6 @@ function doneData(overrides: Partial<ChatStreamDone> = {}): ChatStreamDone {
     task_usage: null,
     tools_enabled: false,
     artifacts: [],
-    executions: [],
     ...overrides,
   }
 }
@@ -36,7 +35,6 @@ function toolResult(overrides: Partial<ChatToolResult> = {}): ChatToolResult {
     ok: true,
     summary: '2 个文件',
     artifact_id: null,
-    execution_id: null,
     ...overrides,
   }
 }
@@ -88,7 +86,6 @@ describe('normaliseChatEvent', () => {
         ok: false,
         summary: '失败',
         artifact_id: 'artifact-1',
-        execution_id: null,
       }),
     ).toEqual({
       type: 'tool_result',
@@ -97,7 +94,6 @@ describe('normaliseChatEvent', () => {
         ok: false,
         summary: '失败',
         artifact_id: 'artifact-1',
-        execution_id: null,
       },
     })
 
@@ -109,7 +105,6 @@ describe('normaliseChatEvent', () => {
         task_usage: null,
         tools_enabled: false,
         artifacts: ['a1'],
-        executions: [],
         citations: [],
       },
     })
@@ -201,7 +196,7 @@ describe('reduceChatStream', () => {
     expect(state.thinking).toBe(false)
   })
 
-  it('merges a done event into usage / artifacts / executions', () => {
+  it('merges a done event into usage / artifacts', () => {
     const state = applyAll([
       {
         type: 'done',
@@ -210,7 +205,6 @@ describe('reduceChatStream', () => {
           usage: { total_tokens: 10 },
           task_usage: { total_tokens: 100 },
           artifacts: ['a1', 'a2'],
-          executions: ['e1'],
           tools_enabled: true,
         }),
       },
@@ -220,7 +214,6 @@ describe('reduceChatStream', () => {
     expect(state.messageUsage).toEqual({ total_tokens: 10 })
     expect(state.taskUsage).toEqual({ total_tokens: 100 })
     expect(state.artifacts).toEqual(['a1', 'a2'])
-    expect(state.executions).toEqual(['e1'])
     expect(state.thinking).toBe(false)
   })
 

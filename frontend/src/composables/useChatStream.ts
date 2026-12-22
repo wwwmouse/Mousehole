@@ -54,7 +54,6 @@ export interface ChatStreamState {
   messageUsage: TaskUsage | null
   taskUsage: TaskUsage | null
   artifacts: string[]
-  executions: string[]
   /** A `done` event was received. */
   done: boolean
   /** A stream/protocol error was received (mid-stream error event or HTTP). */
@@ -90,7 +89,6 @@ export function createChatStreamState(): ChatStreamState {
     messageUsage: null,
     taskUsage: null,
     artifacts: [],
-    executions: [],
     done: false,
     failed: false,
   }
@@ -243,7 +241,6 @@ export function reduceChatStream(
         messageUsage: event.data.usage,
         taskUsage: event.data.task_usage,
         artifacts: event.data.artifacts,
-        executions: event.data.executions,
       }
     default:
       return state
@@ -293,7 +290,6 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
   const messageUsage = ref<TaskUsage | null>(null)
   const taskUsage = ref<TaskUsage | null>(null)
   const artifacts = ref<string[]>([])
-  const executions = ref<string[]>([])
   const done = ref(false)
   const failed = ref(false)
 
@@ -315,7 +311,6 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
       messageUsage: messageUsage.value,
       taskUsage: taskUsage.value,
       artifacts: artifacts.value,
-      executions: executions.value,
       done: done.value,
       failed: failed.value,
     }
@@ -333,7 +328,6 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
     messageUsage.value = next.messageUsage
     taskUsage.value = next.taskUsage
     artifacts.value = next.artifacts
-    executions.value = next.executions
     done.value = next.done
     failed.value = next.failed
   }
@@ -421,7 +415,6 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
     messageUsage,
     taskUsage,
     artifacts,
-    executions,
     done,
     failed,
     begin,

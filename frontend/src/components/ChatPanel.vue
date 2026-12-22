@@ -3,12 +3,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
-import RunProgress from '@/components/RunProgress.vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ChatMessageList from '@/components/chat/ChatMessageList.vue'
 import { useChatStream } from '@/composables/useChatStream'
 import type { ChatStreamDone } from '@/api/chat'
 import {
+  createArtifactFromMessage,
   decideToolApproval,
   getArtifact,
   listMcpServers,
@@ -70,7 +70,6 @@ const librarySkills = ref<Skill[]>([])
 const skillPickerOpen = ref(false)
 const selectedSkill = ref<Skill | null>(null)
 const selectedSkillId = computed(() => selectedSkill.value?.id ?? '')
-const runRefreshKey = ref(0)
 const turnArtifacts = ref<Artifact[]>([])
 const mcpServers = ref<McpServer[]>([])
 const selectedMcpIds = ref<string[]>([])
@@ -104,10 +103,6 @@ const contextDividerIndex = computed(() => {
 
 function handleStreamDone(data: ChatStreamDone): void {
   taskUsage.value = data.task_usage as TaskUsage | null
-  if (data.executions.length) {
-    runRefreshKey.value += 1
-    app.notify('info', '已启动执行')
-  }
   if (data.artifacts.length) {
     emit('artifacts-created')
     void loadTurnArtifacts(data.artifacts)
@@ -287,6 +282,28 @@ function openArtifacts(): void {
   emit('open-artifacts')
 }
 
+async function handleSaveMessageArtifact(message: ChatMessage): Promise<void> {
+  try {
+    const artifact = await createArtifactFromMessage(props.taskId, {
+      message_id: message.id,
+    })
+    emit('artifacts-created')
+    turnArtifacts.value = [artifact]
+    app.notify('success', `已存为成果「${artifact.title}」v${artifact.version}`)
+  } catch (error) {
+    app.notifyError(error)
+  }
+}
+
+async function handleQuickSendSkill(): Promise<void> {
+  if (!selectedSkill.value || sending.value) return
+  mode.value = 'work'
+  if (!input.value.trim()) {
+    input.value = `请使用「${selectedSkill.value.name}」处理当前任务资料，并调用 save_artifact 将最终成果保存为 Markdown 文档。`
+  }
+  await send()
+}
+
 async function send(): Promise<void> {
   const content = input.value.trim()
   if (!content || sending.value) return
@@ -389,8 +406,6 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <RunProgress :task-id="taskId" :refresh-key="runRefreshKey" />
-
     <div
       v-if="messages.length && contextCleared"
       class="chat-context chat-context--cleared"
@@ -430,6 +445,7 @@ onBeforeUnmount(() => {
       @retry="load"
       @open-citation="emit('open-citation', $event)"
       @resolve-approval="handleResolveApproval"
+      @save-artifact="handleSaveMessageArtifact"
       @notify-info="app.notify('info', $event)"
     />
 
@@ -470,6 +486,7 @@ onBeforeUnmount(() => {
       :mcp-servers="mcpServers"
       v-model:selected-mcp-ids="selectedMcpIds"
       @send="send"
+      @quick-send-skill="handleQuickSendSkill"
       @stop="stopStream"
       @upload-file="handleFileUpload"
       @remove-extra="removeExtra"

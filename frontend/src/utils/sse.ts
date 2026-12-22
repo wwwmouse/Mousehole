@@ -1,6 +1,6 @@
 /**
- * Minimal SSE (text/event-stream) framing helpers shared by the Chat and
- * Execution stream clients. Pure functions only: no network, no DOM, no Vue.
+ * Minimal SSE (text/event-stream) framing helpers for the Chat stream client.
+ * Pure functions only: no network, no DOM, no Vue.
  *
  * The wire format produced by the backend is one block per event:
  *
@@ -22,8 +22,7 @@ export interface SseEvent {
 
 export interface SseParserOptions {
   /**
-   * Drop blocks that start with a comment (`: keepalive`). The execution
-   * stream sends keepalives and ignores them; the chat stream has no comments.
+   * Drop blocks that start with a comment (`: keepalive`).
    */
   skipComments?: boolean
 }

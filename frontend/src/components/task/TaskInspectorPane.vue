@@ -3,7 +3,7 @@ import TaskArtifacts from '@/components/TaskArtifacts.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiTabs from '@/components/ui/UiTabs.vue'
 import { useAppStore } from '@/stores/app'
-import type { ModelInfo, Project, Task } from '@/api/types'
+import type { CitationSelection, ModelInfo, Project, Task } from '@/api/types'
 import { formatDateTime } from '@/utils/format'
 
 export type InspectorTab = 'artifacts' | 'settings'
@@ -36,6 +36,7 @@ const emit = defineEmits<{
   'change-model': []
   'save-params': []
   'open-source-message': [messageId: string]
+  'open-citation': [payload: CitationSelection]
 }>()
 
 const tabs = [
@@ -66,6 +67,7 @@ function modelKey(provider: string, model: string): string {
           :task-id="task.id"
           :refresh-key="artifactsRefreshKey"
           @open-source-message="emit('open-source-message', $event)"
+          @open-citation="emit('open-citation', $event)"
         />
       </div>
 
@@ -107,7 +109,7 @@ function modelKey(provider: string, model: string): string {
 
         <section class="setting-block">
           <h3 class="setting-block__title">默认模型</h3>
-          <UiField label="模型选择" hint="修改后对本任务后续对话与执行生效。">
+          <UiField label="模型选择" hint="修改后对本任务后续对话生效。">
             <select
               :value="selectedModel"
               class="select"

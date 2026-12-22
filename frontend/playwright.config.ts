@@ -1,9 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
 /**
- * Phase 4 E2E: runs against a locally running mousehole frontend.
- * Default target is the Docker production stack (http://127.0.0.1:8090);
- * all /api/v1 calls are mocked by the spec, so no model/API cost is incurred.
+ * E2E: runs against a locally built mousehole frontend preview (http://127.0.0.1:8090);
+ * all /api/v1 calls are mocked by core-flow.spec.ts, so no model/API cost is incurred.
  */
 export default defineConfig({
   testDir: './e2e',
@@ -18,12 +17,20 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     acceptDownloads: true,
   },
+  webServer: process.env.PLAYWRIGHT_BASE_URL
+    ? undefined
+    : {
+        command: 'npm run preview -- --host 127.0.0.1 --port 8090',
+        url: 'http://127.0.0.1:8090',
+        reuseExistingServer: !process.env.CI,
+        timeout: 30_000,
+      },
   projects: [
     {
       name: 'chromium',
-      // Use the locally installed Microsoft Edge instead of downloading
-      // Playwright's Chromium build (slow network environments).
-      use: { ...devices['Desktop Chrome'], channel: 'msedge' },
+      use: process.env.CI
+        ? { ...devices['Desktop Chrome'] }
+        : { ...devices['Desktop Chrome'], channel: 'msedge' },
     },
   ],
 })

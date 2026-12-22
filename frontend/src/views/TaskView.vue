@@ -643,6 +643,7 @@ onMounted(() => {
                 @change-model="changeModel"
                 @save-params="saveModelParams"
                 @open-source-message="openSourceMessage"
+                @open-citation="openCitation"
               />
             </template>
           </UiSplitPane>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -12,8 +12,8 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiTable, { type UiTableColumn } from '@/components/ui/UiTable.vue'
-import { deleteFile, listFiles, uploadFile } from '@/api/endpoints'
-import type { FileItem } from '@/api/types'
+import { deleteFile, listFiles, searchLibrary, updateTaskFile, uploadFile, createTask } from '@/api/endpoints'
+import type { FileItem, LibrarySearchItem, LibrarySearchResult } from '@/api/types'
 import { useAppStore } from '@/stores/app'
 import { useKnowledgeStore } from '@/stores/knowledge'
 import {
@@ -32,6 +32,7 @@ import { fileTypeLabel, formatBytes, formatRelative } from '@/utils/format'
 import { sortRows, type SortDirection } from '@/utils/ui'
 
 const route = useRoute()
+const router = useRouter()
 const app = useAppStore()
 const knowledge = useKnowledgeStore()
 
@@ -39,6 +40,15 @@ const files = ref<FileItem[]>([])
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const search = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const searchMode = ref<'filename' | 'content'>(
+  route.query.mode === 'content' ? 'content' : 'filename',
+)
+const contentResults = ref<LibrarySearchResult | null>(null)
+const contentSearching = ref(false)
+const contentError = ref<string | null>(null)
+const creatingTaskFromHits = ref(false)
+const previewInitialPage = ref<number | null>(null)
+const previewInitialChunkId = ref<string | null>(null)
 const typeFilter = ref('')
 const viewMode = ref<'table' | 'grid'>('table')
 const dragOver = ref(false)
@@ -154,8 +164,58 @@ function fileTone(type: string): 'danger' | 'accent' | 'success' | 'violet' | 't
 }
 
 function openPreview(file: FileItem, tab: 'content' | 'chunks' = 'content'): void {
+  previewInitialPage.value = null
+  previewInitialChunkId.value = null
   previewTab.value = tab
   previewFileId.value = file.id
+}
+
+function openSearchHit(hit: LibrarySearchItem): void {
+  previewInitialPage.value = hit.page_start
+  previewInitialChunkId.value = hit.chunk_id
+  previewTab.value = 'content'
+  previewFileId.value = hit.file_id
+}
+
+async function runContentSearch(): Promise<void> {
+  const q = search.value.trim()
+  if (!q) {
+    contentResults.value = null
+    contentError.value = null
+    return
+  }
+  contentSearching.value = true
+  contentError.value = null
+  try {
+    contentResults.value = await searchLibrary({ query: q, limit: 16 })
+  } catch (error) {
+    contentError.value = errorMessage(error)
+    contentResults.value = null
+  } finally {
+    contentSearching.value = false
+  }
+}
+
+async function createTaskWithHits(): Promise<void> {
+  const hits = contentResults.value?.items ?? []
+  if (!hits.length || creatingTaskFromHits.value) return
+  creatingTaskFromHits.value = true
+  try {
+    const q = search.value.trim()
+    const task = await createTask({ title: `资料检索：${q.slice(0, 40)}` })
+    const uniqueFileIds = Array.from(new Set(hits.map((item) => item.file_id))).slice(0, 10)
+    await Promise.all(
+      uniqueFileIds.map((fileId) =>
+        updateTaskFile(task.id, { file_id: fileId, action: 'include' }),
+      ),
+    )
+    app.notify('success', `已创建任务并挂载 ${uniqueFileIds.length} 份命中资料`)
+    void router.push(`/tasks/${task.id}`)
+  } catch (error) {
+    app.notifyError(error)
+  } finally {
+    creatingTaskFromHits.value = false
+  }
 }
 
 async function onUrlImported(file: FileItem): Promise<void> {
@@ -198,8 +258,30 @@ function referenceKindLabel(kind: string): string {
 
 watch(search, () => {
   if (searchTimer !== undefined) window.clearTimeout(searchTimer)
-  searchTimer = window.setTimeout(() => void load(), 280)
+  searchTimer = window.setTimeout(() => {
+    if (searchMode.value === 'content') {
+      void runContentSearch()
+    } else {
+      void load()
+    }
+  }, 280)
 })
+
+watch(searchMode, (mode) => {
+  if (mode === 'content') {
+    void runContentSearch()
+  } else {
+    void load()
+  }
+})
+
+watch(
+  () => [route.query.mode, route.query.q],
+  ([mode, q]) => {
+    if (typeof q === 'string') search.value = q
+    if (mode === 'content') searchMode.value = 'content'
+  },
+)
 
 watch(typeFilter, () => void load())
 
@@ -212,6 +294,9 @@ watch(
 
 onMounted(() => {
   void load()
+  if (searchMode.value === 'content' && search.value.trim()) {
+    void runContentSearch()
+  }
   knowledge.startPolling()
 })
 
@@ -266,14 +351,34 @@ onBeforeUnmount(() => {
     </header>
 
     <div class="index-bar">
+      <div class="index-seg" role="group" aria-label="搜索模式">
+        <button
+          type="button"
+          class="index-seg__btn"
+          :class="{ 'index-seg__btn--active': searchMode === 'filename' }"
+          @click="searchMode = 'filename'"
+        >
+          文件名
+        </button>
+        <button
+          type="button"
+          class="index-seg__btn"
+          :class="{ 'index-seg__btn--active': searchMode === 'content' }"
+          @click="searchMode = 'content'"
+        >
+          搜全文内容
+        </button>
+      </div>
+
       <div class="index-search">
         <AppIcon name="search" :size="14" class="index-search__icon" />
         <input
           v-model="search"
           type="search"
           class="index-search__input"
-          placeholder="搜索文件名…"
+          :placeholder="searchMode === 'content' ? '跨全部已索引资料搜索原文…' : '搜索文件名…'"
           aria-label="搜索资料库"
+          @keydown.enter="searchMode === 'content' ? runContentSearch() : load()"
         />
       </div>
 
@@ -312,7 +417,72 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <LoadingState v-if="loading" label="正在加载资料库…" />
+    <template v-if="searchMode === 'content'">
+      <LoadingState v-if="contentSearching" label="正在跨资料库检索…" />
+      <div v-else-if="contentError" class="panel panel--error">
+        <AppIcon name="alert" :size="16" />
+        <div>
+          <p class="panel--error__title">全局检索失败</p>
+          <p class="panel--error__desc">{{ contentError }}</p>
+        </div>
+        <UiButton variant="ghost" size="sm" @click="runContentSearch">重试</UiButton>
+      </div>
+      <div v-else-if="contentResults" style="display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-muted);">
+            <span>命中 <strong class="num">{{ contentResults.total }}</strong> 个片段</span>
+            <UiBadge :tone="contentResults.mode === 'hybrid' ? 'success' : 'accent'">
+              {{ contentResults.mode === 'hybrid' ? '混合召回' : '词法降级' }}
+            </UiBadge>
+            <span v-if="contentResults.degraded_reason">{{ contentResults.degraded_reason }}</span>
+          </div>
+          <UiButton
+            v-if="contentResults.items.length"
+            variant="primary"
+            size="sm"
+            :loading="creatingTaskFromHits"
+            @click="createTaskWithHits"
+          >
+            带命中文件新建任务
+          </UiButton>
+        </div>
+        <UiEmpty
+          v-if="contentResults.items.length === 0"
+          icon="search"
+          title="没有命中相关片段"
+          description="请尝试换一个关键词，或确认资料已完成知识库索引。"
+        />
+        <div v-else class="vault-grid" style="grid-template-columns:1fr;">
+          <article
+            v-for="hit in contentResults.items"
+            :key="hit.chunk_id"
+            class="vault-card"
+            @click="openSearchHit(hit)"
+          >
+            <div class="vault-card__top">
+              <strong class="cell-file__name">{{ hit.filename }}</strong>
+              <UiBadge tone="neutral" mono>
+                p.{{ hit.page_start }}{{ hit.page_end > hit.page_start ? `-${hit.page_end}` : '' }}
+              </UiBadge>
+            </div>
+            <p v-if="hit.heading_path" style="margin:0;font-size:12px;color:var(--text-muted);">
+              {{ hit.heading_path }}
+            </p>
+            <p style="margin:4px 0 0;font-size:13px;line-height:1.6;white-space:pre-wrap;">
+              {{ hit.snippet }}
+            </p>
+          </article>
+        </div>
+      </div>
+      <UiEmpty
+        v-else
+        icon="search"
+        title="免建任务，直接搜全部资料内容"
+        description="输入关键词后按 Enter，即可跨文档定位原文页码与切片，并支持一键带命中文件开新任务。"
+      />
+    </template>
+
+    <LoadingState v-else-if="loading" label="正在加载资料库…" />
 
     <div v-else-if="loadError" class="panel panel--error">
       <AppIcon name="alert" :size="16" />
@@ -409,6 +579,8 @@ onBeforeUnmount(() => {
     <FilePreviewModal
       :file-id="previewFileId"
       :initial-tab="previewTab"
+      :page="previewInitialPage ?? undefined"
+      :chunk-id="previewInitialChunkId"
       @close="previewFileId = null"
     />
 

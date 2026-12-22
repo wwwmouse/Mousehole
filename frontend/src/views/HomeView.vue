@@ -81,7 +81,7 @@ const activeStat = computed(() => {
       value: stats.value ? formatNumber(stats.value.tokens.total_tokens) : '—',
       hint: stats.value
         ? `输入 ${formatNumber(stats.value.tokens.prompt_tokens)} · 输出 ${formatNumber(stats.value.tokens.completion_tokens)}`
-        : '统计包含对话与执行记录',
+        : '统计包含全部对话调用',
       series: daily.value.map((item) => item.total_tokens),
       format: (v: number) => `${formatNumber(v)} tokens`,
     }
@@ -89,7 +89,7 @@ const activeStat = computed(() => {
   return {
     label: '近 7 天对话轮数',
     value: stats.value ? formatNumber(stats.value.conversation_turns) : '—',
-    hint: `累计执行 ${formatNumber(stats.value?.execution_count)} 次`,
+    hint: `近期产出成果 ${formatNumber(stats.value?.artifact_count)} 个`,
     series: daily.value.map((item) => item.conversation_turns),
     format: (v: number) => `${v} 轮`,
   }

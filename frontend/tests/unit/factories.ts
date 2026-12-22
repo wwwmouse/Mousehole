@@ -1,8 +1,5 @@
 import type {
   ChatMessage,
-  Execution,
-  ExecutionDetail,
-  ExecutionStep,
   FileItem,
   Project,
   Task,
@@ -58,57 +55,6 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
     updated_at: '2025-01-01T00:00:00Z',
     task_count: 0,
     file_count: 0,
-    ...overrides,
-  }
-}
-
-export function makeExecution(overrides: Partial<Execution> = {}): Execution {
-  return {
-    id: 'execution-1',
-    task_id: 'task-1',
-    sequence: 1,
-    status: 'running',
-    skill_id: null,
-    skill_name: null,
-    model_provider: null,
-    model_name: null,
-    temperature: null,
-    max_tokens: null,
-    input_summary: null,
-    error_message: null,
-    error_code: null,
-    usage: null,
-    started_at: null,
-    completed_at: null,
-    created_at: '2025-01-01T00:00:00Z',
-    ...overrides,
-  }
-}
-
-export function makeStep(overrides: Partial<ExecutionStep> = {}): ExecutionStep {
-  return {
-    id: 'step-1',
-    sequence: 1,
-    step_type: 'resolve_files',
-    name: '解析可用文件',
-    status: 'completed',
-    input_summary: null,
-    output_summary: null,
-    started_at: null,
-    completed_at: null,
-    error_message: null,
-    ...overrides,
-  }
-}
-
-export function makeExecutionDetail(
-  overrides: Partial<ExecutionDetail> = {},
-): ExecutionDetail {
-  return {
-    ...makeExecution(),
-    steps: [],
-    snapshots: [],
-    artifact_ids: [],
     ...overrides,
   }
 }
