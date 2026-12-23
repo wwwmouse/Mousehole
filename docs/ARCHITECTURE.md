@@ -2,7 +2,7 @@
 
 **文档版本：** v0.9.2（定位收口与单轨化至 Chat、交付闭环、轻量化热配置、全局快查与前端拆解）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-22
+**最后更新：** 2026-12-23
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）、`AGENTS.md`（工程约束）。
 
@@ -10,14 +10,14 @@
 
 ## 1. 系统定位与不变量
 
-mousehole 是面向个人用户的 **Local-first AI Workspace**，同时也是**「强主张内核 + 薄扩展缝」的可扩展工作台基座**，采用**模块化单体**：单用户、本地部署优先，前端只通过 REST + SSE 访问后端；明确不做重型可视化 DAG 拖拽编排器，也不做自主改写本地代码库的 Coding Agent 闭环。
+mousehole 是面向个人用户的轻量 **Local-first 资料查询与文档交付工作台**，采用**模块化单体**：单用户、本地部署优先，前端只通过 REST + SSE 访问后端；明确不做重型可视化 DAG 拖拽编排器，不做自主改写本地代码库的 Coding Agent 闭环，也不再建设面向第三方二次开发的重型场景包 Manifest / 插件式渲染注册表框架（见 [ADR-0022](adr/0022-personal-workspace-focus-and-single-track-chat.md)）。
 
 任何阶段都不能破坏的不变量：
 
 1. **分层方向**：`api → service → repository → infrastructure`；模块之间优先走公开 Service，Infrastructure 不得反向依赖业务。
-2. **Execution 状态唯一来源**：状态只能由 Execution Service 修改；前端只读。
+2. **后台任务状态唯一来源**：OCR 与知识库索引任务（`OcrJob` / `IndexJob`）的状态与租约只能由对应后端 Service / `rag/queue.py` 流转，前端只读。
 3. **工具受控**：模型只能调用统一 `ToolRegistry` allowlist（内置受控工具 + 用户启用的外部 MCP 工具）内的工具；无 Shell、无任意文件系统、无未经人工确认的外部写。
-4. **成果独立**：Artifact 不依赖 Conversation 存在；新版本不覆盖历史；来源可追溯。
+4. **成果独立**：Artifact 不依赖 Conversation 存在；新版本不覆盖历史；来源可追溯（可空 `citations` 引用快照）。
 5. **上下文显式**：可用上下文 ≠ 实际输入；必须按预算构建，禁止无预算拼接全文。
 6. **失败显式**：解析、模型、保存失败必须显式失败并留痕；取消 ≠ 失败。
 
@@ -25,10 +25,9 @@ mousehole 是面向个人用户的 **Local-first AI Workspace**，同时也是**
 
 - **外部连接缝（v0.8.0，已实现）**：基于 `httpx` + `asyncio` 的零依赖标准 MCP（`2025-03-26`）Client（`stdio` / Streamable HTTP），动态工具纳入统一 `ToolRegistry` 白名单；显式只读且非破坏性工具默认直通，其余默认走对话流内嵌人工审批卡片（`ApprovalManager`）。
 
-**已确认的未来扩展缝（未实现，规划见 `ROADMAP.md`）：**
+**冻结的非目标扩展框架（ADR-0022）：**
 
-- **交付扩展缝（v0.10.0，未实现）**：Typed Artifact 多形态成果（文档 + 结构化表格/审查清单）与前端 `ArtifactRendererRegistry` 渲染注册表。
-- **场景打包缝（v0.10.0，未实现）**：Skill 2.0 升级为声明式场景包（Manifest），以配置驱动输入槽位、提示词规则、工具白名单与目标成果类型。
+- 已放弃面向第三方二次开发的重型 Manifest 场景包与插件式 `ArtifactRendererRegistry`，保持轻量个人工作台内核。
 
 **单一事实源：** 表结构以 `backend/app/modules/*/models.py` + `backend/alembic/versions/` 为准；API 以 FastAPI 路由/OpenAPI 为准；界面以 `frontend/src` 为准。
 
@@ -50,24 +49,24 @@ FastAPI（backend/app/api/v1）
    ├── Service 层（业务规则/事务）
    │      ├── Repository → SQLAlchemy → PostgreSQL
    │      ├── File/Storage → storage/（内容寻址）
-   │      └── Model Adapter → OpenAI / DeepSeek / Ollama
+   │      └── Model Adapter → OpenAI 兼容（含自定义模板）/ DeepSeek / Ollama
    │
    ├── OCR 任务线程（进程内）
    │      ├── PyMuPDF：PDF 页路由与渲染
-   │      └── Qwen3-VL（Ollama OpenAI 兼容接口）：页图 OCR
+   │      └── 视觉模型 OCR：支持通过 `data/runtime_services.json` 热配置本地 Ollama 或 OpenAI 兼容视觉 API
    │
    └── 知识库 worker（进程内，v0.5.0）
           ├── PostgreSQL 队列（FOR UPDATE SKIP LOCKED）
-          └── Ollama bge-m3：embedding
+          └── Embedding：支持通过 `data/runtime_services.json` 热配置本地 Ollama 或标准 OpenAI `/v1/embeddings`
 ```
 
 ### 2.2 部署形态
 
 - **生产**：`docker compose` 启动 frontend（Nginx）、backend、PostgreSQL。
 - **开发**：`docker-compose.dev.yml` 启动 Vite dev server、FastAPI reload、PostgreSQL。
-- **本地数据**：`data/`（配置）、`storage/`（文件字节）、PostgreSQL 数据卷。
-- **模型**：DeepSeek/OpenAI 走外网；Ollama/Qwen3-VL 跑宿主机，容器通过 `host.docker.internal` 访问。
-- **单实例假设**：进程内 Scheduler、进程内 OCR 任务线程；不做多副本调度。
+- **本地数据**：`data/`（`provider_config.json`、`mcp_config.json`、`runtime_services.json` 等配置）、`storage/`（文件字节）、PostgreSQL 数据卷。
+- **模型**：DeepSeek / OpenAI / 自定义 OpenAI 兼容服务走外网或本地网关；也支持全云端 Embedding 与视觉 OCR 配置（无需宿主机常驻 Ollama）。若使用宿主机 Ollama，容器通过 `host.docker.internal` 访问。
+- **单实例假设**：进程内 OCR 任务线程与知识库 worker；不做多副本调度。
 
 ---
 
@@ -90,15 +89,16 @@ mousehole/
 │   ├── src/api/             HTTP/SSE 客户端与 DTO
 │   ├── src/components/      核心页面组件
 │   ├── src/views/           页面
-│   ├── src/composables/     流式/执行状态
+│   ├── src/composables/     Chat 流式状态
 │   ├── src/stores/          Pinia 跨页状态
 │   ├── src/router/          路由
 │   ├── src/utils/           SSE、格式化、文件类型
 │   └── src/styles/          设计 token 与全局 CSS
-├── scripts/                 备份/恢复、测试、RAG 评测与基准脚本
+├── scripts/                 备份/恢复、版本校验、RAG 评测与基准脚本
 ├── docs/                    ROADMAP / ARCHITECTURE / DATA_MODEL
-├── data/                    Provider 配置等本地数据（不入 Git）
+├── data/                    Provider / MCP / 运行时服务配置等本地数据（不入 Git）
 ├── storage/                 文件内容寻址存储（不入 Git）
+├── VERSION                  应用版本号单一事实源
 ├── docker-compose*.yml
 ├── .env.example
 ├── README.md
@@ -110,17 +110,18 @@ mousehole/
 ```text
 frontend/src/
 ├── api/            HTTP/SSE 客户端与 DTO（client/chat/endpoints/types）
-├── composables/    Chat 流、Execution 进度
+├── composables/    useChatStream.ts（Chat 流式状态与 streamBlocks）
 ├── components/     AppShell / CommandPalette / ActivityCenter / AmbientBackground；
 │                   ui/{UiButton, UiBadge, UiTabs, UiField, UiEmpty, UiTable, UiSplitPane}；
 │                   task/{TaskSourcesPane, TaskInspectorPane}；
 │                   ChatPanel + chat/{ChatComposer, ChatMessageList, ToolApprovalCard}；
-│                   FilePreviewModal + file-preview/{FileIndexCard, FileChunksPanel}；
-│                   mcp/McpServerModal / UrlImportModal / TaskArtifacts / RunProgress
+│                   TaskArtifacts + artifacts/{ArtifactReaderEditor, ArtifactDiffPanel, ArtifactRewriteModal}；
+│                   FilePreviewModal + files/FileContentPane + file-preview/{FileIndexCard, FileChunksPanel}；
+│                   tools/{McpServerCardList, McpToolPolicyTable} / mcp/McpServerModal / UrlImportModal
 ├── views/          HomeView / TasksView / ProjectsView / ProjectDetailView / TaskView /
 │                   LibraryView / ArtifactsView / SkillsView / ToolsView / SettingsView
 ├── stores/         app.ts（工作空间/主题/命令面板/通知）、knowledge.ts（后台知识库任务轮询）
-├── styles/         main.css（Atelier 浅/暗双主题设计令牌与全局基础样式）
+├── styles/         main.css（Atelier 浅/暗双主题设计令牌、@media print 打印样式与全局基础样式）
 └── utils/          sse.ts / markdown.ts / diff.ts / citation.ts / documentLocator.ts /
                     ui.ts / format.ts / taskFiles.ts / taskNav.ts
 ```
@@ -133,13 +134,13 @@ backend/app/api/v1/
 ├── mcp.py           MCP 外部连接器 CRUD / 预设 / 测试发现 / 逐工具策略
 ├── ocr.py           OCR / 页文本
 ├── files.py         文件 / Library / URL 网页抓取入库（POST /files/import-url）
-├── executions.py    Execution 创建/查询/SSE
+├── settings.py      Embedding / OCR 运行时热配置（GET/PUT /settings/services）
 ├── tasks.py         Task CRUD
 ├── task_files.py    Task 可用文件
 ├── projects.py      Project / 项目文件
-├── artifacts.py     成果系列/版本/画布改写与切换/导出/全局只读索引（GET /api/v1/artifacts）
-├── rag.py           知识库任务 / 切片治理 / 单切片位置查询（GET /files/{id}/chunks/{chunk_id}）
-└── supporting       skills / providers / models（含 default）/ stats / health
+├── artifacts.py     成果系列/版本/消息转存（from-message）/画布改写与切换/导出（DOCX/MD）/全局只读索引（GET /api/v1/artifacts）
+├── rag.py           知识库任务 / 全局资料库快查（POST /rag/search）/ 切片治理 / 单切片位置查询（GET /files/{id}/chunks/{chunk_id}）
+└── supporting       skills / providers（含自定义 CRUD）/ models（含 default）/ stats / health（含 /health/diagnostics）
 ```
 
 ### 3.4 后端 modules 核心模块
@@ -152,15 +153,14 @@ backend/app/modules/
 ├── document/        PDF/Word/Excel/CSV 解析（service/parsers/parsers_office/pdf_markdown/pdf_router/ocr_service/vlm_ocr）
 ├── ocr/             页文本与页面准备任务（service）
 ├── file/            文件、内容寻址存储与网页入库（service/storage/url_importer）
-├── model/           Provider、默认模型与适配器（service/config/adapters）
+├── model/           Provider、默认模型、运行时服务热配置与适配器（service/config/runtime_services/adapters）
 ├── rag/             知识库流水线（markdown_blocks/structure_chunker/queue/worker/
 │                    service/chunk_service/embeddings/retriever/reranker/context）
-├── execution/       状态机与流水线（service/pipeline/scheduler）
-├── artifact/        成果系列/版本/局部改写（service）
+├── artifact/        成果系列/版本/局部改写与 DOCX 导出（service/docx_exporter）
 └── supporting       task / project / skill / workspace / stats
 ```
 
-> 只给核心模块加注释；内部文件不逐行解释。`models.py` / `repository.py` / `schemas.py` 分别负责表结构、数据库查询、API DTO，跨模块优先调用 `service.py`。
+> 应用版本号由 `backend/app/core/version.py` 统一读取根级 `VERSION` 文件。只给核心模块加注释；内部文件不逐行解释。`models.py` / `repository.py` / `schemas.py` 分别负责表结构、数据库查询、API DTO，跨模块优先调用 `service.py`。
 
 ---
 
@@ -174,7 +174,7 @@ backend/app/modules/
 | 构建与开发 | Vite 6 | 开发服务器与生产构建 |
 | 路由 | Vue Router 4 | 页面导航 |
 | 跨页状态 | Pinia 2 | 用户偏好、共享状态 |
-| HTTP / SSE | 原生 `fetch` + 自定义 SSE 解析 | Chat、Execution、OCR/RAG 进度 |
+| HTTP / SSE | 原生 `fetch` + 自定义 SSE 解析 | Chat、OCR/RAG 进度 |
 | 样式 | 原生 CSS 变量 | 浅/暗双主题（Alabaster Studio / Obsidian Slate）、双动效语域、桌面优先 |
 | 字体与图标 | `@fontsource` + `lucide-vue-next` | 自托管展示衬线/正文/技术等宽字体与统一线性图标 |
 | 测试 | Vitest 5 + Playwright | 单元测试与 E2E |
@@ -207,8 +207,8 @@ Markdown / Citation / 进度渲染
 | 数据库驱动 | pg8000 | PostgreSQL 连接 |
 | 外部调用 | httpx | Provider、Ollama、VLM |
 | PDF 处理 | PyMuPDF + pypdf | 页文本、原生矢量表格提取（`find_tables`）、页图渲染 |
-| Office 与网页 | python-docx + openpyxl + lxml | Word/Excel/网页正文 → Markdown |
-| RAG | 结构分片 + bge-m3 | 分片、embedding、检索 |
+| Office 与网页 | python-docx + openpyxl + lxml | Word/Excel/网页正文 → Markdown；Markdown → DOCX 零新增依赖导出 |
+| RAG | 结构分片 + Ollama / OpenAI 双协议 embedding | 分片、embedding、混合召回与全局快查 |
 | 后台任务 | asyncio worker + ThreadPoolExecutor | 索引队列、OCR 任务、失联回收 |
 | 测试 | pytest + TestClient | 单元与 API 集成测试 |
 
@@ -235,7 +235,7 @@ PostgreSQL
 | 模块 | 技术 | 用途 |
 |---|---|---|
 | 普通接口 | REST + JSON | CRUD、查询、任务状态 |
-| 流式接口 | SSE（`text/event-stream`） | Chat、Execution 进度 |
+| 流式接口 | SSE（`text/event-stream`） | Chat 流式输出与工具审批 |
 | DTO | Pydantic v2 | 请求/响应契约 |
 | 错误 | 统一错误 envelope | code / message / details |
 | 请求追踪 | Request ID | 日志关联 |
@@ -245,10 +245,10 @@ PostgreSQL
   ↓
 /api/v1
   ├─ Workspace / Project / Task
-  ├─ File / OCR / RAG
-  ├─ Chat / Execution
-  ├─ Artifact / Skill
-  └─ Provider / Model / Stats / Health
+  ├─ File / OCR / RAG（含全局快查）
+  ├─ Chat（含工具审批）
+  ├─ Artifact（含引用快照 / DOCX 导出）/ Skill
+  └─ Provider / Settings / Model / Stats / Health（含一键诊断）
   ↓
 Service 层
   ↓
@@ -274,12 +274,12 @@ Repository / SQLAlchemy
 PostgreSQL
   ├─ Workspace / Project / Task / File
   ├─ Conversation / Message
-  ├─ Execution / Artifact / Skill
+  ├─ Artifact / Skill
   ├─ file_pages / ocr_jobs
   └─ file_chunks / chunk_embeddings / index_jobs（队列 + 阶段 + 页级进度）
 
 File service ──→ storage/objects：原始文件字节
-Config ────────→ .env / data/provider_config.json
+Config ────────→ .env / data/provider_config.json / data/runtime_services.json / data/mcp_config.json
 ```
 
 ---
@@ -293,17 +293,17 @@ Config ────────→ .env / data/provider_config.json
 ```text
 前端：ChatPanel.vue / TaskView.vue / FilePreviewModal.vue / LibraryView.vue / ProjectDetailView.vue
   ↓
-后端适配层：chat.py / executions.py / files.py / rag.py
+后端适配层：chat.py / artifacts.py / files.py / rag.py
   ↓
 文件：file/service.py::upload_file → storage（内容寻址）→ File 行
 页面准备：ocr/service.py::run_job → document/pdf_router.py::inspect_pdf → file_pages
 知识库：rag/service.py::run_job → structure_chunker.py::split_markdown → file_chunks / chunk_embeddings
-Chat：conversation/chat_turn.py::prepare_chat_turn → 上下文 → model/service.py::stream_chat
-Execution：execution/pipeline.py::run_execution → model/service.py → artifact/service.py::append_artifact
-结果：Message + citations / Artifact
+Chat：conversation/chat_turn.py::prepare_chat_turn → 上下文 → model/service.py::stream_chat（工作模式支持按 Skill 一键发送与 save_artifact）
+全局快查：rag.py::search_library → 混合召回 / 词法降级 → 命中切片与页码
+结果：Message + citations / Artifact（含 citations 快照，支持 DOCX / 打印 PDF 导出）
 ```
 
-Chat 与 Execution 是两条消费链路；它们共用文件、页面准备、知识库与模型能力，但分别产出消息与成果。
+工作模式 Chat（含按 Skill 一键发送）是唯一生成链路，既产流式消息，也可通过 `save_artifact` 工具或助手消息「存为成果」按钮沉淀独立版本化 Artifact；免建 Task 的日常查找走全局资料库快查（`POST /api/v1/rag/search`）。
 
 #### 5.1.2 核心数据落点
 
@@ -313,7 +313,7 @@ Chat 与 Execution 是两条消费链路；它们共用文件、页面准备、�
 | `file_pages` | PDF 页文本（文本层或 OCR） | 是，可重建 |
 | `file_chunks` / `chunk_embeddings` | 检索切片与向量 | 是，可重建 |
 | `messages` | 对话消息与引用元数据 | 否，对话结果 |
-| `executions` / `artifacts` | 运行记录与版本化成果 | 否，运行结果 |
+| `artifacts` | 带引用快照的版本化成果（支持 DOCX / PDF 打印导出） | 否，成果事实源 |
 
 ### 5.2 功能模块
 
@@ -352,7 +352,7 @@ flowchart TD
     CIT --> R["conversation/service.py::append_message<br/>保存消息 + SSE"]
 ```
 
-- 对话模式无工具；工作模式工具由模型决定。
+- 对话模式无工具；工作模式工具由模型决定，且输入框支持选中 Skill 后一键切换工作模式发送；模型调用 `save_artifact` 或用户点击助手消息「存为成果」时，自动把本轮服务端已校验的 `citations` 快照一并写入 `artifacts.citations`。
 - 历史只取 `context_start_sequence` 之后、最近 `CHAT_HISTORY_LIMIT` 条。
 - 工具失败显式回传，不伪装成功。
 - 自动文件上下文与工具读取是两条路径：前者由 `conversation/chat_context.py` 处理，后者由模型主动调用 `read_task_file`。
@@ -427,51 +427,29 @@ v0.5.0 起，索引任务由 `rag/worker.py::_claim` 通过 `rag/queue.py::claim
 - 任务状态 `pending → running → completed / failed / cancelled`，阶段 `queued → prepare_pages → normalize → chunk → embed → done`；PostgreSQL 用 `FOR UPDATE SKIP LOCKED` 领取。
 - 重索引只重建自动切片（`chunk_kind=auto && !is_manual`）；人工切片与 QA 补丁保留，编辑切片由 `chunk_service.py` 先重嵌入再落库。
 - 召回为混合检索：向量（bge-m3 余弦，采用 Python C 层 `math.sumprod` 与模长预计算）与独立词法通道（`_CompiledLexicalQuery` 预编译精确字母数字 token + 中文 bigram）各自排序，多子查询向量权重按 `1/M` 归一后与词法通道经 RRF（k 默认 60，可由 `RAG_RRF_K` 调整）融合取 top20 并透传 `rrf_score`；词法只对 score>0 的块排序。
-- 重排 `rag/reranker.py` 保留 RRF 共识排序并对人工 QA 补丁按比例提权（`× 1.15`）→ 邻页扩展 `rag/context.py`，上下文标记「人工补丁」；Chat/Execution 的同步 RAG 检索与 `read_task_file` 大文档解析均在 `asyncio.to_thread` 独立会话中执行，不阻塞事件循环。
-- Execution 复用同一套 RAG 上下文；未索引时回退全文/摘要 Pipeline；模型适配器 `model/adapters.py` 按事件循环复用共享 `httpx.AsyncClient` 连接池并在应用关闭时回收。
+- 重排 `rag/reranker.py` 保留 RRF 共识排序并对人工 QA 补丁按比例提权（`× 1.15`）→ 邻页扩展 `rag/context.py`，上下文标记「人工补丁」；Chat 与全局资料库快查的同步 RAG 检索及 `read_task_file` 大文档解析均在 `asyncio.to_thread` 独立会话中执行，不阻塞事件循环。
+- 全局资料库快查复用同一套混合检索与词法降级链路（Embedding 不可用或模型不匹配时自动降级为纯词法检索并显式提示）；PDF 目录（`extract_pdf_toc_headings`）与中文/编号标题支持跨页 `heading_path` 向下继承（含 `BLOCK_TABLE_PAGE`）；通用复合问句拆分为多子查询后，为每跳保留最低召回配额；模型适配器 `model/adapters.py` 按事件循环复用共享 `httpx.AsyncClient` 连接池并在应用关闭时回收。
 
-#### 5.2.4 Execution：确定性运行
+#### 5.2.4 成果与复用
 
-**图 4：Execution 确定性 Pipeline**
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": false}}}%%
-flowchart LR
-    A["TaskView / Chat 工具<br/>选择任务、触发生成"] --> B["endpoints.ts::createExecution<br/>调用创建接口"]
-    B --> C["executions.py::create_execution<br/>校验任务、创建 Execution"]
-    C --> D["execution/service.py::create_execution<br/>落库 pending"]
-    D --> E["execution/scheduler.py::enqueue_safely<br/>进程内队列 → _worker"]
-    E --> F["execution/pipeline.py::run_execution<br/>解析/上下文→模型生成"]
-    F --> G["model/service.py::stream_chat<br/>流式生成"]
-    G --> H["artifact/service.py::append_artifact<br/>保存版本化成果"]
-    H --> I["RunProgress.vue<br/>SSE 展示进度/结果"]
-    I --> A
-```
-
-- 执行按固定阶段推进：解析文件 → 构建上下文 → 模型调用 → 生成成果；每一步都落库。
-- 依赖模块：`context`、`document`、`file`、`model`、`artifact`、`skill`、`task`。
-- 状态只由 Execution Service 修改；SSE 只做进度通知，断流不等于失败。
-- 运行前记录文件快照，运行结果进入 Artifact，不写入对话。
-
-#### 5.2.5 成果与复用
-
-**图 5：Artifact / Skill / Library**
+**图 4：Artifact / Skill / Library**
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": false}}}%%
 flowchart LR
-    A["TaskArtifacts.vue<br/>成果列表与版本"] --> B["artifact/service.py::append_artifact<br/>版本递增、current 指针"]
+    A["TaskArtifacts.vue / ChatPanel.vue<br/>成果画布与一键转存"] --> B["artifact/service.py::append_artifact / create_from_message<br/>版本递增、citations 快照、current 指针"]
     B --> C["artifact/repository.py<br/>ArtifactSeries / Artifact"]
+    B --> E2["docx_exporter.py / @media print<br/>DOCX 下载与 PDF 打印导出"]
     B --> D["artifact/service.py::export_to_library<br/>导出当前版本"]
     D --> E["file/service.py::create_global_text_file<br/>内容寻址复用"]
     E --> F["File / Library<br/>作为普通文件复用"]
     S["SkillsView.vue<br/>Skill 库"] --> G["skill/service.py::create_skill<br/>Skill + SkillFile"]
     G --> H["skill/service.py::resolve_skill<br/>render_messages"]
-    H --> I["chat_turn.py / execution/pipeline.py<br/>引用时进入上下文"]
+    H --> I["chat_turn.py<br/>引用或一键发送时进入上下文"]
 ```
 
-- Artifact 按系列追加版本，`current` 指针只移动、不覆盖历史；前端 `TaskArtifacts.vue` 提供交互式画布（直接编辑保存新版本、选中段落 AI 局部改写、按版本切换当前态与 LCS 行级 Diff）；`export_to_library` 导出的是当前版本快照，之后改版本不影响已导出文件。
-- Skill 是全局能力库，文件附件与 System Prompt 在引用时进入本轮上下文；不直接写入 Artifact。
+- Artifact 按系列追加版本，`current` 指针只移动、不覆盖历史；前端 `TaskArtifacts.vue`（已拆出 `ArtifactReaderEditor` / `ArtifactDiffPanel` / `ArtifactRewriteModal`）提供交互式画布，支持 `[S#]` 点击跳原文/切片高亮、直接编辑保存新版本（自动继承当前 `citations`）、选中段落 AI 局部改写、按版本切换当前态与 LCS 行级 Diff；`export` 接口支持零新增依赖的 DOCX 导出与 Markdown 下载，前端纸面 `@media print` 支持一键打印 / 另存 PDF；`export_to_library` 导出的是当前版本快照，之后改版本不影响已导出文件。
+- Skill 是全局能力库，文件附件与 System Prompt 在引用或按 Skill 一键发送时进入本轮上下文；不直接写入 Artifact。
 
 ---
 
@@ -482,7 +460,7 @@ flowchart LR
 | 机制 | 使用位置 | 说明 |
 |---|---|---|
 | REST DTO | 前端 ↔ API | `frontend/src/api/types.ts` 与 Pydantic schema 对齐 |
-| SSE 事件 | Chat / Execution | 前端解析事件，不把断流当失败 |
+| SSE 事件 | Chat | 前端解析事件，不把断流当失败 |
 | 公开 Service 调用 | 后端模块之间 | 业务规则只在 Service，API 不跨模块写规则 |
 | Repository + SQLAlchemy | Service → DB | 跨模块查询优先走目标模块公开 Service |
 | 文件存储 | File/OCR/Artifact | 内容寻址，数据库只存 key/hash |
@@ -491,20 +469,19 @@ flowchart LR
 | 轮询 | OCR 前端 | `GET /files/{id}/ocr` 获取进度/当前页 |
 | 轮询 | 知识库任务 | `GET /files/{id}/index`、`GET /knowledge/jobs/active`（阶段/页数/分流） |
 | 队列 | 知识库 worker | PostgreSQL `FOR UPDATE SKIP LOCKED` 领取；SQLite 仅测试 |
-| HTTP | RAG → Ollama | `POST /api/embed` 生成 embedding |
+| HTTP | RAG → Ollama 或 OpenAI 兼容 API | `POST /api/embed` 或 `POST /v1/embeddings` 生成 embedding |
 
 ### 6.2 依赖方向
 
 ```text
 api/v1
-  ├── conversation ──→ context / file / skill / artifact / execution / model
-  ├── execution ─────→ context / document / file / model / artifact / skill / task
+  ├── conversation ──→ context / file / skill / artifact / model
   ├── ocr ───────────→ document / file / storage
   ├── rag ───────────→ ocr（file_pages）/ document / file / embeddings
   ├── conversation ──→ rag（召回上下文）
   ├── project ───────→ file / task / workspace
   ├── artifact ──────→ file（导出到 Library）
-  └── task ──────────→ artifact / execution / file / conversation（删除清理）
+  └── task ──────────→ artifact / file / conversation（删除清理）
 ```
 
 规则：
@@ -521,26 +498,24 @@ api/v1
 
 ### 7.1 状态
 
-- Execution：`pending → running → completed / failed / cancelled`；取消 ≠ 失败。
 - OCR Job：`pending → running → completed / failed`；重启后残留任务标记 failed。
 - 知识库任务：`pending → running → completed / failed / cancelled`，阶段 `queued → prepare_pages → normalize → chunk → embed → done`；心跳失联由 reaper 重排或标记 worker_lost。
-- Artifact：版本只追加；current 指针移动，不覆盖历史。
+- Artifact：版本只追加；current 指针移动，不覆盖历史，可携带可空 `citations` 引用快照。
 
 ### 7.2 失败
 
 - 解析失败：显式 `FileParseError`；空文本不伪装成功。
 - 模型失败：`ProviderError`；前端显示错误。
-- 保存失败：不把 Execution 标记 completed。
+- 保存失败：Artifact 创建/转存或切片编辑嵌入失败时整体回滚并显式报错，不得产生半更新状态。
 - 知识库索引失败：任务落 `error_code + error + retryable + retry_hint`，删除本次 auto 切片，人工/QA 保留。
-- 切片编辑嵌入失败：整体回滚并返回 502，文本与向量不得半更新。
 - 前端 SSE 断开：重新拉取状态，不直接判定失败。
 
 ### 7.3 安全
 
-- 工具只访问当前 Task 的可用文件/成果/执行，以及用户在「工具库」中显式启用的外部 MCP 工具。
+- 工具只访问当前 Task 的可用文件/成果，以及用户在「工具库」中显式启用的外部 MCP 工具。
 - 无 Shell、无任意文件系统、无未经人工确认的外部写；外部 MCP 工具仅显式 `readOnlyHint=true` 且非破坏性的默认直通，其余默认走对话内嵌人工审批卡片（`ApprovalManager`）。
 - URL 网页抓取仅允许 `http/https` 并严格校验解析 IP，禁止访问私网、回环、链路本地及保留网段（SSRF 防护）；MCP Streamable HTTP 允许个人本地 `localhost` / `127.0.0.1` / `host.docker.internal`，模型无权修改连接器配置；MCP `stdio` 子进程仅透传最小系统环境变量白名单与用户显式 `env`，绝不透传后端密钥，且后台并发排空 `stderr` 防死锁；`ApprovalManager` 通过事件循环线程安全唤醒机制隔离同步 HTTP 线程与异步 SSE 流。
-- API Key、全局 `default_model` 存本地 `data/provider_config.json`，MCP 连接器配置与凭证存本地 `data/mcp_config.json`；接口仅返回掩码，日志脱敏 Key/Token/Secret 且不写全文/Prompt；模型下拉自动过滤 embedding / rerank / vision-only 等非对话模型。
+- API Key、全局 `default_model` 存本地 `data/provider_config.json`，Embedding/OCR 运行时热配置存本地 `data/runtime_services.json`，MCP 连接器配置与凭证存本地 `data/mcp_config.json`；密钥文件写入时在 POSIX 下执行 `chmod 0600` 并在设置界面明示本地明文存储边界；接口仅返回掩码，日志脱敏 Key/Token/Secret 且不写全文/Prompt；模型下拉自动过滤 embedding / rerank / vision-only 等非对话模型。
 - 单用户本地部署；无登录/权限系统。
 
 ---
@@ -552,7 +527,7 @@ api/v1
 ### 8.1 事务归属
 
 - 一个 HTTP 写请求 = 一个事务，**由 Service 在返回前 `commit()`**；API 层只做参数校验与 DTO 转换，不出现 `db.commit()` / `db.rollback()`。
-- 例外：长流程编排（Execution Pipeline、Chat 落库、OCR / 知识库 worker）由编排者在检查点提交，必须覆盖失败路径。
+- 例外：长流程编排（Chat 落库、OCR / 知识库 worker）由编排者在检查点提交，必须覆盖失败路径。
 - 只读接口不提交。
 - 跨模块的「多步写入」必须收口到一个 Service 函数，不允许 API 层串联两个各自提交的 Service。
 
@@ -560,10 +535,9 @@ api/v1
 
 - 显式失败优先。只有具备明确兜底语义的降级才允许继续，且必须写进可观测位置：
   - Chat：`done` 事件与 assistant `metadata.degraded`（`kind` = `tools` / `context`）；`metadata.context.kind` 标明 `rag` / `full_chunks` / `full_text`；
-  - Execution：降级原因写入对应 `ExecutionStep.output_summary`；
+  - 全局资料库快查：Embedding 不可用或模型不匹配时自动降级为纯词法检索，并在响应中显式标注 `lexical_fallback`；
   - 知识库：`index_jobs.error_code / retryable / retry_hint` + 页级失败计数；
   - 后台任务：失败写任务的 error 字段，不能只留日志。
-- 入队失败：`scheduler.enqueue_safely` 返回 False 并记录；Execution 保持 pending。
 - 日志只用于诊断，不能当作「失败已告知用户」的手段。
 
 ### 8.3 分层边界（可检查版本）

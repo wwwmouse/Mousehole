@@ -2,7 +2,7 @@
 
 **文档版本：** v0.9.2（移除 Execution 表与 `artifacts.source_execution_id`，新增 `artifacts.citations`）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-22
+**最后更新：** 2026-12-23
 **定位：** 核心实体、关系、不变量、删除规则与迁移策略。**字段级定义以 `backend/app/modules/*/models.py` 和 `backend/alembic/versions/` 为准**，本文不复制完整字段表。  
 **相关文档：** `ARCHITECTURE.md`（模块与流程）、`ROADMAP.md`（阶段规划）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）。
 
@@ -10,11 +10,11 @@
 
 ## 1. 设计原则
 
-1. **组织与执行分离**：Workspace/Project/Task 组织工作；Execution 记录实际执行。
-2. **对话与执行分离**：Conversation 记录交流；Execution 记录工作过程；成果不依赖对话存在。
+1. **组织与对话/成果分离**：Workspace/Project/Task 组织工作；Conversation 记录交流，Artifact 保存独立成果。
+2. **对话与成果分离**：Artifact 不依赖对话存在（`source_message_id` 可空且删除时 `SET NULL`）；新版本不覆盖历史。
 3. **原始文件与成果分离**：File 是用户资料；Artifact 是独立成果，版本不覆盖历史。
 4. **文件只存一份**：存储与引用分离；上传到 Library ≠ 所有 Task 可读。
-5. **上下文显式**：可用 ≠ 实际输入；预算在构建时决定，执行记录只记实际使用。
+5. **上下文显式**：可用 ≠ 实际输入；预算在构建时决定，实际使用情况记录在 `Message.metadata` 中。
 6. **增量扩展**：新阶段只加表/列，不改既有关系；所有变更走 Alembic。
 
 通用约定：主键 UUID v4；枚举用 VARCHAR + CHECK；时间 UTC；外键删除规则显式声明。
@@ -30,16 +30,13 @@
 | 组织层 | Task | 工作目标；属于 Project 或 Global |
 | 交流层 | Conversation | Task 下的交流记录（与 Task 1:1），含 Chat 上下文边界 |
 | 交流层 | Message | 消息；`metadata` JSON 记录引用文件/Skill/工具步骤 |
-| 执行层 | Execution | 一次运行；状态、模型快照、usage、错误 |
-| 执行层 | ExecutionStep | 运行步骤（已持久化） |
-| 执行层 | ExecutionFileSnapshot | 实际参与的文件、直接/摘要、hash |
 | 资源层 | File | 用户资料；全局 Library、Task 临时文件或 Project 私有文件 |
 | 资源层 | ProjectFile | Project ↔ File 引用 |
 | 资源层 | TaskFileOverride | Task 对继承文件的额外引用/排除 |
 | 派生层 | FilePage / OcrJob | PDF 页文本与页面准备任务（可重建） |
 | 派生层 | FileChunk / ChunkEmbedding / IndexJob | 切片、向量与知识库任务（可重建） |
 | 成果层 | ArtifactSeries | 同一类成果的版本系列 |
-| 成果层 | Artifact | 独立成果；版本递增、`current` 指针 |
+| 成果层 | Artifact | 独立成果；版本递增、`current` 指针、可空 `citations` 引用快照 |
 | 能力层 | Skill / SkillFile | 全局 Skill 库与资料附件 |
 
 详细字段清单：`backend/app/modules/*/models.py`；迁移历史：`backend/alembic/versions/`。
@@ -56,20 +53,14 @@ erDiagram
 
     Task ||--|| Conversation : owns
     Conversation ||--o{ Message : contains
-    Task ||--o{ Execution : runs
-    Execution ||--o{ ExecutionStep : contains
-    Execution ||--o{ ExecutionFileSnapshot : snapshots
 
     Project ||--o{ ProjectFile : has
     File ||--o{ ProjectFile : referenced
     Task ||--o{ TaskFileOverride : adjusts
     File ||--o{ TaskFileOverride : referenced
-    Execution ||--o{ ExecutionFileSnapshot : uses
-    File ||--o{ ExecutionFileSnapshot : used
 
     Task ||--o{ ArtifactSeries : produces
     ArtifactSeries ||--o{ Artifact : versions
-    Execution o|--o{ Artifact : source
     Message o|--o{ Artifact : source
 
     Skill ||--o{ SkillFile : has
@@ -77,9 +68,9 @@ erDiagram
     Task ||--o{ Skill : references
 ```
 
-> 图只表达核心关系；Phase 5 未新增表，只在 Conversation 上新增一列（见 §5）。
-> Phase 6/7 的派生表（file_pages / ocr_jobs / file_chunks / chunk_embeddings / index_jobs）都挂在 File 下，图中未展开。
-> `Artifact.source_execution_id`、`source_message_id` 均可空，成果独立存在。
+> 图只表达核心关系；旧 Execution 三表（`executions` / `execution_steps` / `execution_file_snapshots`）已于 `v0.9.2`（迁移 `v2w3x4y5z6a7`）按 ADR-0022 移除。
+> Phase 6/7 的派生表（`file_pages` / `ocr_jobs` / `file_chunks` / `chunk_embeddings` / `index_jobs`）都挂在 File 下，图中未展开。
+> `Artifact.source_message_id` 可空，成果独立存在。
 
 ---
 
@@ -107,46 +98,36 @@ erDiagram
 - Project Task 默认继承 Project 文件；`TaskFileOverride` 用于额外引用或排除。
 - 临时文件：`is_temporary=true` + `owner_task_id`，只属于某个 Task，不出现在 Library；Chat 只随当前一轮生效。
 - 项目私有文件：`is_temporary=true` + `owner_project_id`，不出现在 Global Library，但属于项目文件，项目内 Task 默认继承；同项目 Task 可见，跨项目不可见。
-- 删除文件：先检查引用/快照；有引用时返回 409（先解除引用），临时文件按生命周期清理；项目私有文件在移除关联/删除项目后若无引用则清理；不物理删除仍被历史快照引用的文件。
+- 删除文件：先检查 `ProjectFile` / `TaskFileOverride` / `SkillFile` 引用；有引用时返回 409（先解除引用），临时文件按生命周期清理；项目私有文件在移除关联/删除项目后若无引用则清理。
 
-### 4.4 Execution
-
-- 同一 Task 的 Execution 用 `sequence` 递增（UNIQUE(task_id, sequence)）；重跑新增记录，不覆盖历史。
-- 状态：`pending / running / completed / failed / cancelled`；取消 ≠ 失败。
-- 模型与参数在创建时快照，之后不重写；`skill_id/skill_name` 为快照字段。
-- 文件快照只记录**实际参与**的文件；`usage_mode` 为 `direct / summarized`。
-- 应用重启：pending 重新排队，running 标记 failed（不新增 Interrupted 状态）。
-- Artifact 保存失败时，Execution 不得标记 completed。
-
-### 4.5 Artifact
+### 4.4 Artifact
 
 - `ArtifactSeries`：同一 Task 下标题唯一；`current_artifact_id` 指向当前版本。
 - `Artifact`：`version` 从 1 递增；UNIQUE(series_id, version)；只追加，不原地覆盖。
-- `source_type`：`execution / chat / manual`；`source_execution_id`、`source_message_id` 可空。
+- `source_type`：`chat / manual`（`v2w3x4y5z6a7` 已将历史 `'execution'` 归一化为 `'chat'`）；`source_message_id` 可空（删除消息时 `SET NULL`）。
+- `citations`：可空 JSON/JSONB 快照（结构与 `messages.metadata.citations` 一致）；由 `save_artifact` 或消息转存（`from-message`）写入，编辑或 AI 局部改写生成新版本时自动继承当前版本引用。
 - 删除单版本：保留其他版本；系列为空时删除系列；删除当前版本时 `current` 回退到最新剩余版本。
-- 下载/预览按版本取内容；`content_type` 预留未来类型，`storage_key` 预留文件型成果。
+- 下载/预览按版本取内容；导出接口（`GET /api/v1/artifacts/{id}/export?format=docx|md`）支持基于 `python-docx` 实时导出 DOCX 与 Markdown，`content_type` 预留未来类型，`storage_key` 预留文件型成果。
 - **导出到 Library**：把 Markdown 内容写成普通 File；不建关联，不改变 Artifact；相同内容复用同一 File；之后删除 Artifact/Task 不影响已导出文件。
 
-### 4.6 Skill
+### 4.5 Skill
 
 - 全局 Skill Library；名称唯一；描述/指令/System Prompt 可选。
 - SkillFile 通过相对路径保存文件夹结构；File 仍只存一份。
-- Task 当前按消息引用 Skill；`task_skills` 表保留给未来长期绑定（当前 UI 未启用）。
-- Execution 记录 Skill 快照，不随后续修改变化。
+- Task 当前按消息引用 Skill（支持选中 Skill 后一键切换工作模式发送），单次调用的 Skill 摘要记录于 `Message.metadata`；`task_skills` 表保留给未来长期绑定（当前 UI 未启用）。
 - 内置 Skill 由启动时 seed：多文档分析、内容摘要、流程沉淀；缺失时补种，不覆盖用户修改。
 
-### 4.7 删除规则
+### 4.6 删除规则
 
 | 实体 | 规则 |
 |---|---|
 | Workspace | 不提供物理删除 |
 | Project | 归档；删除前检查关联；清理项目私有且无引用的文件 |
-| Task | 删除时清理对话/消息、Execution/步骤/快照、Artifact 系列/版本、Task Skill/文件覆盖、Task 临时文件；Project/Library 原文件保留 |
+| Task | 删除时清理对话/消息、Artifact 系列/版本、Task Skill/文件覆盖、Task 临时文件；Project/Library 原文件保留 |
 | Conversation | 随 Task 生命周期 |
 | File | 软删/引用检查；被引用返回 409 |
-| Execution | 随所属 Task 删除；不级联删除 Artifact（Artifact 随 Task 规则处理） |
 | Artifact / Series | 单版本删除；当前版本回退；不提供跨 Task 引用，因此无 Artifact 引用冲突 |
-| Skill | 删除前解除 Task/SkillFile 关联；历史 Execution 快照保留 |
+| Skill | 删除前解除 Task/SkillFile 关联 |
 
 ---
 
@@ -160,13 +141,13 @@ erDiagram
 
 - 迁移：`o5p6q7r8s9t0_conversation_context.py`，`down_revision = n4o5p6q7r8s9`，提供 downgrade。
 - 清空/恢复接口：`PATCH /api/v1/tasks/{id}/messages/context`，body `{"cleared": bool}`。
-- 语义：清空不删除历史；只影响 Chat；Execution Pipeline 不读取该列。
+- 语义：清空不删除历史；只影响 Chat。
 
 ### 5.2 成果 → Library（已实现，无新表）
 
 - 接口：`POST /api/v1/artifacts/{id}/to-library`，返回普通 `FileRead`。
 - 内容写入现有 `files` + 内容寻址存储；文件名取成果标题 + `.md`。
-- 重复导出相同内容复用同一 File；不新增 `task_artifacts` / `execution_artifact_snapshots`。
+- 重复导出相同内容复用同一 File；不新增 `task_artifacts`。
 
 ### 5.3 `files.owner_project_id`（已实现）
 
@@ -176,14 +157,12 @@ erDiagram
 
 - 迁移：`p6q7r8s9t0u1_project_private_files.py`，`down_revision = o5p6q7r8s9t0`，提供 downgrade。
 - 上传接口：`POST /api/v1/projects/{id}/files/upload`；文件写入项目文件，不出现在 Global Library。
-- 语义：项目内 Task 默认继承；移除项目关联或删除项目时，无引用/无快照的私有文件被清理；同名同内容上传按内容寻址复用。
+- 语义：项目内 Task 默认继承；移除项目关联或删除项目时，无引用的私有文件被清理；同名同内容上传按内容寻址复用。
 - 兼容：上传到 Library 时，若相同内容已是私有文件，会复用并提升为全局文件。
 
 ### 5.4 后置的规划（未实现，勿当成现状）
 
 - `task_artifacts`：Task 持久引用 Artifact 并钉版本。
-- `execution_artifact_snapshots`：执行实际使用的 Artifact 快照。
-- `executions.context_manifest`：上下文清单（只存 kind/id/name/tokens/usage_mode）。
 - `prompt_templates`：Prompt 模板表（当前用 Skill 替代）。
 - `conversations.context_reset_at`：原时间戳方案，未采用；实际用 `context_start_sequence`。
 
@@ -273,7 +252,7 @@ erDiagram
   `[{source_id, file_id, filename, page_no, chunk_id}]`。
 - RAG 路径使用 `[S1]` 编号；全文路径仍兼容 `[文件名 p.N]`。
 - 引用由服务端根据上下文编号生成并校验，不接受模型自报的 file_id 作为事实源。
-- Artifact 的引用暂未结构化，留到需要 Diff/导出时再评估。
+- Artifact 的引用快照已于 `v0.9.2` 落地为 `artifacts.citations` 可空 JSON/JSONB 列（结构与 `messages.metadata.citations` 一致，见 §8.4）。
 
 ### 6.7 非目标
 
@@ -283,7 +262,7 @@ erDiagram
 
 ## 7. 事实源与工程约定
 
-- **字段/约束事实源**：`backend/app/modules/*/models.py`；**变更事实源**：`backend/alembic/versions/`（当前 head `u1v2w3x4y5z6`）。
+- **字段/约束事实源**：`backend/app/modules/*/models.py`；**变更事实源**：`backend/alembic/versions/`（当前 head `v2w3x4y5z6a7`）。
 - 本文只维护：实体关系、业务不变量、删除规则、迁移策略、当前阶段实装变更。
 
 ---
@@ -336,7 +315,7 @@ erDiagram
 ### 8.3 Citation 元数据（无新表）
 
 - `messages.metadata.citations` 增加可选 `heading_path`、`chunk_kind`；RAG 召回路径与小文档已索引全量切片路径（`full_chunks`）统一使用 `[S#]`，未索引全文路径兼容 `[文件名 p.N]`；
-- 全局默认对话模型（`default_model`）持久化于本机 `data/provider_config.json`，MCP 外部连接器配置与逐工具信任策略持久化于本机 `data/mcp_config.json`，均不新增数据库表；外部工具调用与人工审批结果记录于 `messages.metadata.tools`（`source / server_name / display_name / approval`）。
+- 全局默认对话模型（`default_model`）持久化于本机 `data/provider_config.json`，Embedding/OCR 运行时热配置持久化于本机 `data/runtime_services.json`，MCP 外部连接器配置与逐工具信任策略持久化于本机 `data/mcp_config.json`（密钥文件写入时在 POSIX 下执行 `chmod 0600`），均不新增数据库表；外部工具调用与人工审批结果记录于 `messages.metadata.tools`（`source / server_name / display_name / approval`）；`artifacts.citations` 复用与 `messages.metadata.citations` 相同的引用快照结构。
 - 引用由服务端按上下文编号生成并校验，不接受模型自报的 file_id；
 - Word/Excel 无真实页码（`page_no = 1`），以 `heading_path` 作为可核对定位。
 

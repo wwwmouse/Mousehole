@@ -39,12 +39,12 @@ MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPME
 
 1. 失败不得伪装成功：解析失败、模型失败、保存失败必须显式失败并留痕。
 2. 不得静默跳过文件或错误；不支持的格式必须给明确错误。
-3. Conversation 不得承载执行记录或成果；Artifact 独立保存，新版本不覆盖历史。
+3. Conversation 不得替代成果存储；Artifact 独立保存，新版本不覆盖历史。
 4. 文件只存一份：存储与引用分离，上传到 Library ≠ 所有 Task 可读。
 5. 可用上下文 ≠ 实际输入：禁止无预算地把文件全文拼进 Prompt。
 6. 前端不得直连数据库或模型供应商；所有业务规则在后端。
 7. API Key、完整文件内容、Prompt 全文不得写入日志；`.env`、`data/`、`storage/` 不入 Git。
-8. Execution 状态只能由 Execution Service 修改，前端只读。
+8. 后台任务（OCR Job / 知识库 IndexJob）状态与租约只能由对应后端 Service / 队列模块修改，前端只读。
 9. 模型可调用的工具（含通过 MCP Client 接入的外部工具）必须走统一工具白名单（`ToolRegistry` allowlist）执行，禁止任意文件系统访问、Shell 执行及未经人工确认的外部写操作（外部 MCP 工具仅显式 `readOnlyHint=true` 且非破坏性的默认直通，其余默认走对话内嵌人工审批卡片）；系统提示里的工具说明必须从工具注册表动态生成，不得硬编码。
 
 ## 5. 代码与工程约定
