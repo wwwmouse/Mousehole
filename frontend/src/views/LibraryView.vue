@@ -5,13 +5,16 @@ import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import FilePreviewModal from '@/components/FilePreviewModal.vue'
-import LoadingState from '@/components/LoadingState.vue'
+import LibrarySearchPanel from '@/components/library/LibrarySearchPanel.vue'
 import Modal from '@/components/Modal.vue'
 import UrlImportModal from '@/components/UrlImportModal.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiSelect, { type UiSelectOption } from '@/components/ui/UiSelect.vue'
+import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import UiTable, { type UiTableColumn } from '@/components/ui/UiTable.vue'
+import UiTooltip from '@/components/ui/UiTooltip.vue'
 import { deleteFile, listFiles, searchLibrary, updateTaskFile, uploadFile, createTask } from '@/api/endpoints'
 import type { FileItem, LibrarySearchItem, LibrarySearchResult } from '@/api/types'
 import { useAppStore } from '@/stores/app'
@@ -70,6 +73,17 @@ const conflictFile = ref<string | null>(null)
 const conflictRefs = ref<ReferenceInfo[]>([])
 
 let searchTimer: number | undefined
+
+const typeFilterOptions: UiSelectOption[] = [
+  { value: '', label: '全部格式' },
+  { value: 'pdf', label: 'PDF' },
+  { value: 'docx', label: 'Word' },
+  { value: 'xlsx', label: 'Excel' },
+  { value: 'md', label: 'Markdown' },
+  { value: 'txt', label: 'TXT' },
+  { value: 'json', label: 'JSON' },
+  { value: 'csv', label: 'CSV' },
+]
 
 const columns: UiTableColumn[] = [
   { key: 'filename', label: '文件名', sortable: true },
@@ -329,9 +343,11 @@ onBeforeUnmount(() => {
         <p class="index-head__desc">全工作空间共享的原始资料，重复文件自动去重，支持拖放上传、自动解析与切片治理。</p>
       </div>
       <div class="index-head__actions">
-        <UiButton variant="ghost" size="sm" icon-only title="刷新" @click="load">
-          <AppIcon name="refresh" :size="15" />
-        </UiButton>
+        <UiTooltip content="刷新">
+          <UiButton variant="ghost" size="sm" icon-only aria-label="刷新" @click="load">
+            <AppIcon name="refresh" :size="15" />
+          </UiButton>
+        </UiTooltip>
         <UiButton variant="secondary" size="sm" @click="urlImportOpen = true">
           <AppIcon name="globe" :size="14" />
           导入网页
@@ -382,16 +398,12 @@ onBeforeUnmount(() => {
         />
       </div>
 
-      <select v-model="typeFilter" class="select select--compact" aria-label="按格式筛选">
-        <option value="">全部格式</option>
-        <option value="pdf">PDF</option>
-        <option value="docx">Word</option>
-        <option value="xlsx">Excel</option>
-        <option value="md">Markdown</option>
-        <option value="txt">TXT</option>
-        <option value="json">JSON</option>
-        <option value="csv">CSV</option>
-      </select>
+      <UiSelect
+        v-model="typeFilter"
+        :options="typeFilterOptions"
+        compact
+        aria-label="按格式筛选"
+      />
 
       <span class="index-bar__count num">{{ visibleFiles.length }} 个文件</span>
 
@@ -417,72 +429,18 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <template v-if="searchMode === 'content'">
-      <LoadingState v-if="contentSearching" label="正在跨资料库检索…" />
-      <div v-else-if="contentError" class="panel panel--error">
-        <AppIcon name="alert" :size="16" />
-        <div>
-          <p class="panel--error__title">全局检索失败</p>
-          <p class="panel--error__desc">{{ contentError }}</p>
-        </div>
-        <UiButton variant="ghost" size="sm" @click="runContentSearch">重试</UiButton>
-      </div>
-      <div v-else-if="contentResults" style="display:flex;flex-direction:column;gap:12px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-          <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-muted);">
-            <span>命中 <strong class="num">{{ contentResults.total }}</strong> 个片段</span>
-            <UiBadge :tone="contentResults.mode === 'hybrid' ? 'success' : 'accent'">
-              {{ contentResults.mode === 'hybrid' ? '混合召回' : '词法降级' }}
-            </UiBadge>
-            <span v-if="contentResults.degraded_reason">{{ contentResults.degraded_reason }}</span>
-          </div>
-          <UiButton
-            v-if="contentResults.items.length"
-            variant="primary"
-            size="sm"
-            :loading="creatingTaskFromHits"
-            @click="createTaskWithHits"
-          >
-            带命中文件新建任务
-          </UiButton>
-        </div>
-        <UiEmpty
-          v-if="contentResults.items.length === 0"
-          icon="search"
-          title="没有命中相关片段"
-          description="请尝试换一个关键词，或确认资料已完成知识库索引。"
-        />
-        <div v-else class="vault-grid" style="grid-template-columns:1fr;">
-          <article
-            v-for="hit in contentResults.items"
-            :key="hit.chunk_id"
-            class="vault-card"
-            @click="openSearchHit(hit)"
-          >
-            <div class="vault-card__top">
-              <strong class="cell-file__name">{{ hit.filename }}</strong>
-              <UiBadge tone="neutral" mono>
-                p.{{ hit.page_start }}{{ hit.page_end > hit.page_start ? `-${hit.page_end}` : '' }}
-              </UiBadge>
-            </div>
-            <p v-if="hit.heading_path" style="margin:0;font-size:12px;color:var(--text-muted);">
-              {{ hit.heading_path }}
-            </p>
-            <p style="margin:4px 0 0;font-size:13px;line-height:1.6;white-space:pre-wrap;">
-              {{ hit.snippet }}
-            </p>
-          </article>
-        </div>
-      </div>
-      <UiEmpty
-        v-else
-        icon="search"
-        title="免建任务，直接搜全部资料内容"
-        description="输入关键词后按 Enter，即可跨文档定位原文页码与切片，并支持一键带命中文件开新任务。"
-      />
-    </template>
+    <LibrarySearchPanel
+      v-if="searchMode === 'content'"
+      :results="contentResults"
+      :searching="contentSearching"
+      :error="contentError"
+      :creating-task="creatingTaskFromHits"
+      @retry="runContentSearch"
+      @open-hit="openSearchHit"
+      @create-task="createTaskWithHits"
+    />
 
-    <LoadingState v-else-if="loading" label="正在加载资料库…" />
+    <UiSkeleton v-else-if="loading" variant="list" :rows="6" />
 
     <div v-else-if="loadError" class="panel panel--error">
       <AppIcon name="alert" :size="16" />

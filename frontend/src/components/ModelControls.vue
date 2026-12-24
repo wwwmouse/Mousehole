@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
 import ParticleSlider from '@/components/ParticleSlider.vue'
+import UiSelect, { type UiSelectOption } from '@/components/ui/UiSelect.vue'
 import { updateTask, updateWorkspace } from '@/api/endpoints'
 import type { ModelInfo, Task } from '@/api/types'
 import { useAppStore } from '@/stores/app'
@@ -40,6 +41,19 @@ const modelLabel = computed(() => {
   const [, model] = modelValue.value.split('::')
   return model || defaultModelHint.value
 })
+
+const modelOptions = computed<UiSelectOption[]>(() => [
+  {
+    value: '',
+    label: app.defaultModel?.model
+      ? `跟随默认（${app.defaultModel.provider} / ${app.defaultModel.model}）`
+      : '跟随工作空间默认',
+  },
+  ...props.models.map((item) => ({
+    value: `${item.provider}::${item.model}`,
+    label: `${item.provider} / ${item.model}`,
+  })),
+])
 
 const effectiveProvider = computed(() => {
   const [provider] = modelValue.value.split('::')
@@ -172,18 +186,12 @@ onBeforeUnmount(() => {
 
       <label class="field">
         <span class="field__label">模型</span>
-        <select v-model="modelValue" class="select" @change="onModelChange">
-          <option value="">
-            {{ app.defaultModel?.model ? `跟随默认（${app.defaultModel.provider} / ${app.defaultModel.model}）` : '跟随工作空间默认' }}
-          </option>
-          <option
-            v-for="item in models"
-            :key="`${item.provider}::${item.model}`"
-            :value="`${item.provider}::${item.model}`"
-          >
-            {{ item.provider }} / {{ item.model }}
-          </option>
-        </select>
+        <UiSelect
+          v-model="modelValue"
+          :options="modelOptions"
+          aria-label="选择模型"
+          @change="onModelChange"
+        />
       </label>
 
       <ParticleSlider

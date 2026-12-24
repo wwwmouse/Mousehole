@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
+import UiTooltip from '@/components/ui/UiTooltip.vue'
 import { listFiles } from '@/api/endpoints'
 import type { IndexJob } from '@/api/types'
 import { indexStatusLabel, useKnowledgeStore } from '@/stores/knowledge'
@@ -96,20 +97,22 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="rootRef" class="activity">
-    <button
-      type="button"
-      class="activity__trigger"
-      :class="{ 'activity__trigger--active': knowledge.hasActive }"
-      :aria-expanded="open"
-      aria-haspopup="dialog"
-      title="后台任务中心"
-      @click="toggle"
-    >
-      <AppIcon name="activity" :size="14" />
-      <span v-if="knowledge.hasActive" class="activity__count num">
-        {{ knowledge.activeCount }}
-      </span>
-    </button>
+    <UiTooltip content="后台任务中心" side="bottom" :disabled="open">
+      <button
+        type="button"
+        class="activity__trigger"
+        :class="{ 'activity__trigger--active': knowledge.hasActive }"
+        :aria-expanded="open"
+        aria-haspopup="dialog"
+        aria-label="后台任务中心"
+        @click="toggle"
+      >
+        <AppIcon name="activity" :size="14" />
+        <span v-if="knowledge.hasActive" class="activity__count num">
+          {{ knowledge.activeCount }}
+        </span>
+      </button>
+    </UiTooltip>
 
     <Transition name="pop">
       <div v-if="open" class="activity__popover" role="dialog" aria-label="后台任务中心">

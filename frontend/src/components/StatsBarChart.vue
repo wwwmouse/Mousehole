@@ -1,13 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+export interface StatsBarDetail {
+  dateLabel: string
+  primary: string
+  secondary?: string
+  tag?: string
+}
+
 const props = withDefaults(
   defineProps<{
     values: number[]
     labels: string[]
     format?: (value: number) => string
+    details?: StatsBarDetail[]
   }>(),
-  { format: (value: number) => String(value) },
+  {
+    format: (value: number) => String(value),
+    details: undefined,
+  },
 )
 
 function niceCeiling(value: number): number {
@@ -35,6 +46,22 @@ function barHeight(value: number): string {
 function isPeak(value: number): boolean {
   return maxRaw.value > 0 && value === maxRaw.value
 }
+
+function detailFor(index: number, value: number): StatsBarDetail {
+  const provided = props.details?.[index]
+  if (provided) return provided
+  return {
+    dateLabel: props.labels[index] ?? '',
+    primary: props.format(value),
+    tag: isPeak(value) ? '峰值' : undefined,
+  }
+}
+
+function alignClass(index: number): string {
+  if (index === 0) return 'bar-chart__tooltip--start'
+  if (index === props.values.length - 1) return 'bar-chart__tooltip--end'
+  return ''
+}
 </script>
 
 <template>
@@ -58,9 +85,34 @@ function isPeak(value: number): boolean {
           class="bar-chart__item"
           tabindex="0"
         >
-          <span class="bar-chart__tooltip num">
-            {{ labels[index] }} · {{ format(value) }}
-          </span>
+          <div
+            class="bar-chart__tooltip"
+            :class="alignClass(index)"
+            role="tooltip"
+          >
+            <div class="bar-tip__head">
+              <span class="bar-tip__date">{{ detailFor(index, value).dateLabel }}</span>
+              <span
+                v-if="detailFor(index, value).tag"
+                class="bar-tip__tag"
+                :class="{ 'bar-tip__tag--peak': detailFor(index, value).tag === '峰值' }"
+              >
+                {{ detailFor(index, value).tag }}
+              </span>
+            </div>
+            <div class="bar-tip__main">
+              <span
+                class="bar-tip__dot"
+                :class="{ 'bar-tip__dot--peak': isPeak(value) }"
+                aria-hidden="true"
+              />
+              <strong class="bar-tip__value num">{{ detailFor(index, value).primary }}</strong>
+            </div>
+            <p v-if="detailFor(index, value).secondary" class="bar-tip__sub">
+              {{ detailFor(index, value).secondary }}
+            </p>
+          </div>
+
           <div class="bar-chart__track">
             <div
               class="bar-chart__bar"
@@ -135,35 +187,81 @@ function isPeak(value: number): boolean {
   height: 100%;
   border-radius: var(--radius-sm);
   outline: none;
+  cursor: default;
   transition: background-color var(--dur-1) var(--ease-soft);
 }
 
-.bar-chart__item:hover {
+.bar-chart__item:hover,
+.bar-chart__item:focus-visible {
   background: var(--bg-subtle);
+}
+
+/* Spotlight focus: gently dim sibling bars when inspecting one column */
+.bar-chart__bars:hover .bar-chart__item:not(:hover) .bar-chart__bar {
+  opacity: 0.48;
 }
 
 .bar-chart__tooltip {
   position: absolute;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 10px);
   left: 50%;
   z-index: var(--z-popover);
-  padding: 5px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 148px;
+  padding: 10px 12px;
   border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius);
   background: var(--bg-elevated);
   color: var(--text);
-  font-size: 11.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-md), var(--surface-edge);
   opacity: 0;
   visibility: hidden;
-  transform: translate(-50%, 6px) scale(0.95);
+  transform: translate(-50%, 6px) scale(0.96);
+  transform-origin: bottom center;
   transition:
-    opacity 160ms var(--ease-out),
-    transform 210ms var(--ease-spring),
-    visibility 160ms;
+    opacity 150ms var(--ease-out),
+    transform 200ms var(--ease-spring),
+    visibility 150ms;
   pointer-events: none;
+  white-space: nowrap;
+}
+
+.bar-chart__tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  border-right: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule-strong);
+  background: var(--bg-elevated);
+  transform: translate(-50%, -4.5px) rotate(45deg);
+}
+
+.bar-chart__tooltip--start {
+  left: 0;
+  transform: translate(0, 6px) scale(0.96);
+  transform-origin: bottom left;
+}
+
+.bar-chart__tooltip--start::after {
+  left: 24px;
+}
+
+.bar-chart__tooltip--end {
+  left: auto;
+  right: 0;
+  transform: translate(0, 6px) scale(0.96);
+  transform-origin: bottom right;
+}
+
+.bar-chart__tooltip--end::after {
+  left: auto;
+  right: 20px;
+  transform: translate(0, -4.5px) rotate(45deg);
 }
 
 .bar-chart__item:hover .bar-chart__tooltip,
@@ -171,6 +269,79 @@ function isPeak(value: number): boolean {
   opacity: 1;
   visibility: visible;
   transform: translate(-50%, 0) scale(1);
+}
+
+.bar-chart__item:hover .bar-chart__tooltip--start,
+.bar-chart__item:focus-visible .bar-chart__tooltip--start,
+.bar-chart__item:hover .bar-chart__tooltip--end,
+.bar-chart__item:focus-visible .bar-chart__tooltip--end {
+  transform: translate(0, 0) scale(1);
+}
+
+.bar-tip__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bar-tip__date {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.bar-tip__tag {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.bar-tip__tag--peak {
+  border-color: var(--tone-violet-border);
+  background: var(--tone-violet-soft);
+  color: var(--tone-violet);
+}
+
+.bar-tip__main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.bar-tip__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.bar-tip__dot--peak {
+  background: linear-gradient(135deg, var(--accent), var(--tone-violet));
+}
+
+.bar-tip__value {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.bar-tip__sub {
+  margin: 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--rule);
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .bar-chart__track {
@@ -190,8 +361,8 @@ function isPeak(value: number): boolean {
   border-radius: 7px 7px 2px 2px;
   background: linear-gradient(
     180deg,
-    rgba(var(--accent-rgb), 0.42) 0%,
-    rgba(var(--accent-rgb), 0.18) 100%
+    rgba(var(--accent-rgb), 0.44) 0%,
+    rgba(var(--accent-rgb), 0.16) 100%
   );
   transform-origin: bottom center;
   animation: bar-grow 520ms var(--ease-spring) both;
@@ -199,6 +370,7 @@ function isPeak(value: number): boolean {
   transition:
     height 340ms var(--ease-out),
     background 160ms var(--ease-soft),
+    opacity 160ms var(--ease-soft),
     transform 180ms var(--ease-spring),
     box-shadow 180ms var(--ease-soft);
 }
@@ -208,9 +380,11 @@ function isPeak(value: number): boolean {
   box-shadow: 0 6px 18px -6px rgba(var(--accent-rgb), 0.55);
 }
 
-.bar-chart__item:hover .bar-chart__bar {
+.bar-chart__item:hover .bar-chart__bar,
+.bar-chart__item:focus-visible .bar-chart__bar {
   background: linear-gradient(180deg, var(--accent-hover) 0%, var(--accent) 100%);
   transform: scaleX(1.06);
+  box-shadow: 0 8px 20px -6px rgba(var(--accent-rgb), 0.48);
 }
 
 .bar-chart__label {
@@ -221,6 +395,13 @@ function isPeak(value: number): boolean {
   color: var(--text-muted);
   text-align: center;
   white-space: nowrap;
+  transition: color var(--dur-1) var(--ease-soft);
+}
+
+.bar-chart__item:hover .bar-chart__label,
+.bar-chart__item:focus-visible .bar-chart__label {
+  color: var(--text);
+  font-weight: 600;
 }
 
 @keyframes bar-grow {

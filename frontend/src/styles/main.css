@@ -129,6 +129,7 @@ html[data-theme='light'] {
   --z-popover: 100;
   --z-modal: 200;
   --z-toast: 300;
+  --z-floating: 400;
 
   /* ---- typography (3-voice editorial + precision system) ------------------ */
   --font-sans: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC',
@@ -963,5 +964,283 @@ html[data-theme='dark'] .textarea {
     padding: 16px 0 !important;
     font-size: 11pt !important;
     line-height: 1.6 !important;
+  }
+
+  .md-code-block,
+  pre.md-code,
+  .md-math-block {
+    background: #f8fafc !important;
+    color: #111827 !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+  }
+
+  .md-code-head {
+    background: #f1f5f9 !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+  }
+
+  .md-code-lang {
+    color: #334155 !important;
+  }
+
+  pre.md-code code,
+  .md-code-block .hljs,
+  .md-code-block [class^='hljs-'],
+  .md-code-block [class*=' hljs-'] {
+    color: #1e293b !important;
+    background: transparent !important;
+  }
+
+  .katex,
+  .katex * {
+    color: #111827 !important;
+  }
+}
+
+/* ==========================================================================
+   Atelier Headless Primitives (reka-ui Portals & Skeleton)
+   ========================================================================== */
+
+.ui-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 11px 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition:
+    border-color var(--dur-1) var(--ease-soft),
+    background-color var(--dur-1) var(--ease-soft),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+
+.ui-select-trigger:hover:not([data-disabled]) {
+  border-color: var(--rule-hi);
+}
+
+.ui-select-trigger:focus-visible,
+.ui-select-trigger[data-state='open'] {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.ui-select-trigger[data-disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ui-select-trigger--compact {
+  width: auto;
+  min-width: 112px;
+  height: 31px;
+  padding: 0 9px 0 10px;
+  font-size: var(--text-xs);
+}
+
+.ui-select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-select-trigger[data-placeholder] .ui-select-value {
+  color: var(--text-faint);
+}
+
+.ui-select-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform var(--dur-1) var(--ease-soft);
+}
+
+.ui-select-trigger[data-state='open'] .ui-select-icon {
+  transform: rotate(180deg);
+}
+
+.ui-select-content {
+  z-index: var(--z-floating);
+  min-width: var(--reka-select-trigger-width);
+  max-width: min(360px, 92vw);
+  max-height: var(--reka-select-content-available-height, 300px);
+  overflow: hidden;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow-md), var(--surface-edge);
+  transform-origin: var(--reka-select-content-transform-origin);
+  animation: ui-pop-in 150ms var(--ease-out);
+}
+
+.ui-select-viewport {
+  padding: 5px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.ui-select-label {
+  padding: 6px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-faint);
+  letter-spacing: 0.04em;
+}
+
+.ui-select-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-xs);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  transition:
+    background-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft);
+}
+
+.ui-select-item[data-highlighted] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.ui-select-item[data-state='checked'] {
+  color: var(--accent);
+  font-weight: 500;
+  background: var(--accent-soft);
+}
+
+.ui-select-item[data-disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-select-item__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-select-item__indicator {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.ui-tooltip-content {
+  z-index: var(--z-floating);
+  max-width: 260px;
+  padding: 5px 9px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  box-shadow: var(--shadow-sm);
+  animation: ui-pop-in 120ms var(--ease-out);
+  pointer-events: none;
+}
+
+.ui-tooltip-arrow {
+  fill: var(--bg-elevated);
+}
+
+.ui-popover-content {
+  z-index: var(--z-floating);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow-md), var(--surface-edge);
+  transform-origin: var(--reka-popover-content-transform-origin);
+  animation: ui-pop-in 150ms var(--ease-out);
+}
+
+@keyframes ui-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ui-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ui-skeleton--card {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.ui-skeleton__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
+}
+
+.ui-skeleton__card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--bg-paper);
+}
+
+.ui-skeleton__bar {
+  display: block;
+  border-radius: var(--radius-xs);
+  background: linear-gradient(
+    90deg,
+    var(--bg-subtle) 25%,
+    var(--bg-hover) 50%,
+    var(--bg-subtle) 75%
+  );
+  background-size: 220% 100%;
+  animation: ui-shimmer 1.45s var(--ease-soft) infinite;
+}
+
+@keyframes ui-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
   }
 }

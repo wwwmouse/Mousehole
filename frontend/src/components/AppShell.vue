@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ActivityCenter from '@/components/ActivityCenter.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
+import UiTooltip from '@/components/ui/UiTooltip.vue'
 import { createTask } from '@/api/endpoints'
 import { useAppStore } from '@/stores/app'
 
@@ -155,76 +156,89 @@ onBeforeUnmount(() => {
             <span class="brand-name font-display">mousehole</span>
           </span>
         </RouterLink>
-        <button
-          type="button"
-          class="sidebar-collapse"
-          :aria-label="effectiveCollapsed ? '展开侧边栏' : '折叠侧边栏'"
-          :title="effectiveCollapsed ? '展开侧边栏' : '折叠侧边栏'"
-          @click="handleSidebarToggle"
-        >
-          <AppIcon name="panel" :size="15" />
-        </button>
+        <UiTooltip :content="effectiveCollapsed ? '展开侧边栏' : '收起侧边栏'" side="right">
+          <button
+            type="button"
+            class="sidebar-collapse"
+            :aria-label="effectiveCollapsed ? '展开侧边栏' : '收起侧边栏'"
+            @click="handleSidebarToggle"
+          >
+            <AppIcon name="panel" :size="15" />
+          </button>
+        </UiTooltip>
       </div>
 
       <nav class="sidebar-nav" aria-label="主导航">
-        <button
-          type="button"
-          class="sidebar-quick-btn"
-          :disabled="quickCreating"
-          :title="effectiveCollapsed ? '新建任务' : undefined"
-          @click="createQuickTask"
-        >
-          <AppIcon name="plus" :size="16" />
-          <span class="sidebar-quick-btn__label">{{ quickCreating ? '创建中…' : '新建任务' }}</span>
-        </button>
+        <UiTooltip content="新建任务" side="right" :disabled="!effectiveCollapsed">
+          <button
+            type="button"
+            class="sidebar-quick-btn"
+            :disabled="quickCreating"
+            @click="createQuickTask"
+          >
+            <AppIcon name="plus" :size="16" />
+            <span class="sidebar-quick-btn__label">{{ quickCreating ? '创建中…' : '新建任务' }}</span>
+          </button>
+        </UiTooltip>
 
         <div class="nav-group">
           <div class="nav-group__label">工作台</div>
-          <RouterLink
+          <UiTooltip
             v-for="item in workNav"
             :key="item.to"
-            :to="item.to"
-            class="nav-item"
-            :class="[
-              { 'nav-item--active': isActive(item) },
-              item.tone ? `nav-item--${item.tone}` : '',
-            ]"
-            :title="effectiveCollapsed ? item.label : undefined"
+            :content="item.label"
+            side="right"
+            :disabled="!effectiveCollapsed"
           >
-            <span class="nav-item__icon"><AppIcon :name="item.icon" :size="18" /></span>
-            <span class="nav-item__label">{{ item.label }}</span>
-          </RouterLink>
+            <RouterLink
+              :to="item.to"
+              class="nav-item"
+              :class="[
+                { 'nav-item--active': isActive(item) },
+                item.tone ? `nav-item--${item.tone}` : '',
+              ]"
+            >
+              <span class="nav-item__icon"><AppIcon :name="item.icon" :size="18" /></span>
+              <span class="nav-item__label">{{ item.label }}</span>
+            </RouterLink>
+          </UiTooltip>
         </div>
 
         <div class="nav-group">
           <div class="nav-group__label">知识资产</div>
-          <RouterLink
+          <UiTooltip
             v-for="item in assetNav"
             :key="item.to"
-            :to="item.to"
-            class="nav-item"
-            :class="[
-              { 'nav-item--active': isActive(item) },
-              item.tone ? `nav-item--${item.tone}` : '',
-            ]"
-            :title="effectiveCollapsed ? item.label : undefined"
+            :content="item.label"
+            side="right"
+            :disabled="!effectiveCollapsed"
           >
-            <span class="nav-item__icon"><AppIcon :name="item.icon" :size="18" /></span>
-            <span class="nav-item__label">{{ item.label }}</span>
-          </RouterLink>
+            <RouterLink
+              :to="item.to"
+              class="nav-item"
+              :class="[
+                { 'nav-item--active': isActive(item) },
+                item.tone ? `nav-item--${item.tone}` : '',
+              ]"
+            >
+              <span class="nav-item__icon"><AppIcon :name="item.icon" :size="18" /></span>
+              <span class="nav-item__label">{{ item.label }}</span>
+            </RouterLink>
+          </UiTooltip>
         </div>
       </nav>
 
       <div class="sidebar-footer">
-        <RouterLink
-          to="/settings"
-          class="nav-item"
-          :class="{ 'nav-item--active': route.path.startsWith('/settings') }"
-          :title="effectiveCollapsed ? '设置' : undefined"
-        >
-          <span class="nav-item__icon"><AppIcon :name=" 'settings' " :size="18" /></span>
-          <span class="nav-item__label">设置</span>
-        </RouterLink>
+        <UiTooltip content="设置" side="right" :disabled="!effectiveCollapsed">
+          <RouterLink
+            to="/settings"
+            class="nav-item"
+            :class="{ 'nav-item--active': route.path.startsWith('/settings') }"
+          >
+            <span class="nav-item__icon"><AppIcon name="settings" :size="18" /></span>
+            <span class="nav-item__label">设置</span>
+          </RouterLink>
+        </UiTooltip>
 
         <div ref="workspaceRef" class="ws-box">
           <Transition name="pop">
@@ -249,16 +263,17 @@ onBeforeUnmount(() => {
             </div>
           </Transition>
 
-          <button
-            type="button"
-            class="ws-chip"
-            :aria-expanded="workspaceOpen"
-            :title="workspaceLabel"
-            @click="workspaceOpen = !workspaceOpen"
-          >
-            <span class="ws-dot" :data-state="app.workspaceState" aria-hidden="true" />
-            <span class="ws-chip__name">{{ workspaceLabel }}</span>
-          </button>
+          <UiTooltip :content="workspaceLabel" side="right" :disabled="!effectiveCollapsed || workspaceOpen">
+            <button
+              type="button"
+              class="ws-chip"
+              :aria-expanded="workspaceOpen"
+              @click="workspaceOpen = !workspaceOpen"
+            >
+              <span class="ws-dot" :data-state="app.workspaceState" aria-hidden="true" />
+              <span class="ws-chip__name">{{ workspaceLabel }}</span>
+            </button>
+          </UiTooltip>
         </div>
       </div>
     </aside>
@@ -266,14 +281,16 @@ onBeforeUnmount(() => {
     <div class="app-main">
       <header v-if="!isTaskRoute" class="topbar">
         <div class="topbar-left">
-          <button
-            type="button"
-            class="topbar-toggle"
-            :aria-label="effectiveCollapsed ? '展开侧边栏' : '折叠侧边栏'"
-            @click="handleSidebarToggle"
-          >
-            <AppIcon name="panel" :size="15" />
-          </button>
+          <UiTooltip :content="effectiveCollapsed ? '展开侧边栏' : '收起侧边栏'" side="bottom">
+            <button
+              type="button"
+              class="topbar-toggle"
+              :aria-label="effectiveCollapsed ? '展开侧边栏' : '收起侧边栏'"
+              @click="handleSidebarToggle"
+            >
+              <AppIcon name="panel" :size="15" />
+            </button>
+          </UiTooltip>
           <nav class="topbar-crumbs" aria-label="位置">
             <span class="topbar-workspace">{{ workspaceLabel }}</span>
             <span class="topbar-sep" aria-hidden="true">/</span>
@@ -282,41 +299,46 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="topbar-right">
-          <button
-            type="button"
-            class="cmd-trigger"
-            title="打开命令面板 (Ctrl+K)"
-            @click="app.openCommandPalette()"
-          >
-            <AppIcon name="search" :size="13" />
-            <span class="cmd-trigger__text">搜索或快速跳转…</span>
-            <kbd class="cmd-trigger__kbd">Ctrl K</kbd>
-          </button>
+          <UiTooltip content="打开命令面板 (Ctrl+K)" side="bottom">
+            <button
+              type="button"
+              class="cmd-trigger"
+              @click="app.openCommandPalette()"
+            >
+              <AppIcon name="search" :size="13" />
+              <span class="cmd-trigger__text">搜索或快速跳转…</span>
+              <kbd class="cmd-trigger__kbd">Ctrl K</kbd>
+            </button>
+          </UiTooltip>
 
           <ActivityCenter />
 
-          <button
-            type="button"
-            class="theme-toggle"
-            :aria-label="app.theme === 'light' ? '切换到暗色主题' : '切换到浅色主题'"
-            :title="app.theme === 'light' ? '切换 Obsidian Slate 暗色' : '切换 Alabaster Studio 浅色'"
-            @click="app.toggleTheme()"
+          <UiTooltip
+            :content="app.theme === 'light' ? '切换到暗色主题' : '切换到浅色主题'"
+            side="bottom"
           >
-            <Transition name="theme-icon" mode="out-in">
-              <AppIcon
-                v-if="app.theme === 'light'"
-                key="moon"
-                name="moon"
-                :size="15"
-              />
-              <AppIcon
-                v-else
-                key="sun"
-                name="sun"
-                :size="15"
-              />
-            </Transition>
-          </button>
+            <button
+              type="button"
+              class="theme-toggle"
+              :aria-label="app.theme === 'light' ? '切换到暗色主题' : '切换到浅色主题'"
+              @click="app.toggleTheme()"
+            >
+              <Transition name="theme-icon" mode="out-in">
+                <AppIcon
+                  v-if="app.theme === 'light'"
+                  key="moon"
+                  name="moon"
+                  :size="15"
+                />
+                <AppIcon
+                  v-else
+                  key="sun"
+                  name="sun"
+                  :size="15"
+                />
+              </Transition>
+            </button>
+          </UiTooltip>
         </div>
       </header>
 

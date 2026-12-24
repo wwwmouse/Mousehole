@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import TaskArtifacts from '@/components/TaskArtifacts.vue'
 import UiField from '@/components/ui/UiField.vue'
+import UiSelect, { type UiSelectOption } from '@/components/ui/UiSelect.vue'
 import UiTabs from '@/components/ui/UiTabs.vue'
 import { useAppStore } from '@/stores/app'
 import type { CitationSelection, ModelInfo, Project, Task } from '@/api/types'
@@ -10,7 +12,7 @@ export type InspectorTab = 'artifacts' | 'settings'
 
 const app = useAppStore()
 
-defineProps<{
+const props = defineProps<{
   activeTab: InspectorTab
   task: Task
   project: Project | null
@@ -47,6 +49,24 @@ const tabs = [
 function modelKey(provider: string, model: string): string {
   return `${provider}::${model}`
 }
+
+const projectOptions = computed<UiSelectOption[]>(() => [
+  { value: '', label: '选择要绑定的项目…' },
+  ...props.allProjects.map((item) => ({ value: item.id, label: item.name })),
+])
+
+const modelOptions = computed<UiSelectOption[]>(() => [
+  {
+    value: '',
+    label: app.defaultModel?.model
+      ? `跟随默认（${app.defaultModel.provider} / ${app.defaultModel.model}）`
+      : '跟随工作空间默认',
+  },
+  ...props.models.map((item) => ({
+    value: modelKey(item.provider, item.model),
+    label: `${item.provider} / ${item.model}`,
+  })),
+])
 </script>
 
 <template>
@@ -82,17 +102,14 @@ function modelKey(provider: string, model: string): string {
           </template>
           <template v-else>
             <div class="setting-inline">
-              <select
-                :value="bindingProjectId"
-                class="select"
+              <UiSelect
+                :model-value="bindingProjectId"
+                :options="projectOptions"
+                placeholder="选择要绑定的项目…"
+                aria-label="选择要绑定的项目"
                 :disabled="binding"
-                @change="emit('update:bindingProjectId', ($event.target as HTMLSelectElement).value)"
-              >
-                <option value="">选择要绑定的项目…</option>
-                <option v-for="item in allProjects" :key="item.id" :value="item.id">
-                  {{ item.name }}
-                </option>
-              </select>
+                @update:model-value="emit('update:bindingProjectId', $event)"
+              />
               <button
                 type="button"
                 class="btn btn--primary btn--sm"
@@ -110,26 +127,16 @@ function modelKey(provider: string, model: string): string {
         <section class="setting-block">
           <h3 class="setting-block__title">默认模型</h3>
           <UiField label="模型选择" hint="修改后对本任务后续对话生效。">
-            <select
-              :value="selectedModel"
-              class="select"
+            <UiSelect
+              :model-value="selectedModel"
+              :options="modelOptions"
+              aria-label="模型选择"
               :disabled="modelSaving || models.length === 0"
-              @change="
-                emit('update:selectedModel', ($event.target as HTMLSelectElement).value);
+              @update:model-value="
+                emit('update:selectedModel', $event);
                 emit('change-model')
               "
-            >
-              <option value="">
-                {{ app.defaultModel?.model ? `跟随默认（${app.defaultModel.provider} / ${app.defaultModel.model}）` : '跟随工作空间默认' }}
-              </option>
-              <option
-                v-for="item in models"
-                :key="modelKey(item.provider, item.model)"
-                :value="modelKey(item.provider, item.model)"
-              >
-                {{ item.provider }} / {{ item.model }}
-              </option>
-            </select>
+            />
           </UiField>
         </section>
 

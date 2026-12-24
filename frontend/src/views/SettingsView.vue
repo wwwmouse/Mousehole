@@ -1,23 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 
-import AppIcon from '@/components/AppIcon.vue'
-import LoadingState from '@/components/LoadingState.vue'
+import DiagnosticsSection from '@/components/settings/DiagnosticsSection.vue'
+import ProviderSettingsSection from '@/components/settings/ProviderSettingsSection.vue'
+import RuntimeServicesSection from '@/components/settings/RuntimeServicesSection.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
+import UiSelect, { type UiSelectOption } from '@/components/ui/UiSelect.vue'
 import pkg from '../../package.json'
 import {
-  createProvider,
-  deleteProvider,
   getRuntimeServices,
   getSystemDiagnostics,
   listModels,
   listProviders,
   listProviderTemplates,
   setDefaultModel,
-  testProvider,
-  updateProvider,
   updateRuntimeServices,
   updateWorkspace,
 } from '@/api/endpoints'
@@ -25,8 +23,6 @@ import type {
   ModelInfo,
   Provider,
   ProviderTemplate,
-  ProviderTestResult,
-  ProviderUpdate,
   RuntimeServicesConfig,
   SystemDiagnostics,
 } from '@/api/types'
@@ -50,24 +46,11 @@ const savingDefaults = ref(false)
 
 const providers = ref<Provider[]>([])
 const availableModels = ref<ModelInfo[]>([])
+const templates = ref<ProviderTemplate[]>([])
 const loadingProviders = ref(true)
 const providerError = ref<string | null>(null)
-const keyDraft = ref<Record<string, string>>({})
-const baseUrlDraft = ref<Record<string, string>>({})
-const savingProvider = ref<string | null>(null)
-const testingProvider = ref<string | null>(null)
-const testResults = ref<Record<string, ProviderTestResult | null>>({})
 const defaultModelDraft = ref('')
 const savingDefaultModel = ref(false)
-
-const templates = ref<ProviderTemplate[]>([])
-const newProviderName = ref('')
-const newProviderLabel = ref('')
-const newProviderBaseUrl = ref('')
-const newProviderKey = ref('')
-const newProviderModels = ref('')
-const creatingProvider = ref(false)
-const deletingProvider = ref<string | null>(null)
 
 const servicesConfig = ref<RuntimeServicesConfig | null>(null)
 const embProtocol = ref<'ollama' | 'openai'>('ollama')
@@ -93,6 +76,12 @@ const canSave = computed(() => {
   if (!workspace.value) return false
   return name.length > 0 && name !== workspace.value.name && !saving.value
 })
+const defaultModelOptions = computed<UiSelectOption[]>(() =>
+  availableModels.value.map((item) => ({
+    value: `${item.provider}::${item.model}`,
+    label: `${item.provider} / ${item.model}`,
+  })),
+)
 
 const sections: { id: SectionKey; label: string }[] = [
   { id: 'providers', label: '模型 Provider' },
@@ -116,6 +105,15 @@ watch(
     contextBudgetDraft.value =
       current?.context_budget_tokens != null ? String(current.context_budget_tokens) : ''
     saveError.value = null
+  },
+  { immediate: true },
+)
+
+watch(
+  () => app.defaultModel,
+  (def) => {
+    defaultModelDraft.value =
+      def?.provider && def?.model ? `${def.provider}::${def.model}` : ''
   },
   { immediate: true },
 )
@@ -197,10 +195,6 @@ async function loadProviders(): Promise<void> {
     providers.value = providerList
     availableModels.value = modelList
     templates.value = tplList
-    for (const provider of providers.value) {
-      baseUrlDraft.value[provider.name] = provider.base_url
-      if (!(provider.name in keyDraft.value)) keyDraft.value[provider.name] = ''
-    }
     const def = app.defaultModel
     defaultModelDraft.value =
       def?.provider && def?.model ? `${def.provider}::${def.model}` : ''
@@ -210,15 +204,6 @@ async function loadProviders(): Promise<void> {
     loadingProviders.value = false
   }
 }
-
-watch(
-  () => app.defaultModel,
-  (def) => {
-    defaultModelDraft.value =
-      def?.provider && def?.model ? `${def.provider}::${def.model}` : ''
-  },
-  { immediate: true },
-)
 
 async function saveGlobalDefaultModel(): Promise<void> {
   if (!defaultModelDraft.value || savingDefaultModel.value) return
@@ -233,105 +218,6 @@ async function saveGlobalDefaultModel(): Promise<void> {
     app.notifyError(error)
   } finally {
     savingDefaultModel.value = false
-  }
-}
-
-async function saveProvider(name: string): Promise<void> {
-  const provider = providers.value.find((item) => item.name === name)
-  if (!provider) return
-  const payload: ProviderUpdate = {}
-  const key = (keyDraft.value[name] ?? '').trim()
-  const baseUrl = (baseUrlDraft.value[name] ?? '').trim()
-  if (key) payload.api_key = key
-  if (baseUrl && baseUrl !== provider.base_url) payload.base_url = baseUrl
-  if (!payload.api_key && !payload.base_url) {
-    if (provider.configured) {
-      app.notify('info', '没有需要保存的修改')
-      return
-    }
-    payload.base_url = baseUrl || provider.base_url
-  }
-  savingProvider.value = name
-  try {
-    const updated = await updateProvider(name, payload)
-    keyDraft.value[name] = ''
-    app.notify(
-      updated.configured ? 'success' : 'info',
-      updated.configured ? `${name} 配置已保存` : `${name} 已保存，尚未填写 API Key`,
-    )
-    await loadProviders()
-  } catch (error) {
-    app.notifyError(error)
-  } finally {
-    savingProvider.value = null
-  }
-}
-
-async function runTest(name: string): Promise<void> {
-  testingProvider.value = name
-  testResults.value[name] = null
-  try {
-    const res = await testProvider(name)
-    testResults.value[name] = res
-    if (res.ok) await loadProviders()
-  } catch (error) {
-    testResults.value[name] = { ok: false, message: errorMessage(error) }
-  } finally {
-    testingProvider.value = null
-  }
-}
-
-async function applyTemplate(tpl: ProviderTemplate): Promise<void> {
-  newProviderName.value = tpl.name
-  newProviderLabel.value = tpl.label
-  newProviderBaseUrl.value = tpl.base_url
-  newProviderModels.value = tpl.models.join(', ')
-}
-
-async function handleCreateProvider(): Promise<void> {
-  const name = newProviderName.value.trim().toLowerCase()
-  const baseUrl = newProviderBaseUrl.value.trim()
-  if (!name || !baseUrl) {
-    app.notify('error', '请填写 Provider 标识与 Base URL')
-    return
-  }
-  creatingProvider.value = true
-  try {
-    const models = newProviderModels.value
-      .split(/[,，\n]/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-    await createProvider({
-      name,
-      label: newProviderLabel.value.trim() || name,
-      base_url: baseUrl,
-      api_key: newProviderKey.value.trim(),
-      models,
-    })
-    newProviderName.value = ''
-    newProviderLabel.value = ''
-    newProviderBaseUrl.value = ''
-    newProviderKey.value = ''
-    newProviderModels.value = ''
-    app.notify('success', `已添加自定义 Provider「${name}」`)
-    await loadProviders()
-  } catch (error) {
-    app.notifyError(error)
-  } finally {
-    creatingProvider.value = false
-  }
-}
-
-async function handleDeleteProvider(name: string): Promise<void> {
-  deletingProvider.value = name
-  try {
-    await deleteProvider(name)
-    app.notify('success', `已删除自定义 Provider「${name}」`)
-    await loadProviders()
-  } catch (error) {
-    app.notifyError(error)
-  } finally {
-    deletingProvider.value = null
   }
 }
 
@@ -429,7 +315,6 @@ onMounted(() => {
       </nav>
 
       <div class="settings-main">
-        <!-- Appearance Theme Switcher -->
         <section v-if="activeSection === 'appearance'" class="settings-section">
           <div class="section-intro">
             <h2 class="section-title">外观主题</h2>
@@ -485,261 +370,43 @@ onMounted(() => {
           </div>
         </section>
 
-        <!-- Providers -->
-        <section v-else-if="activeSection === 'providers'" class="settings-section">
-          <div class="section-intro">
-            <h2 class="section-title">模型供应商</h2>
-            <p class="section-desc">
-              API Key 仅保存在本机 <code>data/provider_config.json</code>，接口只返回掩码。
-            </p>
-          </div>
+        <ProviderSettingsSection
+          v-else-if="activeSection === 'providers'"
+          :providers="providers"
+          :templates="templates"
+          :loading="loadingProviders"
+          :error="providerError"
+          @reload="loadProviders"
+        />
 
-          <LoadingState v-if="loadingProviders" compact label="正在加载模型供应商…" />
+        <RuntimeServicesSection
+          v-else-if="activeSection === 'services'"
+          v-model:emb-protocol="embProtocol"
+          v-model:emb-base-url="embBaseUrl"
+          v-model:emb-model="embModel"
+          v-model:emb-api-key="embApiKey"
+          v-model:ocr-enabled="ocrEnabled"
+          v-model:ocr-base-url="ocrBaseUrl"
+          v-model:ocr-model="ocrModel"
+          v-model:ocr-api-key="ocrApiKey"
+          :services-config="servicesConfig"
+          :saving="savingServices"
+          :reindex-warning="reindexWarning"
+          @save="saveRuntimeServices"
+        />
 
-          <div v-else-if="providerError" class="panel panel--error">
-            <AppIcon name="alert" :size="16" />
-            <div>
-              <p class="panel--error__title">加载失败</p>
-              <p class="panel--error__desc">{{ providerError }}</p>
-            </div>
-            <UiButton variant="ghost" size="sm" @click="loadProviders">重试</UiButton>
-          </div>
+        <DiagnosticsSection
+          v-else-if="activeSection === 'diagnostics'"
+          :diagnostics="diagnostics"
+          :running="runningDiagnostics"
+          @run="runDiagnostics"
+        />
 
-          <div v-else class="provider-list">
-            <div v-for="provider in providers" :key="provider.name" class="provider-block">
-              <div class="provider-block__head">
-                <div class="provider-block__title">
-                  <strong>{{ provider.name }}</strong>
-                  <UiBadge :tone="provider.configured ? 'success' : 'neutral'" dot>
-                    {{ provider.configured ? '已配置' : '未配置' }}
-                  </UiBadge>
-                </div>
-                <span class="provider-block__models num">
-                  {{ provider.models.join(' · ') || '默认模型' }}
-                </span>
-              </div>
-
-              <div class="provider-grid">
-                <UiField label="Base URL">
-                  <input v-model="baseUrlDraft[provider.name]" type="text" class="input num" />
-                </UiField>
-                <UiField
-                  v-if="provider.kind !== 'ollama'"
-                  label="API Key"
-                  :hint="provider.masked_key ? `当前已保存：${provider.masked_key}` : '留空保持原值'"
-                >
-                  <input
-                    v-model="keyDraft[provider.name]"
-                    type="password"
-                    class="input num"
-                    placeholder="输入新 API Key…"
-                    autocomplete="off"
-                  />
-                </UiField>
-              </div>
-
-              <div class="provider-actions">
-                <UiButton
-                  variant="primary"
-                  size="sm"
-                  :loading="savingProvider === provider.name"
-                  @click="saveProvider(provider.name)"
-                >
-                  保存配置
-                </UiButton>
-                <UiButton
-                  variant="secondary"
-                  size="sm"
-                  :loading="testingProvider === provider.name"
-                  @click="runTest(provider.name)"
-                >
-                  测试连接
-                </UiButton>
-                <UiButton
-                  v-if="provider.is_builtin === false"
-                  variant="ghost"
-                  size="sm"
-                  :loading="deletingProvider === provider.name"
-                  @click="handleDeleteProvider(provider.name)"
-                >
-                  删除
-                </UiButton>
-                <span
-                  v-if="testResults[provider.name]"
-                  class="test-result"
-                  :class="testResults[provider.name]?.ok ? 'test-result--ok' : 'test-result--fail'"
-                >
-                  {{ testResults[provider.name]?.message }}
-                </span>
-              </div>
-            </div>
-
-            <div class="provider-block">
-              <div class="provider-block__head">
-                <div class="provider-block__title">
-                  <strong>添加自定义 OpenAI 兼容服务</strong>
-                  <UiBadge tone="neutral">模板快选</UiBadge>
-                </div>
-              </div>
-              <div v-if="templates.length" class="provider-actions" style="flex-wrap: wrap">
-                <UiButton
-                  v-for="tpl in templates"
-                  :key="tpl.name"
-                  variant="ghost"
-                  size="sm"
-                  @click="applyTemplate(tpl)"
-                >
-                  {{ tpl.label }}
-                </UiButton>
-              </div>
-              <div class="provider-grid">
-                <UiField label="标识（slug，如 siliconflow）">
-                  <input v-model="newProviderName" type="text" class="input num" placeholder="siliconflow" />
-                </UiField>
-                <UiField label="显示名称">
-                  <input v-model="newProviderLabel" type="text" class="input" placeholder="硅基流动" />
-                </UiField>
-                <UiField label="Base URL">
-                  <input v-model="newProviderBaseUrl" type="text" class="input num" placeholder="https://api.siliconflow.cn/v1" />
-                </UiField>
-                <UiField label="API Key（本地服务可留空）">
-                  <input v-model="newProviderKey" type="password" class="input num" placeholder="sk-..." autocomplete="off" />
-                </UiField>
-                <UiField label="模型列表（逗号分隔，可后测拉取）">
-                  <input v-model="newProviderModels" type="text" class="input num" placeholder="Qwen/Qwen2.5-72B-Instruct" />
-                </UiField>
-              </div>
-              <div class="provider-actions">
-                <UiButton variant="primary" size="sm" :loading="creatingProvider" @click="handleCreateProvider">
-                  添加 Provider
-                </UiButton>
-                <span class="section-desc">API Key 明文保存在本机 data/provider_config.json（POSIX 下 0600），请勿提交至仓库。</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Runtime Embedding & OCR Services -->
-        <section v-else-if="activeSection === 'services'" class="settings-section">
-          <div class="section-intro">
-            <h2 class="section-title">Embedding 与 OCR 运行时热配置</h2>
-            <p class="section-desc">
-              支持切换至云端 OpenAI 兼容 <code>/v1/embeddings</code>（例如硅基流动 <code>BAAI/bge-m3</code>）与云端视觉 OCR，免去本机常驻 Ollama，保存即刻生效（密钥仅存本机 <code>data/runtime_services.json</code>，POSIX 下 <code>0600</code>）。
-            </p>
-          </div>
-
-          <div v-if="reindexWarning" class="panel panel--error">
-            <AppIcon name="alert" :size="16" />
-            <div>
-              <p class="panel--error__title">需要重建索引</p>
-              <p class="panel--error__desc">{{ reindexWarning }}</p>
-            </div>
-          </div>
-
-          <div class="provider-list">
-            <div class="provider-block">
-              <div class="provider-block__head">
-                <div class="provider-block__title">
-                  <strong>Embedding 向量服务</strong>
-                  <UiBadge :tone="embProtocol === 'openai' ? 'accent' : 'neutral'" mono>
-                    {{ embProtocol }}
-                  </UiBadge>
-                </div>
-              </div>
-              <div class="provider-grid">
-                <UiField label="协议">
-                  <select v-model="embProtocol" class="input">
-                    <option value="ollama">Ollama 原生（/api/embed）</option>
-                    <option value="openai">OpenAI 兼容（/v1/embeddings）</option>
-                  </select>
-                </UiField>
-                <UiField label="Base URL">
-                  <input v-model="embBaseUrl" type="text" class="input num" placeholder="https://api.siliconflow.cn/v1" />
-                </UiField>
-                <UiField label="模型名">
-                  <input v-model="embModel" type="text" class="input num" placeholder="BAAI/bge-m3" />
-                </UiField>
-                <UiField
-                  label="API Key（OpenAI 协议必填）"
-                  :hint="servicesConfig?.embedding.masked_key ? `当前已保存：${servicesConfig.embedding.masked_key}` : '留空保持原值'"
-                >
-                  <input v-model="embApiKey" type="password" class="input num" placeholder="输入新 API Key…" autocomplete="off" />
-                </UiField>
-              </div>
-            </div>
-
-            <div class="provider-block">
-              <div class="provider-block__head">
-                <div class="provider-block__title">
-                  <strong>扫描件 OCR 视觉服务</strong>
-                  <UiBadge :tone="ocrEnabled ? 'success' : 'neutral'">
-                    {{ ocrEnabled ? '已启用' : '已关闭' }}
-                  </UiBadge>
-                </div>
-                <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
-                  <input v-model="ocrEnabled" type="checkbox" />
-                  启用扫描件 OCR
-                </label>
-              </div>
-              <div class="provider-grid">
-                <UiField label="Base URL（OpenAI 兼容 /v1）">
-                  <input v-model="ocrBaseUrl" type="text" class="input num" />
-                </UiField>
-                <UiField label="视觉模型名">
-                  <input v-model="ocrModel" type="text" class="input num" />
-                </UiField>
-                <UiField
-                  label="API Key"
-                  :hint="servicesConfig?.ocr.masked_key ? `当前已保存：${servicesConfig.ocr.masked_key}` : '留空保持原值'"
-                >
-                  <input v-model="ocrApiKey" type="password" class="input num" placeholder="输入新 API Key…" autocomplete="off" />
-                </UiField>
-              </div>
-            </div>
-          </div>
-
-          <div class="section-actions">
-            <UiButton variant="primary" size="sm" :loading="savingServices" @click="saveRuntimeServices">
-              保存热配置
-            </UiButton>
-          </div>
-        </section>
-
-        <!-- Diagnostics -->
-        <section v-else-if="activeSection === 'diagnostics'" class="settings-section">
-          <div class="section-intro">
-            <h2 class="section-title">系统健康检查</h2>
-            <p class="section-desc">一键探测数据库、默认模型、Embedding、OCR 与 MCP 连接器的可达性与延迟。</p>
-          </div>
-          <div class="section-actions">
-            <UiButton variant="primary" size="sm" :loading="runningDiagnostics" @click="runDiagnostics">
-              立即检测
-            </UiButton>
-          </div>
-          <div v-if="diagnostics" class="provider-list">
-            <div v-for="item in diagnostics.checks" :key="item.key" class="provider-block">
-              <div class="provider-block__head">
-                <div class="provider-block__title">
-                  <strong>{{ item.label }}</strong>
-                  <UiBadge
-                    :tone="item.status === 'ok' ? 'success' : item.status === 'error' ? 'danger' : item.status === 'warning' ? 'accent' : 'neutral'"
-                  >
-                    {{ item.status }}
-                  </UiBadge>
-                </div>
-                <span class="num section-desc">{{ item.latency_ms }} ms</span>
-              </div>
-              <p class="section-desc" style="margin:0">{{ item.message }}</p>
-            </div>
-          </div>
-        </section>
-
-        <!-- Defaults -->
         <section v-else-if="activeSection === 'defaults'" class="settings-section">
           <div class="section-intro">
             <h2 class="section-title">默认模型与参数</h2>
             <p class="section-desc">
-              当任务未单独指定模型、或选择「跟随工作空间默认」时，对话、后台执行与局部改写均使用此默认配置。
+              当任务未单独指定模型、或选择「跟随工作空间默认」时，对话与局部改写均使用此默认配置。
             </p>
           </div>
 
@@ -755,20 +422,13 @@ onMounted(() => {
               "
             >
               <div class="ws-form__row">
-                <select
+                <UiSelect
                   v-model="defaultModelDraft"
-                  class="select"
+                  :options="defaultModelOptions"
+                  placeholder="选择工作空间默认模型…"
+                  aria-label="工作空间默认模型"
                   :disabled="savingDefaultModel || availableModels.length === 0"
-                >
-                  <option value="" disabled>选择工作空间默认模型…</option>
-                  <option
-                    v-for="item in availableModels"
-                    :key="`${item.provider}::${item.model}`"
-                    :value="`${item.provider}::${item.model}`"
-                  >
-                    {{ item.provider }} / {{ item.model }}
-                  </option>
-                </select>
+                />
                 <UiButton
                   variant="primary"
                   size="sm"
@@ -801,7 +461,6 @@ onMounted(() => {
           </div>
         </section>
 
-        <!-- Workspace -->
         <section v-else-if="activeSection === 'workspace'" class="settings-section">
           <div class="section-intro">
             <h2 class="section-title">工作空间</h2>
@@ -831,11 +490,10 @@ onMounted(() => {
           </div>
         </section>
 
-        <!-- About -->
         <section v-else class="settings-section">
           <div class="section-intro">
             <h2 class="section-title">关于 mousehole</h2>
-            <p class="section-desc">面向个人用户的本地优先 AI 工作空间。</p>
+            <p class="section-desc">面向个人用户的轻量本地优先资料查询与文档交付工作台。</p>
           </div>
 
           <dl class="about-dl">
@@ -947,67 +605,6 @@ onMounted(() => {
   color: var(--text-muted);
 }
 
-.provider-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.provider-block {
-  padding: 18px 0;
-  border-bottom: 1px solid var(--rule);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.provider-block:first-child {
-  padding-top: 0;
-}
-
-.provider-block__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.provider-block__title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--text-base);
-  text-transform: capitalize;
-}
-
-.provider-block__models {
-  font-size: var(--text-xs);
-  color: var(--text-faint);
-}
-
-.provider-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.provider-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.test-result {
-  font-size: var(--text-xs);
-}
-
-.test-result--ok {
-  color: var(--success);
-}
-
-.test-result--fail {
-  color: var(--danger);
-}
-
 .defaults-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1029,6 +626,11 @@ onMounted(() => {
   display: flex;
   gap: 8px;
   align-items: center;
+}
+
+.section-actions {
+  display: flex;
+  gap: 8px;
 }
 
 .about-dl {

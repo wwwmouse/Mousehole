@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { Artifact } from '@/api/types'
+import UiSelect, { type UiSelectOption } from '@/components/ui/UiSelect.vue'
 import type { DiffLine } from '@/utils/diff'
 
-defineProps<{
+const props = defineProps<{
   versions: Artifact[]
   currentArtifactId: string | null
   baseId: string
@@ -15,6 +17,13 @@ const emit = defineEmits<{
   'update:baseId': [id: string]
   'update:targetId': [id: string]
 }>()
+
+const versionOptions = computed<UiSelectOption[]>(() =>
+  props.versions.map((v) => ({
+    value: v.id,
+    label: `v${v.version}${props.currentArtifactId === v.id ? ' (当前)' : ''}`,
+  })),
+)
 </script>
 
 <template>
@@ -26,28 +35,24 @@ const emit = defineEmits<{
       <div class="canvas-diff__controls">
         <label class="canvas-diff__select-wrap">
           <span>基准</span>
-          <select
-            :value="baseId"
-            class="select select--compact"
-            @change="emit('update:baseId', ($event.target as HTMLSelectElement).value)"
-          >
-            <option v-for="v in versions" :key="v.id" :value="v.id">
-              v{{ v.version }}{{ currentArtifactId === v.id ? ' (当前)' : '' }}
-            </option>
-          </select>
+          <UiSelect
+            :model-value="baseId"
+            :options="versionOptions"
+            compact
+            aria-label="基准版本"
+            @update:model-value="emit('update:baseId', $event)"
+          />
         </label>
         <span class="canvas-diff__arrow">→</span>
         <label class="canvas-diff__select-wrap">
           <span>对比</span>
-          <select
-            :value="targetId"
-            class="select select--compact"
-            @change="emit('update:targetId', ($event.target as HTMLSelectElement).value)"
-          >
-            <option v-for="v in versions" :key="v.id" :value="v.id">
-              v{{ v.version }}{{ currentArtifactId === v.id ? ' (当前)' : '' }}
-            </option>
-          </select>
+          <UiSelect
+            :model-value="targetId"
+            :options="versionOptions"
+            compact
+            aria-label="对比版本"
+            @update:model-value="emit('update:targetId', $event)"
+          />
         </label>
         <span class="canvas-diff__summary num">
           <em class="diff-stat--add">+{{ stats.added }}</em>

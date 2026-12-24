@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import NewProjectModal from '@/components/NewProjectModal.vue'
-import StatsBarChart from '@/components/StatsBarChart.vue'
+import StatsBarChart, { type StatsBarDetail } from '@/components/StatsBarChart.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import {
@@ -74,23 +74,69 @@ function formatNumber(value: number | undefined): string {
   return (value ?? 0).toLocaleString('zh-CN')
 }
 
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+function formatChartDateLabel(isoDate: string): string {
+  const parts = isoDate.split('-').map(Number)
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return isoDate
+  const [y, m, d] = parts
+  const dt = new Date(y, m - 1, d)
+  return `${m}月${d}日 · ${WEEKDAYS[dt.getDay()]}`
+}
+
+const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+
 const activeStat = computed(() => {
+  const days = daily.value
   if (activeStatKey.value === 'tokens') {
+    const peak = Math.max(0, ...days.map((item) => item.total_tokens))
+    const details: StatsBarDetail[] = days.map((item) => ({
+      dateLabel: formatChartDateLabel(item.date),
+      primary: `${formatNumber(item.total_tokens)} tokens`,
+      secondary:
+        item.total_tokens > 0
+          ? `输入 ${formatNumber(item.prompt_tokens)} · 输出 ${formatNumber(item.completion_tokens)}`
+          : '当日无消耗',
+      tag:
+        peak > 0 && item.total_tokens === peak
+          ? '峰值'
+          : item.date === todayIso
+            ? '今日'
+            : undefined,
+    }))
     return {
       label: '近 7 天 Token',
       value: stats.value ? formatNumber(stats.value.tokens.total_tokens) : '—',
       hint: stats.value
         ? `输入 ${formatNumber(stats.value.tokens.prompt_tokens)} · 输出 ${formatNumber(stats.value.tokens.completion_tokens)}`
         : '统计包含全部对话调用',
-      series: daily.value.map((item) => item.total_tokens),
+      series: days.map((item) => item.total_tokens),
+      details,
       format: (v: number) => `${formatNumber(v)} tokens`,
     }
   }
+  const totalTurns = days.reduce((sum, item) => sum + item.conversation_turns, 0)
+  const peakTurns = Math.max(0, ...days.map((item) => item.conversation_turns))
+  const details: StatsBarDetail[] = days.map((item) => {
+    const ratio = totalTurns > 0 ? Math.round((item.conversation_turns / totalTurns) * 100) : 0
+    return {
+      dateLabel: formatChartDateLabel(item.date),
+      primary: `${formatNumber(item.conversation_turns)} 轮对话`,
+      secondary: item.conversation_turns > 0 ? `占近 7 天 ${ratio}%` : '当日无对话',
+      tag:
+        peakTurns > 0 && item.conversation_turns === peakTurns
+          ? '峰值'
+          : item.date === todayIso
+            ? '今日'
+            : undefined,
+    }
+  })
   return {
     label: '近 7 天对话轮数',
     value: stats.value ? formatNumber(stats.value.conversation_turns) : '—',
     hint: `近期产出成果 ${formatNumber(stats.value?.artifact_count)} 个`,
-    series: daily.value.map((item) => item.conversation_turns),
+    series: days.map((item) => item.conversation_turns),
+    details,
     format: (v: number) => `${v} 轮`,
   }
 })
@@ -338,6 +384,7 @@ onMounted(() => {
           <StatsBarChart
             :values="activeStat.series"
             :labels="dailyLabels"
+            :details="activeStat.details"
             :format="activeStat.format"
           />
         </div>

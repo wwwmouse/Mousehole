@@ -5,6 +5,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import Modal from '@/components/Modal.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
+import UiSelect, { type UiSelectOption } from '@/components/ui/UiSelect.vue'
 import type {
   McpPreset,
   McpServer,
@@ -37,6 +38,11 @@ const emit = defineEmits<{
 
 const name = ref('')
 const description = ref('')
+const transportOptions: UiSelectOption[] = [
+  { value: 'streamable_http', label: 'Streamable HTTP（推荐）' },
+  { value: 'stdio', label: '本地命令（stdio）' },
+]
+
 const transport = ref<McpTransport>('streamable_http')
 const url = ref('')
 const command = ref('')
@@ -269,10 +275,12 @@ function submit(autoTest: boolean): void {
         </UiField>
 
         <UiField label="传输协议">
-          <select v-model="transport" class="select">
-            <option value="streamable_http">Streamable HTTP（推荐）</option>
-            <option value="stdio">本地命令（stdio）</option>
-          </select>
+          <UiSelect
+            :model-value="transport"
+            :options="transportOptions"
+            aria-label="传输协议"
+            @update:model-value="transport = $event as McpTransport"
+          />
         </UiField>
       </div>
 

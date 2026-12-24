@@ -4,12 +4,14 @@ import { useRouter } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
 import EntityMenu from '@/components/EntityMenu.vue'
-import LoadingState from '@/components/LoadingState.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiSelect, { type UiSelectOption } from '@/components/ui/UiSelect.vue'
+import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import UiTable, { type UiTableColumn } from '@/components/ui/UiTable.vue'
+import UiTooltip from '@/components/ui/UiTooltip.vue'
 import {
   createTask,
   deleteTask,
@@ -43,6 +45,19 @@ const projectNames = computed(() => {
   for (const project of projects.value) map.set(project.id, project.name)
   return map
 })
+
+const projectFilterOptions = computed<UiSelectOption[]>(() => [
+  { value: 'all', label: '全部范围' },
+  { value: 'global', label: '仅全局任务' },
+  ...projects.value.map((project) => ({ value: project.id, label: project.name })),
+])
+
+const statusFilterOptions: UiSelectOption[] = [
+  { value: 'all', label: '全部状态' },
+  { value: 'active', label: '进行中' },
+  { value: 'completed', label: '已完成' },
+  { value: 'archived', label: '已归档' },
+]
 
 const columns: UiTableColumn[] = [
   { key: 'title', label: '任务', sortable: true },
@@ -186,9 +201,11 @@ onMounted(() => {
         <p class="index-head__desc">全局与项目内的全部任务索引，按状态、项目与最近活动快速检索。</p>
       </div>
       <div class="index-head__actions">
-        <UiButton variant="ghost" size="sm" icon-only title="刷新" @click="load">
-          <AppIcon name="refresh" :size="15" />
-        </UiButton>
+        <UiTooltip content="刷新">
+          <UiButton variant="ghost" size="sm" icon-only aria-label="刷新" @click="load">
+            <AppIcon name="refresh" :size="15" />
+          </UiButton>
+        </UiTooltip>
         <UiButton variant="primary" size="sm" :loading="creating" @click="createNewTask">
           <AppIcon v-if="!creating" name="plus" :size="14" />
           新建任务
@@ -208,20 +225,20 @@ onMounted(() => {
         />
       </div>
 
-      <select v-model="projectFilter" class="select select--compact" aria-label="按项目筛选">
-        <option value="all">全部范围</option>
-        <option value="global">仅全局任务</option>
-        <option v-for="project in projects" :key="project.id" :value="project.id">
-          {{ project.name }}
-        </option>
-      </select>
+      <UiSelect
+        v-model="projectFilter"
+        :options="projectFilterOptions"
+        compact
+        aria-label="按项目筛选"
+      />
 
-      <select v-model="statusFilter" class="select select--compact" aria-label="按状态筛选">
-        <option value="all">全部状态</option>
-        <option value="active">进行中</option>
-        <option value="completed">已完成</option>
-        <option value="archived">已归档</option>
-      </select>
+      <UiSelect
+        :model-value="statusFilter"
+        :options="statusFilterOptions"
+        compact
+        aria-label="按状态筛选"
+        @update:model-value="statusFilter = $event as 'all' | 'active' | 'completed' | 'archived'"
+      />
 
       <UiButton v-if="hasFilters" variant="ghost" size="sm" @click="clearFilters">
         清空筛选
@@ -230,7 +247,7 @@ onMounted(() => {
       <span class="index-bar__count num">{{ visibleTasks.length }} / {{ tasks.length }}</span>
     </div>
 
-    <LoadingState v-if="loading" label="正在加载任务…" />
+    <UiSkeleton v-if="loading" variant="list" :rows="6" />
 
     <div v-else-if="error" class="panel panel--error">
       <AppIcon name="alert" :size="16" />
