@@ -1362,17 +1362,26 @@ export interface components {
         };
         /** Body_upload_file_api_v1_files_post */
         Body_upload_file_api_v1_files_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_project_file_api_v1_projects__project_id__files_upload_post */
         Body_upload_project_file_api_v1_projects__project_id__files_upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_task_temporary_file_api_v1_tasks__task_id__files_upload_post */
         Body_upload_task_temporary_file_api_v1_tasks__task_id__files_upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** ChatRequest */
