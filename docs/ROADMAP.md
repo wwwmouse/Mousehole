@@ -1,7 +1,7 @@
 # ROADMAP.md — mousehole 演进路线
 
-**文档版本：** v0.9.2（定位收口与单轨化至 Chat、交付闭环、轻量化热配置、全局快查与前端拆解）
-**状态：** v0.9.2 已落地（见 [ADR-0022](adr/0022-personal-workspace-focus-and-single-track-chat.md)）；定位收口为面向个人的轻量 Local-first 资料查询与文档交付工作台，彻底移除旧 Execution 与进程内调度器，补齐 `artifacts.citations` / DOCX / PDF 打印导出、自定义 OpenAI 兼容 Provider、Embedding（Ollama / OpenAI 双协议）与 OCR 热配置、系统健康诊断、全局资料库内容快查、PDF 跨页章节路径继承、核心 SFC 拆解与 CI E2E
+**文档版本：** v0.9.3（前端工程硬化、Atelier 精致度升级与专业渲染内核）
+**状态：** v0.9.3 已落地（零 DB 迁移，Alembic head 保持 `v2w3x4y5z6a7`）；补齐 OpenAPI 类型契约自动生成与 CI 防漂移门禁、`reka-ui` 无头原语与全站原生 `<select>` 清零、`markdown-it` + KaTeX + 按需 `highlight.js` 出版级渲染内核、4 个逻辑超载 SFC 定向拆解，以及真实后端联调全栈 Playwright E2E 入 CI
 **定位：** 只写「接下来做什么」与「已交付阶段的一句话结果」。完整阶段规格见 `docs/archive/phase-N/`，决策理由见 `docs/adr/`，每版变更见 `docs/CHANGELOG.md`。
 
 ---
@@ -43,6 +43,7 @@ mousehole 是面向个人的轻量 **Local-first 资料查询与文档交付工�
 | `v0.9.0` | Phase 10 后续 | 单循环流式 Agent 与前端闭环 | 统一 `model/adapters.py` 流式 `tool_call_delta` 契约与厂商能力判定下沉、`chat_turn.py` 单循环流式重构（函数 `< 80` 行、预算收口、副作用审计不可擦除）、前端安全外链 / 交错 `streamBlocks` / 审批 `beforeunload` 防护、16 项挂载组件测试基线（零 DB 迁移） | `b7b43c9` | 已完成 |
 | `v0.9.1` | Phase 10 后续补丁 | OCR 稳健性、连接池与 RAG 评测基线 | 默认 `qwen3-vl:4b-instruct` 非思考模型与思考耗尽诊断、`OCR_ENABLED` 开关、`?reparse=true` 与前端重解析单主按钮、`EmbeddingClient` 进程级连接池复用、通用双层 RAG 评测脚本与 40 题跨文档压测验证（零 DB 迁移） | `d985b34` | 已完成 |
 | `v0.9.2` | 定位收口与架构减法 | 单轨化至 Chat、交付闭环、轻量化热配置与全局快查 | ADR-0022 取代 ADR-0017/0002；移除 Execution 与 Scheduler（迁移 `v2w3x4y5z6a7`）；`artifacts.citations` + 消息转存 + 零新增依赖 DOCX / `@media print` PDF；自定义 OpenAI 兼容 Provider + Embedding（Ollama/OpenAI 双协议）/ OCR 热配置 + 一键诊断 + `backup.sh`/`restore.sh`；Library/Ctrl+K 全局内容快查 + PDF 跨页 `heading_path` + 多跳配额；拆解 3 个巨型 SFC + 根级 `VERSION` 校验 + Playwright Mock E2E 入 CI | `93a500a` | 已完成 |
+| `v0.9.3` | 前端工程硬化 | OpenAPI 契约、Atelier 原语、渲染内核与全栈 E2E | `export_openapi.py` + `openapi-typescript` + `contract.check.ts` 入 CI；`reka-ui` 无头原语（`UiSelect/UiTooltip/UiPopover/UiSkeleton`）并替换全站原生 `<select>`；`markdown-it` + KaTeX + 按需 `highlight.js` + 任务清单/脚注/含括号 URL + DOCX 兼容；定向拆解 `SettingsView`/`FilePreviewModal`/`TaskView`/`LibraryView`；真实后端联调全栈 Playwright E2E 入 CI（零 DB 迁移） | `c390934` | 已完成 |
 | `v0.10.0` | 后续候选 | 原生多模型适配器与体验精进 | 轻量原生 Anthropic / Gemini 流式适配器（零新 SDK + 离线夹具）、40 题高压集复测验证 `heading_path` 与多跳配额 | — | 候选 |
 | `v1.0.0` | 正式版收口 | 便携导出与文档收口 | 整项目便携导出（反数据锁定）、自 v1.0.0 起正式打 Git tag | — | 候选 |
 

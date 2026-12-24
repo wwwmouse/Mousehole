@@ -3,6 +3,48 @@
 > 本文件记录每个版本的用户可见变更。版本号以 [docs/ROADMAP.md](ROADMAP.md) 的版本表为准；v1.0.0 前不打 Git tag。
 > 格式参考 Keep a Changelog；每个阶段的完整规格见 [docs/archive/phase-N/](archive/)。
 
+## [0.9.3] - 2026-12-24
+
+> 前端工程硬化、Atelier 精致度升级与专业渲染内核（零数据库迁移，Alembic head 保持 `v2w3x4y5z6a7`）：OpenAPI 前后端类型契约自动生成与 CI 防漂移、`reka-ui` 无头原语与全站原生 `<select>` 清零、`markdown-it` + KaTeX + 按需 `highlight.js` 出版级渲染内核、4 个逻辑超载 SFC 定向拆解，以及真实后端联调全栈 Playwright E2E 入 CI。
+
+### Added
+
+- **OpenAPI 类型契约自动生成与防漂移门禁**：
+  - 新增 [`scripts/export_openapi.py`](../scripts/export_openapi.py)（支持导出键顺序确定的 `frontend/src/api/openapi.json` 及 `--check` 校验模式，无需 DB 或网络）；
+  - 新增开发依赖 `openapi-typescript`、`frontend/scripts/check-openapi.mjs`、`api:gen` / `api:check` 脚本，生成 [`frontend/src/api/openapi.generated.ts`](../frontend/src/api/openapi.generated.ts)；
+  - 保留 `endpoints.ts` 手写轻客户端不变，新增零运行体积编译期校验文件 [`frontend/src/api/contract.check.ts`](../frontend/src/api/contract.check.ts)（通过 `Enforce<CheckSchema<...>>` 双向校验核心 REST DTO 与可空性，漂移时 `vue-tsc` 必报错）；
+  - `.github/workflows/ci.yml` 增加 `export_openapi.py --check` 与 `npm run api:check` 门禁。
+- **Atelier 无头原语（`reka-ui`）**：在 `frontend/src/components/ui/` 新增并导出 `UiSelect.vue`（兼容空字符串选项哨兵映射、分组、禁用态、无障碍 `aria-label`、Portal 防裁切与选中对勾）、`UiTooltip.vue`（`App.vue` 顶层包裹 `TooltipProvider`）、`UiPopover.vue`、`UiSkeleton.vue`；样式统一收口 `frontend/src/styles/main.css` 语义 CSS 变量，无新增 `:global(html[data-theme=...])` 规则。
+- **出版级 Markdown 渲染内核（`markdown-it` + `katex` + 按需 `highlight.js`）**：
+  - 新增 [`frontend/src/utils/markdownMath.ts`](../frontend/src/utils/markdownMath.ts)（行内 `$...$` 与块级 `$$...$$`，`throwOnError: false`，严格防 `$100`、`$50 - $80` 与独立货币吞没后续公式的 Pandoc 守卫）；
+  - 新增 `frontend/src/types/markdown-it-footnote.d.ts`，本地打包 `katex/dist/katex.min.css` 与字体（无外链 CDN）；
+  - 按需注册 `highlight.js/lib/core` 16 种常用语言（`python`/`typescript`/`javascript`/`json`/`bash`/`sql`/`yaml`/`xml`/`css`/`markdown`/`diff`/`go`/`rust`/`java`/`c`/`cpp`），支持嵌套列表、只读任务清单、脚注、含平衡括号 URL、表格 `<br>` 与 `[S#]` 引用跳过代码/公式；
+  - `main.css` `@media print` 增加代码块与 KaTeX 浅底高对比打印样式。
+- **真实后端联调全栈 Playwright E2E 入 CI**：新增零新依赖本地 Fake OpenAI 桩 [`scripts/fake_openai_server.py`](../scripts/fake_openai_server.py)、隔离临时环境启动脚本 [`scripts/run_fullstack_e2e.py`](../scripts/run_fullstack_e2e.py) 与 [`frontend/e2e/fullstack-smoke.spec.ts`](../frontend/e2e/fullstack-smoke.spec.ts)（真实 FormData 上传 → 索引 → 建 Project/Task 绑文件 → SSE `save_artifact` + `[S1]` 引用 → 刷新恢复 + KaTeX → `.docx` 导出 `PK` 魔数校验 → Library 全文检索命中）；`.github/workflows/ci.yml` 新增 `fullstack-e2e` job（保留原 `frontend-e2e` Mock job）。
+- **新增与扩充测试**：扩充 `markdown.spec.ts`（22 项），新增 `UiSelect.spec.ts`（6 项）、`SettingsSections.spec.ts`（5 项）、`LibrarySearchPanel.spec.ts`（4 项），并在 `backend/tests/test_artifact_export.py` 新增任务清单与块级公式 DOCX 导出单测。
+
+### Changed
+
+- **全站 8 个文件 12 处原生 `<select>` 全面替换为 `UiSelect`**（`TasksView`、`SettingsView`/`RuntimeServicesSection`、`TaskInspectorPane`、`ArtifactDiffPanel`、`TaskView`、`LibraryView`、`McpServerModal`、`ModelControls`），扫描确认 `frontend/src` 原生 `<select>` 残留为 0；核心列表/详情首次加载态换用 `UiSkeleton`，高频图标操作按钮（含 `AppShell` 侧边栏/顶栏与 `ActivityCenter`「后台任务中心」）全面统一为 `UiTooltip`（`TaskView` 资料栏/检查器采用动态「收起/展开」提示文案）。
+- **首页 7 日柱状图悬浮数据卡升级**：`StatsBarChart.vue` 与 `HomeView.vue` 将单行胶囊提示升级为结构化 Atelier 悬浮数据卡（日期/星期、`今日`/`峰值` 标签、语义圆点与等宽数值、输入/输出或占比明细、边界对齐与非悬停柱体降暗聚焦联动）。
+- **Markdown 渲染与 DOCX 导出增强**：保持 `renderMarkdown` / `escapeHtml` / `stripDuplicateHeading` 外部签名不变，`html: false` 与严格 `validateLink` 白名单不变；`backend/app/modules/artifact/docx_exporter.py` 支持任务清单（`☑` / `☐`）与块级公式（`$$...$$`）清晰导出。
+- **定向拆解 4 个逻辑超载 SFC**（`vite.config.mjs` 同时配置 `manualChunks` 拆分 `vendor-katex` / `vendor-hljs` / `vendor-markdown` / `vendor-reka`）：
+  - `SettingsView.vue`（`1,202 → 804` 行 / script `402 → 288` 行）→ 拆出 `ProviderSettingsSection.vue`（395 行）、`RuntimeServicesSection.vue`（243 行）、`DiagnosticsSection.vue`（120 行）；
+  - `FilePreviewModal.vue`（`800 → 337` 行 / script `511 → 66` 行）→ 抽出 `composables/useFilePreview.ts`（558 行）；
+  - `TaskView.vue`（`844 → 462` 行 / script `466 → 77` 行）→ 抽出 `composables/useTaskWorkspace.ts`（514 行）；
+  - `LibraryView.vue`（`911 → 869` 行 / script `319` 行）→ 拆出 `components/library/LibrarySearchPanel.vue`（167 行）。
+- **版本号统一升级至 `0.9.3`**：同步 `VERSION`、`backend/app/core/version.py`、`frontend/package.json`、`frontend/package-lock.json` 与 living 文档（`ROADMAP.md`、`ARCHITECTURE.md`、`README.md`）。
+
+### Verification
+
+- 版本与 OpenAPI 契约：`scripts/check_version.py` → `OK: 版本号一致 (0.9.3)`；`scripts/export_openapi.py --check` → `OK: OpenAPI Schema 一致`；`frontend npm run api:check` → `OK: openapi.generated.ts 与 openapi.json 一致`。
+- 静态审计：全量 Python AST 审计（扫描 191 个文件，含 3 个新脚本）`issues=0`。
+- 后端 SQLite：仓库根目录 `299 passed, 51 deselected (34.54s)`；`backend/` 目录 `299 passed, 51 deselected (30.95s)`。
+- 后端 PostgreSQL：`51 passed, 299 deselected (18.07s)`（`mousehole_test` 实库运行）。
+- 前端：`vue-tsc --noEmit`（含 `contract.check.ts` 严格双向校验）0 错误；`vitest run` `19/19 files, 147 passed (4.67s)`；`vite build` 通过（`5.98s`）。
+- 主要产物 chunk 体积：`index` `97.61 kB`（gzip `31.33 kB`）、`TaskView` `100.89 kB`（gzip `32.36 kB`）、`vendor-hljs` `93.13 kB`（gzip `29.49 kB`）、`vendor-markdown` `111.31 kB`（gzip `44.49 kB`）、`vendor-reka` `201.06 kB`（gzip `70.54 kB`）、`vendor-katex` `261.86 kB`（gzip `77.88 kB`）。
+- Playwright E2E：Mock E2E（`core-flow.spec.ts`）`3 passed (11.9s)`；真实后端全栈冒烟 E2E（`scripts/run_fullstack_e2e.py`）`1 passed (10.2s)`（真实 `/v1/embeddings` 与双轮流式 `/v1/chat/completions` 全链路通过）。
+
 ## [0.9.2] - 2026-12-22
 
 > 定位收口与架构减法（[ADR-0022](adr/0022-personal-workspace-focus-and-single-track-chat.md)）：全面单轨化至流式工作模式 Chat、补齐 Artifact 引用快照与零重依赖 DOCX/PDF 导出、轻量化热配置（自定义 OpenAI 兼容 Provider + Embedding/OCR 脱离 Ollama 强绑定 + 健康诊断 + Linux/macOS 备份脚本）、全局资料库内容快查 + PDF 跨页 `heading_path` 继承 + 多跳配额、定向拆分 3 个巨型 SFC、版本号单一事实源与 Playwright Mock E2E 接入 CI。

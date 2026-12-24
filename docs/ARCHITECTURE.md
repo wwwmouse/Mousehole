@@ -1,8 +1,8 @@
 # ARCHITECTURE.md — mousehole 系统架构
 
-**文档版本：** v0.9.2（定位收口与单轨化至 Chat、交付闭环、轻量化热配置、全局快查与前端拆解）
+**文档版本：** v0.9.3（前端工程硬化、Atelier 精致度升级与专业渲染内核）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-23
+**最后更新：** 2026-12-24
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）、`AGENTS.md`（工程约束）。
 
@@ -109,11 +109,13 @@ mousehole/
 
 ```text
 frontend/src/
-├── api/            HTTP/SSE 客户端与 DTO（client/chat/endpoints/types）
-├── composables/    useChatStream.ts（Chat 流式状态与 streamBlocks）
+├── api/            HTTP/SSE 客户端与 OpenAPI 类型契约（client/chat/endpoints/types/openapi.json/openapi.generated.ts/contract.check.ts）
+├── composables/    useChatStream.ts / useFilePreview.ts / useTaskWorkspace.ts
 ├── components/     AppShell / CommandPalette / ActivityCenter / AmbientBackground；
-│                   ui/{UiButton, UiBadge, UiTabs, UiField, UiEmpty, UiTable, UiSplitPane}；
+│                   ui/{UiButton, UiBadge, UiTabs, UiField, UiEmpty, UiTable, UiSplitPane, UiSelect, UiTooltip, UiPopover, UiSkeleton}；
 │                   task/{TaskSourcesPane, TaskInspectorPane}；
+│                   settings/{ProviderSettingsSection, RuntimeServicesSection, DiagnosticsSection}；
+│                   library/LibrarySearchPanel；
 │                   ChatPanel + chat/{ChatComposer, ChatMessageList, ToolApprovalCard}；
 │                   TaskArtifacts + artifacts/{ArtifactReaderEditor, ArtifactDiffPanel, ArtifactRewriteModal}；
 │                   FilePreviewModal + files/FileContentPane + file-preview/{FileIndexCard, FileChunksPanel}；
@@ -121,8 +123,8 @@ frontend/src/
 ├── views/          HomeView / TasksView / ProjectsView / ProjectDetailView / TaskView /
 │                   LibraryView / ArtifactsView / SkillsView / ToolsView / SettingsView
 ├── stores/         app.ts（工作空间/主题/命令面板/通知）、knowledge.ts（后台知识库任务轮询）
-├── styles/         main.css（Atelier 浅/暗双主题设计令牌、@media print 打印样式与全局基础样式）
-└── utils/          sse.ts / markdown.ts / diff.ts / citation.ts / documentLocator.ts /
+├── styles/         main.css（Atelier 浅/暗双主题设计令牌、reka-ui 浮层/骨架样式、@media print 打印样式）
+└── utils/          sse.ts / markdown.ts / markdownMath.ts / diff.ts / citation.ts / documentLocator.ts /
                     ui.ts / format.ts / taskFiles.ts / taskNav.ts
 ```
 
@@ -170,14 +172,16 @@ backend/app/modules/
 
 | 模块 | 技术 | 用途 |
 |---|---|---|
-| 页面与组件 | Vue 3.5 + TypeScript | 页面、消息、文件预览、成果展示 |
-| 构建与开发 | Vite 6 | 开发服务器与生产构建 |
+| 页面与组件 | Vue 3.5 + TypeScript + `reka-ui` | 页面、消息、文件预览、无障碍无头原语（下拉/气泡/浮层） |
+| 构建与开发 | Vite 6 | 开发服务器与生产构建（vendor chunk 分离） |
 | 路由 | Vue Router 4 | 页面导航 |
 | 跨页状态 | Pinia 2 | 用户偏好、共享状态 |
+| 类型契约 | `openapi-typescript` | 由 `scripts/export_openapi.py` 导出 Schema 并做编译期 DTO 校验 |
+| Markdown 渲染 | `markdown-it` + `katex` + `highlight.js`（按需） | 出版级公式/语法高亮/脚注/任务清单渲染，强制 `html: false` |
 | HTTP / SSE | 原生 `fetch` + 自定义 SSE 解析 | Chat、OCR/RAG 进度 |
 | 样式 | 原生 CSS 变量 | 浅/暗双主题（Alabaster Studio / Obsidian Slate）、双动效语域、桌面优先 |
 | 字体与图标 | `@fontsource` + `lucide-vue-next` | 自托管展示衬线/正文/技术等宽字体与统一线性图标 |
-| 测试 | Vitest 5 + Playwright | 单元测试与 E2E |
+| 测试 | Vitest 5 + Playwright | 单元测试、Mock E2E 与真实后端全栈冒烟 E2E |
 
 ```text
 浏览器

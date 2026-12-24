@@ -2,7 +2,7 @@
 
 > 面向个人的轻量 **Local-first 资料查询与文档交付工作台**：把资料、任务、流式工作模式对话与可溯源版本化成果沉淀在同一个本地工作空间里。
 
-**状态：v0.9.2（见 `VERSION`）— 面向个人的轻量 Local-first 资料查询与文档交付工作台：单轨流式工作模式 Chat（已移除旧 Execution 与进程内调度器，见 ADR-0022）、Artifact 引用快照 + 零新增依赖 DOCX / 打印 PDF 导出、自定义 OpenAI 兼容 Provider、Embedding（Ollama / OpenAI 双协议）与 OCR 运行时热配置、一键系统健康检查、全局资料库内容快查、PDF 跨页章节路径继承与多跳召回配额、核心 SFC 拆分与 CI 版本校验/Playwright Mock E2E。** 后续规划见 [演进路线](docs/ROADMAP.md)，变更与各版测试记录见 [CHANGELOG](docs/CHANGELOG.md)。
+**状态：v0.9.3（见 `VERSION`）— 前端工程硬化、Atelier 精致度升级与专业渲染内核：OpenAPI 类型契约自动生成与 CI 防漂移、`reka-ui` 无头原语与全站原生 `<select>` 清零、`markdown-it` + KaTeX + 按需 `highlight.js` 出版级渲染内核、核心超载 SFC 定向拆解与真实后端全栈 Playwright E2E 入 CI。** 后续规划见 [演进路线](docs/ROADMAP.md)，变更与各版测试记录见 [CHANGELOG](docs/CHANGELOG.md)。
 
 ## 核心闭环
 
@@ -113,20 +113,25 @@ docker compose up -d
 ```powershell
 # 后端（SQLite 快测支持从仓库根目录或 backend/ 运行 + Postgres 集成）
 .\backend\.venv\Scripts\python.exe scripts/check_version.py
+.\backend\.venv\Scripts\python.exe scripts/export_openapi.py --check
 .\backend\.venv\Scripts\python.exe -m pytest -q -m "not postgres"
 cd backend
 $env:TEST_DATABASE_URL="postgresql+pg8000://mousehole:mousehole@localhost:5433/mousehole_test"
 .\.venv\Scripts\python.exe -m pytest -q -m postgres
 
-# 前端构建与单测
+# 前端契约校验、构建与单测
 cd ..\frontend
+npm run api:check
 npm run typecheck
 npm run test:unit
 npm run build
 
-# Playwright E2E（Mock API，自动拉起本地 vite preview，不调用真实模型）
+# Playwright Mock E2E（自动拉起本地 vite preview，不调用真实模型）
 npx playwright test e2e/core-flow.spec.ts
-npm run test:e2e                                      # 运行 Mock API 端到端测试（real-model 默认跳过）
+
+# Playwright 真实后端全栈冒烟 E2E（隔离临时 SQLite + Fake OpenAI）
+cd ..
+.\backend\.venv\Scripts\python.exe scripts/run_fullstack_e2e.py
 ```
 
 E2E 默认使用系统 Edge（`channel: 'msedge'`）；无 Edge 时执行 `npx playwright install chromium` 并调整 `playwright.config.ts`。
