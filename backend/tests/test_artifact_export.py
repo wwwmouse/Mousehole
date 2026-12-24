@@ -145,3 +145,24 @@ def test_from_message_and_export_docx_endpoint(
     assert v2.status_code == 201
     assert v2.json()["version"] == 2
     assert v2.json()["citations"][0]["source_id"] == "S1"
+
+
+def test_docx_exporter_renders_task_lists_and_display_math() -> None:
+    md = (
+        "# 公式与待办\n\n"
+        "- [x] 完成校验\n"
+        "- [ ] 人工复核\n\n"
+        "$$E = mc^2$$\n\n"
+        "$$\n"
+        "\\sum_{i=1}^{n} x_i = S\n"
+        "$$\n"
+    )
+    data = docx_exporter.render_artifact_docx("公式与待办", md)
+    assert data[:2] == b"PK"
+    doc = Document(io.BytesIO(data))
+    full_text = "\n".join(p.text for p in doc.paragraphs)
+    assert "☑ 完成校验" in full_text
+    assert "☐ 人工复核" in full_text
+    assert "E = mc^2" in full_text
+    assert "\\sum_{i=1}^{n} x_i = S" in full_text
+

@@ -1,12 +1,62 @@
 /**
- * Minimal, dependency-free Markdown -> HTML renderer.
- * Output is always escaped before formatting, so raw user content can never
- * inject markup. Intentionally small: headings, fenced code (with language &
- * copy trigger), lists, grouped blockquotes, horizontal rules, tables,
- * inline code, bold and italic. (Preview does not need full CommonMark.)
+ * Publication-grade Markdown -> HTML renderer built on markdown-it, KaTeX,
+ * markdown-it-footnote, and tree-shaken highlight.js core languages.
+ *
+ * Security guarantees:
+ *   - `html: false` (raw HTML tags are always escaped)
+ *   - strict link allowlist (`http://`, `https://`, and internal footnote anchors `#fn...`)
+ *   - external links always get `target="_blank" rel="noopener noreferrer" class="md-link"`
+ *   - citation buttons only rewrite plain text tokens (skipping code blocks & math)
  */
 
+import hljs from 'highlight.js/lib/core'
+import bash from 'highlight.js/lib/languages/bash'
+import c from 'highlight.js/lib/languages/c'
+import cpp from 'highlight.js/lib/languages/cpp'
+import css from 'highlight.js/lib/languages/css'
+import diff from 'highlight.js/lib/languages/diff'
+import go from 'highlight.js/lib/languages/go'
+import java from 'highlight.js/lib/languages/java'
+import javascript from 'highlight.js/lib/languages/javascript'
+import json from 'highlight.js/lib/languages/json'
+import markdownLang from 'highlight.js/lib/languages/markdown'
+import python from 'highlight.js/lib/languages/python'
+import rust from 'highlight.js/lib/languages/rust'
+import sql from 'highlight.js/lib/languages/sql'
+import typescript from 'highlight.js/lib/languages/typescript'
+import xml from 'highlight.js/lib/languages/xml'
+import yaml from 'highlight.js/lib/languages/yaml'
+import MarkdownIt, { type MarkdownIt as MarkdownItInstance, type Token } from 'markdown-it'
+import footnote from 'markdown-it-footnote'
+
 import type { Citation } from '@/api/types'
+import { markdownMathPlugin } from './markdownMath'
+
+hljs.registerLanguage('python', python)
+hljs.registerLanguage('py', python)
+hljs.registerLanguage('typescript', typescript)
+hljs.registerLanguage('ts', typescript)
+hljs.registerLanguage('javascript', javascript)
+hljs.registerLanguage('js', javascript)
+hljs.registerLanguage('json', json)
+hljs.registerLanguage('bash', bash)
+hljs.registerLanguage('sh', bash)
+hljs.registerLanguage('shell', bash)
+hljs.registerLanguage('sql', sql)
+hljs.registerLanguage('yaml', yaml)
+hljs.registerLanguage('yml', yaml)
+hljs.registerLanguage('xml', xml)
+hljs.registerLanguage('html', xml)
+hljs.registerLanguage('css', css)
+hljs.registerLanguage('markdown', markdownLang)
+hljs.registerLanguage('md', markdownLang)
+hljs.registerLanguage('diff', diff)
+hljs.registerLanguage('go', go)
+hljs.registerLanguage('rust', rust)
+hljs.registerLanguage('rs', rust)
+hljs.registerLanguage('java', java)
+hljs.registerLanguage('c', c)
+hljs.registerLanguage('cpp', cpp)
 
 export function escapeHtml(input: string): string {
   return input
@@ -15,116 +65,6 @@ export function escapeHtml(input: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
-}
-
-function findCitationIndex(
-  rawBracketInner: string,
-  citations: Citation[],
-): number {
-  const sMatch = /^S(\d+)$/.exec(rawBracketInner)
-  if (sMatch) {
-    const sid = `S${sMatch[1]}`
-    return citations.findIndex((c) => c.source_id === sid)
-  }
-  const pageMatch = /^(.+?)\s+p\.(\d+)$/.exec(rawBracketInner)
-  if (pageMatch) {
-    const escapedFilename = pageMatch[1].trim()
-    const pageNo = Number(pageMatch[2])
-    return citations.findIndex(
-      (c) => escapeHtml(c.filename) === escapedFilename && c.page_no === pageNo,
-    )
-  }
-  return -1
-}
-
-function renderInline(text: string, citations?: Citation[]): string {
-  const codeSpans: string[] = []
-  const protectedText = text.replace(/`([^`]+)`/g, (_match, code: string) => {
-    const token = `\u0000CODE_${codeSpans.length}\u0000`
-    codeSpans.push(`<code>${code}</code>`)
-    return token
-  })
-
-  const linkSpans: string[] = []
-  const withLinks = protectedText.replace(
-    /\[([^\[\]\n]+)\]\((https?:\/\/[^\s"'<>()]+)\)/g,
-    (_match, label: string, url: string) => {
-      const token = `\u0000LINK_${linkSpans.length}\u0000`
-      const safeLabel = label
-        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-        .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
-      linkSpans.push(
-        `<a href="${url}" target="_blank" rel="noopener noreferrer" class="md-link">${safeLabel}</a>`,
-      )
-      return token
-    },
-  )
-
-  let formatted = withLinks
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
-
-  if (citations?.length) {
-    formatted = formatted.replace(
-      /\[([^\[\]\n]{1,300}?)\]/g,
-      (full, inner: string) => {
-        const idx = findCitationIndex(inner, citations)
-        if (idx < 0) return full
-        const cite = citations[idx]
-        const titleParts = [`${cite.filename} 第 ${cite.page_no} 页`]
-        if (cite.heading_path) titleParts.push(cite.heading_path)
-        const title = escapeHtml(titleParts.join(' · '))
-        return `<button type="button" class="md-cite" data-cite-idx="${idx}" title="${title}">[${inner}]</button>`
-      },
-    )
-  }
-
-  return formatted
-    .replace(/\u0000LINK_(\d+)\u0000/g, (_match, idx: string) => {
-      return linkSpans[Number(idx)] ?? ''
-    })
-    .replace(/\u0000CODE_(\d+)\u0000/g, (_match, idx: string) => {
-      return codeSpans[Number(idx)] ?? ''
-    })
-}
-
-function isTableRow(line: string): boolean {
-  return /^\s*\|.*\|\s*$/.test(line)
-}
-
-function isTableDivider(line: string): boolean {
-  return (
-    isTableRow(line) &&
-    /^\s*\|?[\s:|-]+\|?\s*$/.test(line) &&
-    line.includes('-')
-  )
-}
-
-const _ESCAPED_PIPE = '\u0000PIPE\u0000'
-
-function splitRow(line: string): string[] {
-  const masked = line.trim().replace(/\\\|/g, _ESCAPED_PIPE)
-  const trimmed = masked.replace(/^\|/, '').replace(/\|$/, '')
-  return trimmed
-    .split('|')
-    .map((cell) => cell.trim().replaceAll(_ESCAPED_PIPE, '|'))
-}
-
-function renderTableCell(cell: string, citations?: Citation[]): string {
-  return renderInline(cell, citations).replace(
-    /&lt;br\s*\/?&gt;/gi,
-    '<br />',
-  )
-}
-
-function buildCodeBlock(codeLines: string[], lang: string): string {
-  const label = lang || 'code'
-  return [
-    '<div class="md-code-block">',
-    `<div class="md-code-head"><span class="md-code-lang">${label}</span><button type="button" class="md-code-copy" data-copy-code>复制</button></div>`,
-    `<pre class="md-code"><code>${codeLines.join('\n')}</code></pre>`,
-    '</div>',
-  ].join('')
 }
 
 /**
@@ -143,144 +83,254 @@ export function stripDuplicateHeading(content: string, title: string): string {
   return content
 }
 
-export function renderMarkdown(source: string, citations?: Citation[]): string {
-  const escaped = escapeHtml(source.replace(/\r\n?/g, '\n'))
-  const lines = escaped.split('\n')
-  const out: string[] = []
-  let inCode = false
-  let codeLang = ''
-  let codeLines: string[] = []
-  let listTag: 'ul' | 'ol' | null = null
-  let quoteLines: string[] = []
+const SAFE_LINK_RE = /^(?:https?:\/\/|#fn(?:ref)?\d+(?::\d+)?$)/i
+const TASK_ITEM_RE = /^\[( |x|X)\]\s+/
+const CITATION_BRACKET_RE = /\[([^\[\]\n]{1,300}?)\]/g
 
-  const closeList = () => {
-    if (listTag) {
-      out.push(`</${listTag}>`)
-      listTag = null
-    }
+function findCitationIndex(rawInner: string, citations: Citation[]): number {
+  const sMatch = /^S(\d+)$/.exec(rawInner)
+  if (sMatch) {
+    const sid = `S${sMatch[1]}`
+    return citations.findIndex((c) => c.source_id === sid)
   }
-
-  const closeQuote = () => {
-    if (quoteLines.length > 0) {
-      const inner = quoteLines.map((item) => renderInline(item, citations)).join('<br />')
-      out.push(`<blockquote><p>${inner}</p></blockquote>`)
-      quoteLines = []
-    }
+  const pageMatch = /^(.+?)\s+p\.(\d+)$/.exec(rawInner)
+  if (pageMatch) {
+    const filename = pageMatch[1].trim()
+    const pageNo = Number(pageMatch[2])
+    return citations.findIndex(
+      (c) => c.filename === filename && c.page_no === pageNo,
+    )
   }
+  return -1
+}
 
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index]
-    const trimmed = line.trim()
-
-    if (inCode) {
-      if (/^```\s*$/.test(trimmed)) {
-        out.push(buildCodeBlock(codeLines, codeLang))
-        codeLines = []
-        codeLang = ''
-        inCode = false
-      } else {
-        codeLines.push(line)
-      }
-      continue
+function buildCodeBlockHtml(rawCode: string, rawLang: string): string {
+  const lang = rawLang.trim().split(/\s+/)[0]?.toLowerCase() ?? ''
+  const label = escapeHtml(lang || 'code')
+  const trimmedCode = rawCode.replace(/\n$/, '')
+  let highlighted: string
+  let langClass = 'hljs'
+  if (lang && hljs.getLanguage(lang)) {
+    try {
+      highlighted = hljs.highlight(trimmedCode, { language: lang, ignoreIllegals: true }).value
+      langClass = `hljs language-${escapeHtml(lang)}`
+    } catch {
+      highlighted = escapeHtml(trimmedCode)
     }
+  } else {
+    highlighted = escapeHtml(trimmedCode)
+  }
+  return [
+    '<div class="md-code-block">',
+    `<div class="md-code-head"><span class="md-code-lang">${label}</span><button type="button" class="md-code-copy" data-copy-code>复制</button></div>`,
+    `<pre class="md-code"><code class="${langClass}">${highlighted}</code></pre>`,
+    '</div>',
+  ].join('')
+}
 
-    const fenceOpen = /^```([\w.+-]*)\s*$/.exec(trimmed)
-    if (fenceOpen) {
-      closeList()
-      closeQuote()
-      inCode = true
-      codeLang = fenceOpen[1] ?? ''
-      continue
-    }
-
-    // pipe table: header row followed by a --- divider row
-    if (
-      isTableRow(line) &&
-      index + 1 < lines.length &&
-      isTableDivider(lines[index + 1])
-    ) {
-      closeList()
-      closeQuote()
-      const header = splitRow(line)
-      const rows: string[][] = []
-      let cursor = index + 2
-      while (cursor < lines.length && isTableRow(lines[cursor])) {
-        rows.push(splitRow(lines[cursor]))
-        cursor += 1
+function applyTaskLists(md: MarkdownItInstance): void {
+  md.core.ruler.after('inline', 'task_lists', (state) => {
+    const tokens = state.tokens
+    for (let i = 2; i < tokens.length; i += 1) {
+      const inlineToken = tokens[i]
+      const paraOpen = tokens[i - 1]
+      const listItemOpen = tokens[i - 2]
+      if (
+        inlineToken.type !== 'inline' ||
+        paraOpen.type !== 'paragraph_open' ||
+        listItemOpen.type !== 'list_item_open' ||
+        !inlineToken.children?.length
+      ) {
+        continue
       }
-      out.push('<div class="md-table-wrap"><table class="md-table"><thead><tr>')
-      for (const cell of header) out.push(`<th>${renderTableCell(cell, citations)}</th>`)
-      out.push('</tr></thead><tbody>')
-      for (const row of rows) {
-        out.push('<tr>')
-        for (let column = 0; column < header.length; column += 1) {
-          out.push(`<td>${renderTableCell(row[column] ?? '', citations)}</td>`)
+      const firstChild = inlineToken.children[0]
+      if (firstChild.type !== 'text') continue
+      const match = TASK_ITEM_RE.exec(firstChild.content)
+      if (!match) continue
+
+      const checked = match[1].toLowerCase() === 'x'
+      firstChild.content = firstChild.content.slice(match[0].length)
+
+      const checkboxToken = new state.Token('task_checkbox', 'input', 0)
+      checkboxToken.meta = { checked }
+      inlineToken.children.unshift(checkboxToken)
+
+      listItemOpen.attrJoin('class', 'md-task-item')
+      // Mark enclosing bullet_list_open once (avoid duplicate class names)
+      for (let j = i - 3; j >= 0; j -= 1) {
+        if (tokens[j].type === 'bullet_list_open') {
+          const existing = String(tokens[j].attrGet('class') ?? '')
+          if (!existing.split(/\s+/).includes('md-task-list')) {
+            tokens[j].attrJoin('class', 'md-task-list')
+          }
+          break
         }
-        out.push('</tr>')
+        if (tokens[j].type === 'ordered_list_open') break
       }
-      out.push('</tbody></table></div>')
-      index = cursor - 1
-      continue
     }
+  })
 
-    const quote = /^\s*&gt;\s?(.*)$/.exec(line)
-    if (quote) {
-      closeList()
-      quoteLines.push(quote[1])
-      continue
-    }
+  md.renderer.rules.task_checkbox = (tokens, idx) => {
+    const checked = Boolean(tokens[idx].meta?.checked)
+    return `<input type="checkbox" class="md-task-checkbox" disabled${checked ? ' checked' : ''} aria-label="${checked ? '已完成' : '未完成'}" />`
+  }
+}
 
-    closeQuote()
+function applyCitations(md: MarkdownItInstance): void {
+  md.core.ruler.after('task_lists', 'mousehole_citations', (state) => {
+    const citations = (state.env as { citations?: Citation[] } | undefined)?.citations
+    if (!citations?.length) return
 
-    if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
-      closeList()
-      out.push('<hr />')
-      continue
-    }
-
-    const heading = /^(#{1,6})\s+(.*)$/.exec(line)
-    if (heading) {
-      closeList()
-      const level = heading[1].length
-      out.push(`<h${level}>${renderInline(heading[2], citations)}</h${level}>`)
-      continue
-    }
-
-    const unordered = /^\s*[-*+]\s+(.*)$/.exec(line)
-    if (unordered) {
-      if (listTag !== 'ul') {
-        closeList()
-        out.push('<ul>')
-        listTag = 'ul'
+    for (const blockToken of state.tokens) {
+      if (blockToken.type !== 'inline' || !blockToken.children?.length) continue
+      const nextChildren: Token[] = []
+      for (const child of blockToken.children) {
+        if (child.type !== 'text' || !child.content.includes('[')) {
+          nextChildren.push(child)
+          continue
+        }
+        const text = child.content
+        CITATION_BRACKET_RE.lastIndex = 0
+        let lastIndex = 0
+        let mutated = false
+        let match: RegExpExecArray | null
+        while ((match = CITATION_BRACKET_RE.exec(text)) !== null) {
+          const inner = match[1]
+          const citeIdx = findCitationIndex(inner, citations)
+          if (citeIdx < 0) continue
+          mutated = true
+          if (match.index > lastIndex) {
+            const before = new state.Token('text', '', 0)
+            before.content = text.slice(lastIndex, match.index)
+            nextChildren.push(before)
+          }
+          const citeToken = new state.Token('citation_button', 'button', 0)
+          citeToken.meta = {
+            idx: citeIdx,
+            inner,
+            citation: citations[citeIdx],
+          }
+          nextChildren.push(citeToken)
+          lastIndex = match.index + match[0].length
+        }
+        if (!mutated) {
+          nextChildren.push(child)
+        } else if (lastIndex < text.length) {
+          const tail = new state.Token('text', '', 0)
+          tail.content = text.slice(lastIndex)
+          nextChildren.push(tail)
+        }
       }
-      out.push(`<li>${renderInline(unordered[1], citations)}</li>`)
-      continue
+      blockToken.children = nextChildren
     }
+  })
 
-    const ordered = /^\s*\d+\.\s+(.*)$/.exec(line)
-    if (ordered) {
-      if (listTag !== 'ol') {
-        closeList()
-        out.push('<ol>')
-        listTag = 'ol'
+  md.renderer.rules.citation_button = (tokens, idx) => {
+    const meta = tokens[idx].meta as { idx: number; inner: string; citation: Citation }
+    const cite = meta.citation
+    const titleParts = [`${cite.filename} 第 ${cite.page_no} 页`]
+    if (cite.heading_path) titleParts.push(cite.heading_path)
+    const title = escapeHtml(titleParts.join(' · '))
+    return `<button type="button" class="md-cite" data-cite-idx="${meta.idx}" title="${title}">[${escapeHtml(meta.inner)}]</button>`
+  }
+}
+
+function applySafeTableCellBreaks(md: MarkdownItInstance): void {
+  const BR_RE = /<br\s*\/?>/gi
+  md.core.ruler.after('mousehole_citations', 'safe_table_br', (state) => {
+    let inTableCell = false
+    for (const token of state.tokens) {
+      if (token.type === 'th_open' || token.type === 'td_open') {
+        inTableCell = true
+        continue
       }
-      out.push(`<li>${renderInline(ordered[1], citations)}</li>`)
-      continue
+      if (token.type === 'th_close' || token.type === 'td_close') {
+        inTableCell = false
+        continue
+      }
+      if (!inTableCell || token.type !== 'inline' || !token.children?.length) continue
+      const nextChildren: Token[] = []
+      for (const child of token.children) {
+        if (child.type !== 'text' || !BR_RE.test(child.content)) {
+          nextChildren.push(child)
+          continue
+        }
+        BR_RE.lastIndex = 0
+        const parts = child.content.split(BR_RE)
+        parts.forEach((part, idx) => {
+          if (idx > 0) {
+            nextChildren.push(new state.Token('hardbreak', 'br', 0))
+          }
+          if (part) {
+            const textTok = new state.Token('text', '', 0)
+            textTok.content = part
+            nextChildren.push(textTok)
+          }
+        })
+      }
+      token.children = nextChildren
     }
+  })
+}
 
-    if (trimmed === '') {
-      closeList()
-      continue
+function createMarkdownRenderer(): MarkdownItInstance {
+  const md = new MarkdownIt({
+    html: false,
+    linkify: false,
+    typographer: false,
+    breaks: true,
+  })
+
+  md.validateLink = (url: string) => SAFE_LINK_RE.test(url.trim())
+
+  md.use(footnote)
+  md.use(markdownMathPlugin)
+  applyTaskLists(md)
+  applyCitations(md)
+  applySafeTableCellBreaks(md)
+
+  const defaultLinkOpen =
+    md.renderer.rules.link_open ??
+    ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
+
+  md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+    const token = tokens[idx]
+    const href = String(token.attrGet('href') ?? '')
+    if (/^https?:\/\//i.test(href)) {
+      token.attrSet('target', '_blank')
+      token.attrSet('rel', 'noopener noreferrer')
+      token.attrJoin('class', 'md-link')
     }
-
-    closeList()
-    out.push(`<p>${renderInline(line.replace(/\s+$/, ''), citations)}</p>`)
+    return defaultLinkOpen(tokens, idx, options, env, self)
   }
 
-  if (inCode) {
-    out.push(buildCodeBlock(codeLines, codeLang))
+  md.renderer.rules.fence = (tokens, idx) => {
+    const token = tokens[idx]
+    return `${buildCodeBlockHtml(token.content, token.info)}\n`
   }
-  closeQuote()
-  closeList()
-  return out.join('\n')
+
+  md.renderer.rules.code_block = (tokens, idx) => {
+    return `${buildCodeBlockHtml(tokens[idx].content, '')}\n`
+  }
+
+  md.renderer.rules.table_open = () => '<div class="md-table-wrap"><table class="md-table">\n'
+  md.renderer.rules.table_close = () => '</table></div>\n'
+
+  md.renderer.rules.footnote_ref = (tokens, idx, options, env, slf) => {
+    const id = slf.rules.footnote_anchor_name?.(tokens, idx, options, env, slf) ?? ''
+    const caption = slf.rules.footnote_caption?.(tokens, idx, options, env, slf) ?? ''
+    let refid = id
+    const meta = (tokens[idx].meta ?? {}) as { subId?: number }
+    if ((meta.subId ?? 0) > 0) refid += `:${meta.subId}`
+    return `<sup class="footnote-ref"><a href="#fn${id}" id="fnref${refid}" class="md-footnote-link">${caption}</a></sup>`
+  }
+
+  return md
+}
+
+const renderer = createMarkdownRenderer()
+
+export function renderMarkdown(source: string, citations?: Citation[]): string {
+  const normalized = (source ?? '').replace(/\r\n?/g, '\n')
+  return renderer.render(normalized, { citations })
 }

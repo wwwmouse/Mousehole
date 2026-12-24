@@ -181,7 +181,28 @@ export default defineConfig(() => ({
     ...(hasEsbuild ? [] : [typescriptFallbackPlugin(), defineFallbackPlugin()]),
   ],
   ...(hasEsbuild ? {} : { esbuild: false }),
-  ...(hasEsbuild ? {} : { build: { minify: false, cssMinify: false } }),
+  build: {
+    ...(hasEsbuild ? {} : { minify: false, cssMinify: false }),
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (id.includes('/katex/') || id.includes('\\katex\\')) return 'vendor-katex'
+          if (id.includes('/highlight.js/') || id.includes('\\highlight.js\\')) return 'vendor-hljs'
+          if (
+            id.includes('/markdown-it/') ||
+            id.includes('\\markdown-it\\') ||
+            id.includes('/markdown-it-footnote/') ||
+            id.includes('\\markdown-it-footnote\\')
+          ) {
+            return 'vendor-markdown'
+          }
+          if (id.includes('/reka-ui/') || id.includes('\\reka-ui\\')) return 'vendor-reka'
+          return undefined
+        },
+      },
+    },
+  },
   // Dependency pre-bundling also uses esbuild; with it unavailable, serve the
   // ESM dependencies directly instead of optimizing them.
   ...(hasEsbuild ? {} : { optimizeDeps: { noDiscovery: true, include: [] } }),

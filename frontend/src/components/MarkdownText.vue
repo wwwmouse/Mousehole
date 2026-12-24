@@ -312,4 +312,134 @@ onBeforeUnmount(() => {
 .md-content :deep(.md-link:hover) {
   text-decoration-color: var(--accent);
 }
+
+/* Task lists (read-only checkboxes) */
+.md-content :deep(.md-task-list) {
+  list-style: none;
+  padding-left: 4px;
+}
+
+.md-content :deep(.md-task-item) {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.md-content :deep(.md-task-checkbox) {
+  margin: 5px 0 0;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+  cursor: default;
+}
+
+/* Math (KaTeX) */
+.md-content :deep(.md-math-inline) {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.md-content :deep(.md-math-block) {
+  margin: 14px 0;
+  padding: 10px 14px;
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  text-align: center;
+}
+
+.md-content :deep(.md-math-block .katex-display) {
+  margin: 0;
+}
+
+/* Footnotes */
+.md-content :deep(.md-footnote-link) {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-decoration: none;
+  padding: 0 2px;
+}
+
+.md-content :deep(.md-footnote-link:hover) {
+  text-decoration: underline;
+}
+
+.md-content :deep(.footnotes-sep) {
+  margin: 20px 0 12px;
+  border-top: 1px solid var(--rule);
+}
+
+.md-content :deep(.footnotes) {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.md-content :deep(.footnotes-list) {
+  padding-left: 18px;
+  margin: 0;
+}
+
+.md-content :deep(.footnote-backref) {
+  margin-left: 4px;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+/* Syntax highlighting tokens on dark code surface (high contrast in both themes) */
+.md-content :deep(.hljs-comment),
+.md-content :deep(.hljs-quote) {
+  color: #8b9bb4;
+  font-style: italic;
+}
+
+.md-content :deep(.hljs-keyword),
+.md-content :deep(.hljs-selector-tag),
+.md-content :deep(.hljs-subst),
+.md-content :deep(.hljs-literal) {
+  color: #93c5fd;
+}
+
+.md-content :deep(.hljs-string),
+.md-content :deep(.hljs-doctag),
+.md-content :deep(.hljs-addition) {
+  color: #86efac;
+}
+
+.md-content :deep(.hljs-number),
+.md-content :deep(.hljs-symbol),
+.md-content :deep(.hljs-bullet),
+.md-content :deep(.hljs-link) {
+  color: #fcd34d;
+}
+
+.md-content :deep(.hljs-title),
+.md-content :deep(.hljs-section),
+.md-content :deep(.hljs-name),
+.md-content :deep(.hljs-selector-id),
+.md-content :deep(.hljs-selector-class) {
+  color: #c4b5fd;
+}
+
+.md-content :deep(.hljs-attr),
+.md-content :deep(.hljs-attribute),
+.md-content :deep(.hljs-variable),
+.md-content :deep(.hljs-template-variable),
+.md-content :deep(.hljs-built_in) {
+  color: #7dd3fc;
+}
+
+.md-content :deep(.hljs-deletion) {
+  color: #fda4af;
+}
+
+.md-content :deep(.hljs-emphasis) {
+  font-style: italic;
+}
+
+.md-content :deep(.hljs-strong) {
+  font-weight: 600;
+}
 </style>

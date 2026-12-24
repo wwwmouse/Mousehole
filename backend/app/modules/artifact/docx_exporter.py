@@ -11,6 +11,7 @@ from docx import Document
 from docx.shared import Pt, RGBColor
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
+_TASK_RE = re.compile(r"^\s*[-*+]\s+\[([ xX])\]\s+(.*)$")
 _UL_RE = re.compile(r"^\s*[-*+]\s+(.*)$")
 _OL_RE = re.compile(r"^\s*\d+[.)]\s+(.*)$")
 _QUOTE_RE = re.compile(r"^\s*>\s?(.*)$")
@@ -82,6 +83,15 @@ def _add_code_block(doc: Any, code_lines: list[str]) -> None:
     run.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
 
 
+def _add_math_block(doc: Any, math_lines: list[str]) -> None:
+    p = doc.add_paragraph()
+    p.paragraph_format.left_indent = Pt(18)
+    run = p.add_run("\n".join(math_lines).strip())
+    run.font.name = "Cambria Math"
+    run.font.size = Pt(10.5)
+    run.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+
+
 def _format_citation_line(item: dict[str, Any]) -> str:
     source_id = str(item.get("source_id") or "").strip() or "S?"
     filename = str(item.get("filename") or "未知文件").strip()
@@ -113,6 +123,33 @@ def render_artifact_docx(
 
         if not stripped:
             idx += 1
+            continue
+
+        if stripped.startswith("$$"):
+            rest = stripped[2:]
+            if rest.endswith("$$") and len(rest) >= 2:
+                formula = rest[:-2].strip()
+                if formula:
+                    _add_math_block(doc, [formula])
+                idx += 1
+                continue
+            math_lines = [rest] if rest.strip() else []
+            idx += 1
+            while idx < len(lines):
+                cur_s = lines[idx].strip()
+                if cur_s == "$$":
+                    idx += 1
+                    break
+                if cur_s.endswith("$$"):
+                    before = cur_s[:-2].strip()
+                    if before:
+                        math_lines.append(before)
+                    idx += 1
+                    break
+                math_lines.append(lines[idx])
+                idx += 1
+            if any(item.strip() for item in math_lines):
+                _add_math_block(doc, math_lines)
             continue
 
         if stripped.startswith("```") or stripped.startswith("~~~"):
@@ -155,6 +192,17 @@ def render_artifact_docx(
             idx += 1
             continue
 
+        task_match = _TASK_RE.match(line)
+        if task_match:
+            checked = task_match.group(1).lower() == "x"
+            marker = "☑ " if checked else "☐ "
+            p = doc.add_paragraph()
+            p.paragraph_format.left_indent = Pt(18)
+            p.add_run(marker)
+            _add_inline_runs(p, task_match.group(2))
+            idx += 1
+            continue
+
         ul_match = _UL_RE.match(line)
         if ul_match:
             p = doc.add_paragraph(style="List Bullet")
@@ -189,7 +237,9 @@ def render_artifact_docx(
                 not nxt_s
                 or nxt_s.startswith("```")
                 or nxt_s.startswith("~~~")
+                or nxt_s.startswith("$$")
                 or _HEADING_RE.match(nxt)
+                or _TASK_RE.match(nxt)
                 or _UL_RE.match(nxt)
                 or _OL_RE.match(nxt)
                 or _QUOTE_RE.match(nxt)

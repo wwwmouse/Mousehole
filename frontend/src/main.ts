@@ -5,6 +5,7 @@ import '@fontsource-variable/inter'
 import '@fontsource/instrument-serif/400.css'
 import '@fontsource/instrument-serif/400-italic.css'
 import '@fontsource-variable/jetbrains-mono'
+import 'katex/dist/katex.min.css'
 
 import App from './App.vue'
 import router from './router'
