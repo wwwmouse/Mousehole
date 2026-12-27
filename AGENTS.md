@@ -9,7 +9,7 @@ mousehole 是**面向个人用户的轻量 Local-first 资料查询与文档交�
 骨架：Workspace → Project → Task → Conversation / Artifact；File 提供资料，MCP Client 提供受控外部只读/审批工具。
 核心闭环：建 Project（或直接全局资料库快查）→ 组织资料与上下文 → 建 Task → 流式工作模式 Chat（含按 Skill 一键发送）→ 沉淀带引用快照的独立版本化 Artifact（支持 DOCX / PDF 打印导出）→ 跨任务复用。
 
-当前状态：**v0.9.2 已落地**（详见 `docs/ROADMAP.md`、`docs/CHANGELOG.md` 与 `docs/adr/0022-personal-workspace-focus-and-single-track-chat.md`）。版本号以根级 `VERSION` 为单一事实源。
+当前状态：**v0.9.3 已落地**（详见 `docs/ROADMAP.md`、`docs/CHANGELOG.md` 与 `docs/adr/0022-personal-workspace-focus-and-single-track-chat.md`）。版本号以根级 `VERSION` 为单一事实源。
 MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPMENT_PLAN`）已归档冻结在 `docs/archive/mvp/`，只读；`ARCHITECTURE` / `DATA_MODEL` 为技术现状文档，可包含已确认但尚未实现的阶段增量（必须标注"未实现"），阶段交付后回填实装补充。
 
 ## 2. 开工前必读（按顺序）
@@ -22,7 +22,7 @@ MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPME
 
 历史文档：`docs/archive/mvp/`（MVP 只读归档）、`docs/archive/phase-N/`（已交付阶段，冻结）；版本变更：`docs/CHANGELOG.md`。
 
-> 文档版本跟随根级 `VERSION`（当前 `v0.9.2`）；具体测试数字仅记录在 `docs/CHANGELOG.md` 对应发版条目中。
+> 文档版本跟随根级 `VERSION`（当前 `v0.9.3`）；具体测试数字仅记录在 `docs/CHANGELOG.md` 对应发版条目中。
 
 只做当前 Phase 的事。不属于本 Phase 的"顺手改进"一律不做，最多记入待办。
 

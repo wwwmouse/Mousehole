@@ -1,8 +1,8 @@
 # DATA_MODEL.md — mousehole 数据模型
 
-**文档版本：** v0.9.2（移除 Execution 表与 `artifacts.source_execution_id`，新增 `artifacts.citations`）
+**文档版本：** v0.9.3（零数据库迁移；数据模型与 v0.9.2 一致：移除 Execution 表与 `artifacts.source_execution_id`，新增 `artifacts.citations`）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-23
+**最后更新：** 2026-12-27
 **定位：** 核心实体、关系、不变量、删除规则与迁移策略。**字段级定义以 `backend/app/modules/*/models.py` 和 `backend/alembic/versions/` 为准**，本文不复制完整字段表。  
 **相关文档：** `ARCHITECTURE.md`（模块与流程）、`ROADMAP.md`（阶段规划）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）。
 
