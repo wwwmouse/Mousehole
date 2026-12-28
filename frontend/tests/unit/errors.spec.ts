@@ -83,19 +83,21 @@ describe('extractReferences', () => {
     expect(extractReferences(error)).toEqual([{ kind: 'file', id: 'f1', name: 'a.md' }])
   })
 
-  it('reads the files API { projects, tasks } shape', () => {
+  it('reads the files API { projects, tasks, skills } shape', () => {
     const error = new ApiError('conflict', {
       code: 'conflict',
       status: 409,
       details: {
         projects: [{ id: 'p1', name: 'Project A' }],
         tasks: [{ id: 't1', title: 'Task A' }, { id: 't2' }],
+        skills: [{ id: 's1', name: 'Skill A' }],
       },
     })
     expect(extractReferences(error)).toEqual([
       { kind: 'project', id: 'p1', name: 'Project A' },
       { kind: 'task', id: 't1', name: 'Task A' },
       { kind: 'task', id: 't2', name: 't2' },
+      { kind: 'skill', id: 's1', name: 'Skill A' },
     ])
   })
 

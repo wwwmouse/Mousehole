@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
+import threading
 import uuid
 from pathlib import Path
 from typing import Any
@@ -74,6 +76,7 @@ PROVIDER_TEMPLATES: list[dict[str, Any]] = [
 _PROVIDER_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,48}$")
 
 CONFIG_FILENAME = "provider_config.json"
+_PROVIDER_LOCK = threading.RLock()
 
 # 非对话/系统专用模型关键字（嵌入、重排、语音、生图、安全审核）
 NON_CHAT_MODEL_TOKENS: tuple[str, ...] = (
@@ -152,16 +155,24 @@ def _load() -> dict[str, dict[str, Any]]:
 
 
 def _save_raw(raw: dict[str, Any]) -> None:
-    path = config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_text(
-        json.dumps(raw, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    _chmod_private(temp)
-    os.replace(temp, path)
-    _chmod_private(path)
+    with _PROVIDER_LOCK:
+        path = config_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(raw, ensure_ascii=False, indent=2)
+        fd, temp_str = tempfile.mkstemp(
+            dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
+        )
+        temp = Path(temp_str)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+                handle.flush()
+            _chmod_private(temp)
+            os.replace(temp, path)
+            _chmod_private(path)
+        except Exception:
+            temp.unlink(missing_ok=True)
+            raise
 
 
 def _save(providers: dict[str, dict[str, Any]]) -> None:

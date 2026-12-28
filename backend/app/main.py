@@ -30,6 +30,8 @@ logger = logging.getLogger("mousehole")
 async def lifespan(app: FastAPI):
     settings = get_settings()
     settings.ensure_directories()
+    for sec_warning in settings.non_loopback_exposure_warnings():
+        logger.warning("SECURITY WARNING: %s", sec_warning)
     try:
         with get_session_factory()() as session:
             ensure_default_workspace(session, settings.default_workspace_name)

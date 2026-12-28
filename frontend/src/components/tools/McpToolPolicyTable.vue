@@ -54,7 +54,7 @@ function schemaSummary(tool: McpDiscoveredTool): string {
           <span class="num">{{ policyCount(tab) }}</span>
         </button>
       </div>
-      <span class="policy-legend">默认规则：显式只读直通，其余每次审批</span>
+      <span class="policy-legend">默认规则：仅本机非开放网络的显式只读直通；开放网络/远程服务默认需审批（防上下文外发）</span>
     </div>
 
     <div v-if="server.tools.length === 0" class="tools-empty-inline">
@@ -72,6 +72,7 @@ function schemaSummary(tool: McpDiscoveredTool): string {
           <div class="tool-item__head">
             <code class="tool-item__name num">{{ tool.name }}</code>
             <UiBadge :tone="riskMeta(tool).tone">{{ riskMeta(tool).label }}</UiBadge>
+            <UiBadge v-if="tool.annotations.open_world === true" tone="warning">开放网络</UiBadge>
             <button
               v-if="tool.override_policy !== null"
               type="button"

@@ -6,12 +6,24 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 REPO_ROOT = BACKEND_DIR.parent
+_SECRET_CONFIG_FILENAMES = (
+    "provider_config.json",
+    "runtime_services.json",
+    "mcp_config.json",
+)
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _is_posix() -> bool:
+    return os.name == "posix"
 
 
 class Settings(BaseSettings):
@@ -137,6 +149,52 @@ class Settings(BaseSettings):
     def ensure_directories(self) -> None:
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.tighten_secret_permissions()
+
+    def tighten_secret_permissions(self) -> None:
+        """Ensure existing credential config files are 0600 on POSIX platforms."""
+        if not _is_posix():
+            return
+        for filename in _SECRET_CONFIG_FILENAMES:
+            candidate = self.data_dir / filename
+            if candidate.is_file():
+                try:
+                    os.chmod(candidate, 0o600)
+                except OSError:
+                    pass
+
+    def non_loopback_exposure_warnings(
+        self, *, bind_host: str | None = None
+    ) -> list[str]:
+        """Detect non-loopback bind host or CORS origins on an unauthenticated workspace."""
+        warnings: list[str] = []
+        raw_host = (
+            bind_host
+            if bind_host is not None
+            else (os.environ.get("UVICORN_HOST") or os.environ.get("HOST") or "")
+        ).strip().lower()
+        if raw_host and raw_host not in _LOOPBACK_HOSTS:
+            warnings.append(
+                f"检测到服务绑定地址为非回环地址 ({raw_host})：mousehole 当前为单用户无鉴权本地工作台，"
+                "暴露到局域网/公网将导致任何可达客户端读写全部资料与连接器。"
+            )
+        exposed_origins: list[str] = []
+        for origin in self.cors_origins:
+            cleaned = str(origin).strip()
+            if not cleaned:
+                continue
+            if cleaned == "*":
+                exposed_origins.append(cleaned)
+                continue
+            host = (urlsplit(cleaned).hostname or "").strip().lower()
+            if host and host not in _LOOPBACK_HOSTS:
+                exposed_origins.append(cleaned)
+        if exposed_origins:
+            warnings.append(
+                f"检测到 CORS_ORIGINS 含非本机来源 ({', '.join(exposed_origins)})："
+                "当前版本无登录鉴权，请仅在本机回环地址使用或置于带强认证的网关之后。"
+            )
+        return warnings
 
 
 @lru_cache

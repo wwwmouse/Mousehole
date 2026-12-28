@@ -225,7 +225,7 @@ onMounted(() => void load())
       <div>
         <h1 class="index-head__title font-display">工具库</h1>
         <p class="index-head__desc">
-          接入标准 MCP 外部连接器，并逐工具指定信任策略：只读可直通，写操作与未标注工具默认需人工审批。
+          接入标准 MCP 外部连接器，并逐工具指定信任策略：仅本机非联网的显式只读工具默认直通；开放网络、远程服务、写操作与未标注工具默认需人工审批（开启直通后模型可能将当前上下文作为参数发送至外部服务）。
         </p>
       </div>
       <div class="index-head__actions">

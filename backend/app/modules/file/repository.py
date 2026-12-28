@@ -59,6 +59,7 @@ def count_references(session: Session, file_id: uuid.UUID) -> tuple[int, int]:
 # --- Phase 1: file domain additions (append-only) ---
 
 from app.modules.project.models import Project  # noqa: E402
+from app.modules.skill.models import Skill, SkillFile  # noqa: E402
 from app.modules.task.models import Task  # noqa: E402
 
 
@@ -113,6 +114,27 @@ def list_task_references(session: Session, file_id: uuid.UUID) -> list[Task]:
         .join(TaskFileOverride, TaskFileOverride.task_id == Task.id)
         .where(TaskFileOverride.file_id == file_id)
         .order_by(Task.created_at, Task.id)
+    )
+    return list(session.scalars(stmt))
+
+
+def count_skill_references(session: Session, file_id: uuid.UUID) -> int:
+    return int(
+        session.scalar(
+            select(func.count())
+            .select_from(SkillFile)
+            .where(SkillFile.file_id == file_id)
+        )
+        or 0
+    )
+
+
+def list_skill_references(session: Session, file_id: uuid.UUID) -> list[Skill]:
+    stmt = (
+        select(Skill)
+        .join(SkillFile, SkillFile.skill_id == Skill.id)
+        .where(SkillFile.file_id == file_id)
+        .order_by(Skill.created_at, Skill.id)
     )
     return list(session.scalars(stmt))
 

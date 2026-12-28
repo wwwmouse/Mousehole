@@ -23,7 +23,7 @@ mousehole 是面向个人用户的轻量 **Local-first 资料查询与文档交�
 
 **已落地的扩展缝：**
 
-- **外部连接缝（v0.8.0，已实现）**：基于 `httpx` + `asyncio` 的零依赖标准 MCP（`2025-03-26`）Client（`stdio` / Streamable HTTP），动态工具纳入统一 `ToolRegistry` 白名单；显式只读且非破坏性工具默认直通，其余默认走对话流内嵌人工审批卡片（`ApprovalManager`）。
+- **外部连接缝（v0.8.0，已实现）**：基于 `httpx` + `asyncio` 的零依赖标准 MCP（`2025-03-26`）Client（`stdio` / Streamable HTTP），动态工具纳入统一 `ToolRegistry` 白名单；仅本机非开放网络（`openWorldHint != true`）的显式只读且非破坏性工具默认直通，开放网络、远程 HTTP 连接器、写操作与未标注工具默认走对话流内嵌人工审批卡片（`ApprovalManager`）。
 
 **冻结的非目标扩展框架（ADR-0022）：**
 
@@ -517,10 +517,10 @@ api/v1
 ### 7.3 安全
 
 - 工具只访问当前 Task 的可用文件/成果，以及用户在「工具库」中显式启用的外部 MCP 工具。
-- 无 Shell、无任意文件系统、无未经人工确认的外部写；外部 MCP 工具仅显式 `readOnlyHint=true` 且非破坏性的默认直通，其余默认走对话内嵌人工审批卡片（`ApprovalManager`）。
+- 无 Shell、无任意文件系统、无未经人工确认的外部写；外部 MCP 工具仅本机非开放网络（`openWorldHint != true`）、显式 `readOnlyHint=true` 且非破坏性的默认直通，开放网络、远程 HTTP 服务、写操作与未标注工具默认走对话内嵌人工审批卡片（`ApprovalManager`），防止文档 Prompt Injection 借直通工具外发数据。
 - URL 网页抓取仅允许 `http/https` 并严格校验解析 IP，禁止访问私网、回环、链路本地及保留网段（SSRF 防护）；MCP Streamable HTTP 允许个人本地 `localhost` / `127.0.0.1` / `host.docker.internal`，模型无权修改连接器配置；MCP `stdio` 子进程仅透传最小系统环境变量白名单与用户显式 `env`，绝不透传后端密钥，且后台并发排空 `stderr` 防死锁；`ApprovalManager` 通过事件循环线程安全唤醒机制隔离同步 HTTP 线程与异步 SSE 流。
-- API Key、全局 `default_model` 存本地 `data/provider_config.json`，Embedding/OCR 运行时热配置存本地 `data/runtime_services.json`，MCP 连接器配置与凭证存本地 `data/mcp_config.json`；密钥文件写入时在 POSIX 下执行 `chmod 0600` 并在设置界面明示本地明文存储边界；接口仅返回掩码，日志脱敏 Key/Token/Secret 且不写全文/Prompt；模型下拉自动过滤 embedding / rerank / vision-only 等非对话模型。
-- 单用户本地部署；无登录/权限系统。
+- API Key、全局 `default_model` 存本地 `data/provider_config.json`，Embedding/OCR 运行时热配置存本地 `data/runtime_services.json`，MCP 连接器配置与凭证存本地 `data/mcp_config.json`；密钥文件采用加锁唯一临时文件原子写入并在 POSIX 下执行 `chmod 0600`（启动时亦巡检收紧既有文件权限），设置界面明示本地明文存储边界；接口仅返回掩码，日志脱敏 Key/Token/Secret 且不写全文/Prompt；模型下拉自动过滤 embedding / rerank / vision-only 等非对话模型。
+- 单用户本地部署；无登录/权限系统；默认仅绑定回环地址，检测到非回环绑定或非本机 `CORS_ORIGINS` 时在启动日志输出显式安全警告。
 
 ---
 

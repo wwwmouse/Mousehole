@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +16,7 @@ from app.shared.exceptions import UnprocessableError
 
 SERVICES_FILENAME = "runtime_services.json"
 VALID_EMBEDDING_PROTOCOLS = ("ollama", "openai")
+_SERVICES_LOCK = threading.RLock()
 
 
 def config_path() -> Path:
@@ -42,11 +45,21 @@ def _load_raw() -> dict[str, Any]:
 def _save_raw(raw: dict[str, Any]) -> None:
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
-    _chmod_private(temp)
-    os.replace(temp, path)
-    _chmod_private(path)
+    payload = json.dumps(raw, ensure_ascii=False, indent=2)
+    fd, temp_str = tempfile.mkstemp(
+        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
+    )
+    temp = Path(temp_str)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+            handle.flush()
+        _chmod_private(temp)
+        os.replace(temp, path)
+        _chmod_private(path)
+    except Exception:
+        temp.unlink(missing_ok=True)
+        raise
 
 
 def get_embedding_config() -> dict[str, Any]:
@@ -138,6 +151,13 @@ def update_services(
 
     Returns (public_services_dict, embedding_changed).
     """
+    with _SERVICES_LOCK:
+        return _update_services_locked(payload)
+
+
+def _update_services_locked(
+    payload: dict[str, Any],
+) -> tuple[dict[str, Any], bool]:
     prev_emb = get_embedding_config()
     raw = _load_raw()
 

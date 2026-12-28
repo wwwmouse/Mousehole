@@ -102,11 +102,11 @@ docker compose up -d
 .\scripts\restore.ps1 -BackupDir .\backups\<时间戳> -Force  # 覆盖恢复
 
 # Linux / macOS
-./scripts/backup.sh
-./scripts/restore.sh ./backups/<timestamp>
+./scripts/backup.sh                                       # 备份数据库 + storage（与 Windows 格式互通）
+./scripts/restore.sh ./backups/<timestamp> --force        # 覆盖恢复
 ```
 
-备份默认不包含 Provider API Key，恢复后需要在 Settings 重新填写。
+备份默认排除 `data/` 目录（不包含 Provider API Key、Embedding/OCR 密钥与 MCP 凭证），恢复后需要在 Settings / 工具库重新填写。
 
 ## 测试
 

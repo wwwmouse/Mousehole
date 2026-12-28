@@ -36,7 +36,7 @@ function isReference(value: unknown): value is ReferenceInfo {
  * Supported shapes:
  *   - bare array of { kind, id, name }
  *   - { references: [...] }
- *   - { projects: [{ id, name }], tasks: [{ id, title }] }  (files API)
+ *   - { projects: [{ id, name }], tasks: [{ id, title }], skills: [{ id, name }] }  (files API)
  */
 export function extractReferences(error: unknown): ReferenceInfo[] {
   if (!isApiError(error) || !error.details) return []
@@ -64,6 +64,15 @@ export function extractReferences(error: unknown): ReferenceInfo[] {
       if (typeof task.id === 'string') {
         const name = typeof task.title === 'string' ? task.title : typeof task.name === 'string' ? task.name : task.id
         collected.push({ kind: 'task', id: task.id, name })
+      }
+    }
+  }
+  if (Array.isArray(record.skills)) {
+    for (const item of record.skills) {
+      if (!item || typeof item !== 'object') continue
+      const skill = item as Record<string, unknown>
+      if (typeof skill.id === 'string' && typeof skill.name === 'string') {
+        collected.push({ kind: 'skill', id: skill.id, name: skill.name })
       }
     }
   }

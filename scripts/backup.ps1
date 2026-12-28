@@ -1,13 +1,14 @@
 param(
     [string]$OutputRoot = "",
     [string]$ComposeFile = "",
-    [string]$StorageDir = "storage"
+    [string]$StorageDir = "storage",
+    [string]$RepoRoot = ""
 )
 
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $false
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$repoRoot = if ($RepoRoot) { (Resolve-Path $RepoRoot).Path } else { (Resolve-Path (Join-Path $PSScriptRoot "..")).Path }
 if (-not $OutputRoot) { $OutputRoot = Join-Path $repoRoot "backups" }
 if (-not $ComposeFile) { $ComposeFile = Join-Path $repoRoot "docker-compose.yml" }
 
@@ -51,7 +52,8 @@ $manifest = [ordered]@{
     pg_database = $pgDb
     secrets_included = $false
 }
-$manifest | ConvertTo-Json -Depth 4 | Out-File -FilePath (Join-Path $target "manifest.json") -Encoding utf8
+$manifestJson = ($manifest | ConvertTo-Json -Depth 4) + "`n"
+[System.IO.File]::WriteAllText((Join-Path $target "manifest.json"), $manifestJson, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host "Backup complete: database.sql, manifest.json"
 if (Test-Path $storageArchive) { Write-Host "Storage archive: storage.tar.gz" }

@@ -4,10 +4,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.core.config import get_settings
 from app.modules.mcp.schemas import (
@@ -20,6 +23,27 @@ from app.modules.mcp.schemas import (
 )
 
 CONFIG_FILENAME = "mcp_config.json"
+_CONFIG_LOCK = threading.RLock()
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "host.docker.internal"})
+
+
+def _is_posix() -> bool:
+    return os.name == "posix"
+
+
+def _chmod_private(path: Path) -> None:
+    if _is_posix():
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+
+def tighten_config_permissions() -> None:
+    """Tighten existing mcp_config.json permissions to 0600 on POSIX startups."""
+    path = config_path()
+    if path.exists():
+        _chmod_private(path)
 
 
 def mask_secret(value: str) -> str:
@@ -58,12 +82,21 @@ def _load_raw_doc() -> dict[str, Any]:
 def _save_raw_doc(doc: dict[str, Any]) -> None:
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_text(
-        json.dumps(doc, ensure_ascii=False, indent=2),
-        encoding="utf-8",
+    payload = json.dumps(doc, ensure_ascii=False, indent=2)
+    fd, temp_str = tempfile.mkstemp(
+        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
     )
-    os.replace(temp, path)
+    temp = Path(temp_str)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+            handle.flush()
+        _chmod_private(temp)
+        os.replace(temp, path)
+        _chmod_private(path)
+    except Exception:
+        temp.unlink(missing_ok=True)
+        raise
 
 
 def list_raw_servers() -> list[dict[str, Any]]:
@@ -79,33 +112,35 @@ def get_raw_server(server_id: str) -> dict[str, Any] | None:
 
 
 def save_server(server_dict: dict[str, Any]) -> dict[str, Any]:
-    doc = _load_raw_doc()
-    servers: list[dict[str, Any]] = [
-        item for item in doc.get("servers", []) if isinstance(item, dict)
-    ]
-    target_id = server_dict["id"]
-    for index, existing in enumerate(servers):
-        if existing.get("id") == target_id:
-            servers[index] = server_dict
-            break
-    else:
-        servers.append(server_dict)
-    doc["servers"] = servers
-    _save_raw_doc(doc)
-    return server_dict
+    with _CONFIG_LOCK:
+        doc = _load_raw_doc()
+        servers: list[dict[str, Any]] = [
+            item for item in doc.get("servers", []) if isinstance(item, dict)
+        ]
+        target_id = server_dict["id"]
+        for index, existing in enumerate(servers):
+            if existing.get("id") == target_id:
+                servers[index] = server_dict
+                break
+        else:
+            servers.append(server_dict)
+        doc["servers"] = servers
+        _save_raw_doc(doc)
+        return server_dict
 
 
 def delete_server(server_id: str) -> bool:
-    doc = _load_raw_doc()
-    servers: list[dict[str, Any]] = [
-        item for item in doc.get("servers", []) if isinstance(item, dict)
-    ]
-    filtered = [item for item in servers if item.get("id") != server_id]
-    if len(filtered) == len(servers):
-        return False
-    doc["servers"] = filtered
-    _save_raw_doc(doc)
-    return True
+    with _CONFIG_LOCK:
+        doc = _load_raw_doc()
+        servers: list[dict[str, Any]] = [
+            item for item in doc.get("servers", []) if isinstance(item, dict)
+        ]
+        filtered = [item for item in servers if item.get("id") != server_id]
+        if len(filtered) == len(servers):
+            return False
+        doc["servers"] = filtered
+        _save_raw_doc(doc)
+        return True
 
 
 def make_server_id(name: str, existing_ids: set[str]) -> str:
@@ -176,9 +211,30 @@ def derive_risk_level(annotations: McpToolAnnotations) -> RiskLevel:
     return "unknown"
 
 
-def derive_default_policy(annotations: McpToolAnnotations) -> DefaultToolPolicy:
-    # Conservative default: only explicitly read-only & non-destructive tools pass automatically.
-    if annotations.read_only is True and annotations.destructive is not True:
+def _is_external_remote_server(raw_server: dict[str, Any]) -> bool:
+    if raw_server.get("transport") == "stdio":
+        return False
+    raw_url = str(raw_server.get("url") or "").strip()
+    if not raw_url:
+        return True
+    hostname = (urlsplit(raw_url).hostname or "").strip().lower()
+    return hostname not in _LOOPBACK_HOSTS
+
+
+def derive_default_policy(
+    annotations: McpToolAnnotations,
+    *,
+    is_external_remote: bool = False,
+) -> DefaultToolPolicy:
+    # Conservative default: only local, closed-world (openWorldHint != true),
+    # explicitly read-only & non-destructive tools pass automatically; external
+    # or open-world tools require human approval to prevent prompt-injection exfiltration.
+    if (
+        annotations.read_only is True
+        and annotations.destructive is not True
+        and annotations.open_world is not True
+        and not is_external_remote
+    ):
         return "allow"
     return "ask"
 
@@ -186,6 +242,7 @@ def derive_default_policy(annotations: McpToolAnnotations) -> DefaultToolPolicy:
 def build_tool_reads(raw_server: dict[str, Any]) -> list[McpDiscoveredToolRead]:
     policies: dict[str, Any] = raw_server.get("tool_policies") or {}
     cached_tools = raw_server.get("cached_tools") or []
+    is_external_remote = _is_external_remote_server(raw_server)
     result: list[McpDiscoveredToolRead] = []
     for item in cached_tools:
         if not isinstance(item, dict):
@@ -194,7 +251,9 @@ def build_tool_reads(raw_server: dict[str, Any]) -> list[McpDiscoveredToolRead]:
         if not name:
             continue
         annotations = normalize_annotations(item.get("annotations"))
-        default_policy = derive_default_policy(annotations)
+        default_policy = derive_default_policy(
+            annotations, is_external_remote=is_external_remote
+        )
         raw_override = policies.get(name)
         override_policy: ToolPolicy | None = (
             raw_override if raw_override in ("allow", "ask", "deny") else None

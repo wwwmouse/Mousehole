@@ -9,19 +9,15 @@ import ts from 'typescript'
 const requireFromConfig = createRequire(import.meta.url)
 
 /**
- * Environment capability probes.
+ * Optional esbuild-free fallback for restricted sandboxes that forbid spawning
+ * child processes with piped stdio (`spawn EPERM`).
  *
- * Vite's normal toolchain launches child processes with piped stdio (esbuild
- * transforms, and a Windows `net use` realpath probe). Some hardened or
- * sandboxed environments forbid that (spawn EPERM). Detect it once and either
- * keep the standard Vite + esbuild toolchain (normal machines, fast path) or
- * enable the fallback wiring below:
- *   - transpile .ts with the TypeScript compiler instead of esbuild
- *   - disable esbuild-based minification
- *   - replace the built-in plugins that call esbuild for define replacement
- *   - reroute @vitejs/plugin-vue's TS transpile through scripts/ shim
- *   - answer Vite's optional Windows `net use` probe without spawning
+ * Normal dev, CI, and production builds ALWAYS take the standard Vite + esbuild
+ * path so production bundles are never silently left unminified. Set
+ * `VITE_ESBUILD_FALLBACK=1` explicitly when running inside a restricted sandbox.
  */
+const useEsbuildFallback = process.env.VITE_ESBUILD_FALLBACK === '1'
+
 function spawnWithPipesAvailable() {
   try {
     const result = spawnSync(process.execPath, ['-e', ''], { encoding: 'utf8', timeout: 5000 })
@@ -41,11 +37,11 @@ function esbuildAvailable() {
   }
 }
 
-const canSpawn = spawnWithPipesAvailable()
-const hasEsbuild = canSpawn && esbuildAvailable()
+const canSpawn = useEsbuildFallback ? spawnWithPipesAvailable() : true
+const hasEsbuild = useEsbuildFallback ? canSpawn && esbuildAvailable() : true
 const buildMode = process.env.NODE_ENV === 'development' ? 'development' : 'production'
 
-if (!canSpawn) {
+if (useEsbuildFallback && !canSpawn) {
   // Vite's windowsSafeRealPathSync() probes `net use` via exec() and lets a
   // spawn failure crash the build. Answer that one optional probe without
   // spawning; every other exec() call is forwarded untouched.

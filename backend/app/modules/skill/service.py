@@ -238,7 +238,7 @@ def list_skill_files(
     stmt = (
         select(SkillFile, File)
         .join(File, File.id == SkillFile.file_id)
-        .where(SkillFile.skill_id == skill_id)
+        .where(SkillFile.skill_id == skill_id, File.status == "active")
         .order_by(SkillFile.path, File.filename)
     )
     return [(link, file_row) for link, file_row in session.execute(stmt)]
@@ -277,7 +277,7 @@ def get_skill_file(session: Session, skill_id: uuid.UUID, file_id: uuid.UUID) ->
     if link is None:
         raise NotFoundError("Skill 未关联该文件")
     file_row = session.get(File, file_id)
-    if file_row is None:
+    if file_row is None or file_row.status != "active":
         raise NotFoundError("文件不存在")
     return file_row
 

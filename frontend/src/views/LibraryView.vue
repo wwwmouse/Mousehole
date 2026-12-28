@@ -267,6 +267,7 @@ async function confirmDelete(): Promise<void> {
 function referenceKindLabel(kind: string): string {
   if (kind === 'project') return '项目'
   if (kind === 'task') return '任务'
+  if (kind === 'skill') return 'Skill'
   return kind
 }
 

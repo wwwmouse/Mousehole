@@ -327,7 +327,7 @@ def list_files(
 
 def _references(
     session: Session, file_id: uuid.UUID
-) -> tuple[list[FileReference], list[FileReference]]:
+) -> tuple[list[FileReference], list[FileReference], list[FileReference]]:
     project_refs = [
         FileReference(kind="project", id=project.id, name=project.name)
         for project in repository.list_project_references(session, file_id)
@@ -336,15 +336,19 @@ def _references(
         FileReference(kind="task", id=task.id, name=task.title)
         for task in repository.list_task_references(session, file_id)
     ]
-    return project_refs, task_refs
+    skill_refs = [
+        FileReference(kind="skill", id=skill.id, name=skill.name)
+        for skill in repository.list_skill_references(session, file_id)
+    ]
+    return project_refs, task_refs, skill_refs
 
 
 def get_file_detail(session: Session, file_id: uuid.UUID) -> FileDetail:
     file = _get_active_file(session, file_id)
-    project_refs, task_refs = _references(session, file.id)
+    project_refs, task_refs, skill_refs = _references(session, file.id)
     detail = FileDetail.model_validate(file)
     return detail.model_copy(
-        update={"references": [*project_refs, *task_refs]}
+        update={"references": [*project_refs, *task_refs, *skill_refs]}
     )
 
 
@@ -374,7 +378,8 @@ def delete_file(session: Session, file_id: uuid.UUID) -> None:
     file = _get_active_file(session, file_id)
     projects = repository.list_project_references(session, file.id)
     tasks = repository.list_task_references(session, file.id)
-    if projects or tasks:
+    skills = repository.list_skill_references(session, file.id)
+    if projects or tasks or skills:
         raise ConflictError(
             "文件仍被引用，无法删除",
             details={
@@ -383,6 +388,10 @@ def delete_file(session: Session, file_id: uuid.UUID) -> None:
                     for project in projects
                 ],
                 "tasks": [{"id": str(task.id), "title": task.title} for task in tasks],
+                "skills": [
+                    {"id": str(skill.id), "name": skill.name}
+                    for skill in skills
+                ],
             },
         )
     # Soft delete only; physical storage is kept so history stays traceable.
@@ -522,7 +531,8 @@ def _discard_temporary_file_if_unused(
     ):
         return
     project_refs, task_refs = repository.count_references(session, file_id)
-    if project_refs or task_refs:
+    skill_refs = repository.count_skill_references(session, file_id)
+    if project_refs or task_refs or skill_refs:
         return
     storage_key = file_row.storage_key
     try:
@@ -567,7 +577,8 @@ def _discard_project_private_file_if_unused(
     ):
         return
     project_refs, task_refs = repository.count_references(session, file_id)
-    if project_refs or task_refs:
+    skill_refs = repository.count_skill_references(session, file_id)
+    if project_refs or task_refs or skill_refs:
         return
     storage_key = file_row.storage_key
     try:

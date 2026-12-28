@@ -29,7 +29,7 @@ class FileDetail(FileRead):
 
 
 class FileReference(BaseModel):
-    kind: str  # project | task
+    kind: str  # project | task | skill
     id: uuid.UUID
     name: str
 
