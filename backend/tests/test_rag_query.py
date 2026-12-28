@@ -61,6 +61,30 @@ def test_comparison_queries_work_across_arbitrary_domains() -> None:
     assert any("方案C" in q and "年度成本" in q for q in multi[1:])
 
 
+def test_enumeration_queries_split_balanced_subqueries() -> None:
+    enum_with_quantifier = build_retrieval_queries(
+        "方案A、方案B、方案C三个方案的立项编号分别是多少？", []
+    )
+    assert len(enum_with_quantifier) == 4
+    assert enum_with_quantifier[1:] == [
+        "方案A 立项编号",
+        "方案B 立项编号",
+        "方案C 立项编号",
+    ]
+
+    enum_without_de = build_retrieval_queries(
+        "Redis、Memcached 和 Etcd 分别适合什么场景？", []
+    )
+    assert len(enum_without_de) == 4
+    assert any("Redis" in q and "适合" in q for q in enum_without_de[1:])
+    assert any("Memcached" in q and "适合" in q for q in enum_without_de[1:])
+    assert any("Etcd" in q and "适合" in q for q in enum_without_de[1:])
+
+    # Plain sentence with enumeration punctuation but no distributive cue must stay single.
+    single = build_retrieval_queries("请说明政治、思想、道德三个方面的基本要求", [])
+    assert len(single) == 1
+
+
 def test_query_module_has_no_hardcoded_domain_majors() -> None:
     import inspect
 

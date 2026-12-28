@@ -134,6 +134,74 @@ def _extract_comparison_subqueries(base: str) -> list[str]:
 _CONDITIONAL_MULTIHOP_RE = re.compile(
     r"^(?:如果|若|假如|当)\s*(.{4,48}?)\s*[，,]\s*(.{4,48}?)(?:吗|呢|？|\?)*$"
 )
+_ENUMERATION_CUE_RE = re.compile(r"(分别|各自|依次)")
+_ENUM_TAIL_QUANTIFIER_RE = re.compile(
+    r"(?:这|那)?[两二三四五六七八九十\d]+(?:个|项|类|种|门|位|家|所|套|份)[\u4e00-\u9fff]{0,4}$"
+)
+_ENUM_TRAILING_RE = re.compile(
+    r"(?:分别|各自|依次)?(?:是|为|有)?(?:什么|多少|哪些|哪几个|如何|吗|呢)?[\s？?。！!；;：:]*$"
+)
+
+
+_ENUM_SOFT_CONJ_RE = re.compile(r"(?:\s*以及\s*|\s+(?:和|与|跟|同|\band\b)\s+)", re.IGNORECASE)
+
+
+def _split_enum_subjects(subject_clause: str) -> list[str]:
+    if "、" in subject_clause:
+        parts = subject_clause.split("、")
+        expanded: list[str] = []
+        for idx, part in enumerate(parts):
+            if idx == len(parts) - 1:
+                expanded.extend(_ENUM_SOFT_CONJ_RE.split(part))
+            else:
+                expanded.append(part)
+        return expanded
+    return _SUBJECT_SPLIT_RE.split(subject_clause)
+
+
+def _extract_enumeration_subqueries(base: str) -> list[str]:
+    """拆分通用并列枚举问句（如「A、B、C 的 <属性> 分别是多少」），防止单 query 挤占某一项。"""
+    focus_line = base.splitlines()[-1].strip()
+    cue_match = _ENUMERATION_CUE_RE.search(focus_line)
+    if not cue_match or not _SUBJECT_SPLIT_RE.search(focus_line[: cue_match.start()]):
+        return []
+
+    prefix = focus_line[: cue_match.start()].strip()
+    suffix = focus_line[cue_match.end() :].strip()
+
+    # 优先在最后一个分隔符之后的「的」处切分主体与待查属性
+    last_sep_end = 0
+    for sep_match in _SUBJECT_SPLIT_RE.finditer(prefix):
+        last_sep_end = sep_match.end()
+
+    de_pos = prefix.find("的", last_sep_end)
+    if de_pos != -1:
+        subject_clause = prefix[:de_pos]
+        aspect_raw = prefix[de_pos + 1 :]
+        aspect = _ENUM_TRAILING_RE.sub("", aspect_raw.strip()).strip(" \t\r\n，,：:？?。！!")
+    else:
+        subject_clause = prefix
+        aspect = _ENUM_TRAILING_RE.sub("", suffix).strip(" \t\r\n，,：:？?。！!")
+
+    raw_parts = _split_enum_subjects(subject_clause)
+    subjects: list[str] = []
+    for idx, part in enumerate(raw_parts):
+        cleaned = _clean_subject(part)
+        if idx == len(raw_parts) - 1:
+            stripped = _ENUM_TAIL_QUANTIFIER_RE.sub("", cleaned).strip()
+            if stripped:
+                cleaned = stripped
+        if not cleaned or len(cleaned) > 32:
+            continue
+        if cleaned not in subjects:
+            subjects.append(cleaned)
+        if len(subjects) >= _MAX_COMPARISON_SUBJECTS:
+            break
+
+    if len(subjects) < 2:
+        return []
+
+    return [f"{subject} {aspect}".strip() for subject in subjects]
 
 
 def _extract_conditional_subqueries(base: str) -> list[str]:
@@ -150,11 +218,13 @@ def _extract_conditional_subqueries(base: str) -> list[str]:
 
 
 def build_retrieval_queries(current: str, history: list[Any]) -> list[str]:
-    """生成检索 query 列表；对比类多主体与条件复合问句自动拆分为多条平衡子查询。"""
+    """生成检索 query 列表；对比、并列枚举与条件复合问句自动拆分为多条平衡子查询。"""
     base = build_retrieval_query(current, history)
     if not base:
         return []
     subqueries = _extract_comparison_subqueries(base)
+    if not subqueries:
+        subqueries = _extract_enumeration_subqueries(base)
     if not subqueries:
         subqueries = _extract_conditional_subqueries(base)
     if not subqueries:
