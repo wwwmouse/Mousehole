@@ -17,13 +17,17 @@
 
 ## 界面预览
 
-| Home | All Tasks |
-| --- | --- |
-| ![Home](docs/assets/home.png) | ![All Tasks](docs/assets/all-tasks.png) |
+**Task 三栏工作台（流式对话 / 语法高亮 / `[S#]` 引用 / KaTeX 公式与版本化成果画布）**
 
-| Projects | Task |
+![Task 三栏工作台](docs/assets/task.png)
+
+| Home 今日工作室（极简开工台与 7 日悬浮数据卡） | Library 全局资料库内容快查（跨文档混合召回） |
 | --- | --- |
-| ![Projects](docs/assets/projects.png) | ![Task](docs/assets/task.png) |
+| ![Home 今日工作室](docs/assets/home.png) | ![Library 全局内容快查](docs/assets/library-search.png) |
+
+| Tools MCP 工具库（连接器与三级信任策略） | 引用溯源、PDF 解析构成与切片治理（HITL） |
+| --- | --- |
+| ![Tools MCP 工具库](docs/assets/tools.png) | ![引用溯源与切片治理](docs/assets/citation-preview.png) |
 
 ## 快速开始（Docker，推荐）
 
