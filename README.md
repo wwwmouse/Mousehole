@@ -1,19 +1,21 @@
 # mousehole
 
-> 面向个人的轻量 **Local-first 资料查询与文档交付工作台**：把资料、任务、流式工作模式对话与可溯源版本化成果沉淀在同一个本地工作空间里。
+[![CI](https://github.com/wwwmouse/Mousehole/actions/workflows/ci.yml/badge.svg)](https://github.com/wwwmouse/Mousehole/actions/workflows/ci.yml)
+![Version](https://img.shields.io/badge/version-v0.9.3-2554ff)
+![License](https://img.shields.io/badge/license-MIT-0e8a64)
+![Python](https://img.shields.io/badge/Python-3.14-3776ab)
+![Vue](https://img.shields.io/badge/Vue-3.5-42b883)
 
-**状态：v0.9.3（见 `VERSION`）— 前端工程硬化、Atelier 精致度升级与专业渲染内核：OpenAPI 类型契约自动生成与 CI 防漂移、`reka-ui` 无头原语与全站原生 `<select>` 清零、`markdown-it` + KaTeX + 按需 `highlight.js` 出版级渲染内核、核心超载 SFC 定向拆解与真实后端全栈 Playwright E2E 入 CI。** 后续规划见 [演进路线](docs/ROADMAP.md)，变更与各版测试记录见 [CHANGELOG](docs/CHANGELOG.md)。
-
-## 核心闭环
+> 面向个人的轻量 **Local-first 资料查询与文档交付工作台**：把资料组织、可核查的混合 RAG、流式工作模式对话、受控 MCP 外部工具与版本化成果交付沉淀在同一个本地工作空间里。
 
 ```text
-创建 Project（或直接全局资料库快查）→ 上传资料 → 创建 Task → 组织上下文
-      → 流式工作模式 Chat（含按 Skill 一键发送）→ 沉淀带引用快照的版本化 Artifact（DOCX / PDF 打印导出）→ 跨任务复用
+创建 Project（或直接全局资料库快查）→ 上传资料 / 网页入库 → 创建 Task → 组织上下文
+      → 流式工作模式 Chat（含 Skill 一键发送 / MCP 审批）→ 沉淀带引用快照的版本化 Artifact（DOCX / PDF 打印）→ 跨任务复用
 ```
 
-- Workspace → Project → Task → Conversation / Artifact；
-- File 提供资料，MCP Client 提供受控外部只读/审批工具；
-- 纯本地优先，数据默认保存在本机。
+当前版本 **`v0.9.3`**（以根级 [`VERSION`](VERSION) 为单一事实源），详细演进路线与发版记录见 [ROADMAP](docs/ROADMAP.md) 与 [CHANGELOG](docs/CHANGELOG.md)。
+
+---
 
 ## 界面预览
 
@@ -29,142 +31,139 @@
 | --- | --- |
 | ![Tools MCP 工具库](docs/assets/tools.png) | ![引用溯源与切片治理](docs/assets/citation-preview.png) |
 
+---
+
+## 核心特性
+
+- **多格式解析与透明混合 RAG**：支持 PDF（文本层 + VLM OCR 智能分流与跨页章节路径继承）、Word、Excel、Markdown、CSV、网页 URL 入库（SSRF 防护）；统一转为 Markdown 结构分块，采用向量 + 词法（精确词元 + 中文 bigram）混合 RRF 召回与多跳配额保护，并提供切片人工编辑与 QA 补丁（HITL，重索引保留人工结果）。
+- **可核查的引用溯源闭环**：所有回答与成果中的 `[S#]` 引用均由服务端校验，点击引用直接置顶对应原句并跳转高亮原文段落、表格行或切片；杜绝无依据回答伪装来源。
+- **独立版本化成果画布与便携导出**：Artifact 独立于聊天记录持久化，新版本不覆盖历史；支持画布直接编辑追加版本、AI 局部改写、LCS 行级 Diff、引用快照继承、`markdown-it` + KaTeX 公式 + 语法高亮渲染，以及零重依赖 **DOCX / 纸面 PDF 打印导出**。
+- **单循环流式对话与受控 MCP 工具**：统一工作模式流式多工具调用，内置零依赖标准 MCP（`2025-03-26`）Client（Streamable HTTP / 本地 `stdio`）；工具库支持逐工具 `直通 / 审批 / 禁用` 三级策略，开放网络（`openWorldHint=true`）、远程服务、写操作与未标注工具默认走对话内嵌人工审批卡片，无 Shell、无任意文件系统访问。
+- **全局资料库快查与轻量化热配置**：在资料库或 `Ctrl+K` 命令面板中免建任务直接跨文档全文检索（Embedding 不可用时自动降级词法检索），支持带命中文件一键建任务；Settings 支持自定义 OpenAI 兼容 Provider、Embedding（Ollama / OpenAI 双协议）与 OCR 热配置及一键系统健康诊断。
+- **Atelier UI 2.0 双主题工作台**：默认浅色 **Alabaster Studio** + 暗色 **Obsidian Slate** 双主题切换，基于 `reka-ui` 无头原语与自托管字体，桌面优先、三栏高密度专注体验。
+
+---
+
 ## 快速开始（Docker，推荐）
 
-### 第一次启动
+前提：本机已安装并启动 Docker Desktop（或 Docker Engine + Compose），且 `8090` 端口可用。
 
-前提：安装并启动 Docker Desktop；本机 8090 端口可用。
-
-```powershell
-cd E:\VScode\Mousehole
-copy .env.example .env        # 环境变量模板；.env 不入 Git
+```bash
+git clone https://github.com/wwwmouse/Mousehole.git
+cd Mousehole
+cp .env.example .env          # Windows PowerShell 使用：copy .env.example .env
 docker compose up -d --build  # 构建镜像并后台启动全部服务
 ```
 
-打开 **http://localhost:8090**。首次启动会自动执行数据库迁移并创建默认 Workspace。
+启动完成后打开 **http://localhost:8090**（首次启动自动执行 Alembic 数据库迁移并初始化默认 Workspace）。
 
-首次使用还需要在 **Settings** 配置 Provider（支持内置模板与自定义 OpenAI 兼容服务）并点「测试连接」；API Key 保存在本机 `data/provider_config.json`，接口只返回掩码。Embedding 与 OCR 可在 **Settings** 热配置为本地 Ollama 或标准 OpenAI 兼容接口（保存在 `data/runtime_services.json`）。
+1. 前往 **设置（Settings）** 配置任意模型 Provider（支持 DeepSeek / OpenAI / Ollama 及硅基流动、OpenRouter、阿里云百炼等 OpenAI 兼容模板）并点击「测试连接」；
+2. 如需本地 Embedding / OCR，可在 **设置** 中热配置 Ollama（Docker 容器访问宿主机 Ollama 请填 `http://host.docker.internal:11434`）或直接接入云端 OpenAI 兼容服务；
+3. 之后只要 Docker 运行，打开 `http://localhost:8090` 即可直接使用，无需重复敲命令。
 
-> Docker 模式连接宿主机 Ollama 时，地址用 `http://host.docker.internal:11434`；本机直跑 backend 时用 `http://127.0.0.1:11434`。`OLLAMA_BASE_URL` 在 `.env` 中配置。
+> 所有 API Key 与 MCP 凭证仅保存在本机 `data/` 目录（POSIX 下自动收紧为 `0600`），接口只返回掩码；默认仅监听回环地址 `127.0.0.1`。
 
-### 日常使用（重点）
+---
 
-**第一次启动成功后，以后只需要保证 Docker Desktop 正在运行，然后打开 8090 即可，不用敲任何命令。**
+## 技术栈与架构一览
 
-- 三个容器都使用 `restart: unless-stopped`，Docker 启动时会自动恢复；
-- 如果执行过 `docker compose stop` 或 `down`，需要执行一次 `docker compose up -d`；
-- 改代码后需要 `docker compose up -d --build`；
-- 永远不要执行 `docker compose down -v`（会删除数据库卷）。
+| 层面 | 选型与边界 |
+| --- | --- |
+| **前端** | Vue 3.5 + TypeScript + Vite 6 + Pinia + `reka-ui` + `markdown-it` / KaTeX / `highlight.js` |
+| **后端** | FastAPI + Python 3.14 + Pydantic v2 + SQLAlchemy 2.x + Alembic + `httpx` |
+| **存储与队列** | PostgreSQL 16（含 `FOR UPDATE SKIP LOCKED` 后台索引队列与租约心跳回收）+ 内容寻址本地文件存储 |
+| **外部连接** | 零新增依赖标准 MCP（`2025-03-26`）Client（`stdio` 环境白名单隔离 + Streamable HTTP 真流式 SSE） |
+| **质量门禁** | GitHub Actions CI：版本号校验 + OpenAPI 前后端编译期契约防漂移 + Ruff + SQLite / PG16 实库测试 + 前端构建与双套 Playwright E2E |
 
-### 常用 Docker 命令
+---
 
-```powershell
-docker compose up -d --build   # 改代码后：重建镜像并启动
-docker compose up -d           # 启动已有容器（不重建）
-docker compose ps              # 查看容器状态与端口
+## 运维、备份与开发指南
+
+<details>
+<summary><strong>常用 Docker 命令与开发热更新模式</strong></summary>
+
+```bash
+docker compose up -d --build   # 改代码后重建并启动
+docker compose up -d           # 启动已有容器
+docker compose ps              # 查看服务状态与端口
 docker compose logs -f backend # 跟踪后端日志
-docker compose stop            # 停止容器，保留数据
-docker compose start           # 启动已停止的容器
-docker compose down            # 删除容器，保留数据卷
+docker compose stop            # 停止容器（保留数据）
+docker compose down            # 删除容器（保留数据卷；切勿加 -v）
 ```
 
-- 只更新 Docker Desktop：容器通常会自动恢复；没起来就执行一次 `docker compose up -d`；
-- 更新代码：`docker compose up -d --build`；
-- 更新 PostgreSQL 镜像（可选）：先备份，再 `docker compose pull postgres`、`docker compose up -d`。
+**开发热更新模式**（与生产模式共用数据卷，勿同时启动）：
 
-### 开发模式（热更新）
-
-生产模式和开发模式共用 project name 与数据卷，**不要同时启动**。
-
-```powershell
+```bash
 docker compose down
 docker compose -f docker-compose.dev.yml up -d
-# 前端 http://localhost:5173，后端 http://localhost:8000，保存代码自动热更新
+# 前端 http://localhost:5173，后端 http://localhost:8000
 ```
 
-回到生产模式：
+</details>
 
-```powershell
-docker compose -f docker-compose.dev.yml down
-docker compose up -d
-```
-
-### 数据与备份
+<details>
+<summary><strong>数据位置与跨平台备份 / 恢复</strong></summary>
 
 | 数据 | 位置 |
-|---|---|
+| --- | --- |
 | 数据库 | Docker 卷 `mousehole_pgdata` |
-| 上传文件 | `storage/` |
-| Provider 配置/API Key | `data/provider_config.json`（明文，勿提交） |
-| Embedding / OCR 热配置 | `data/runtime_services.json`（明文，勿提交） |
-| MCP 连接器与工具策略 | `data/mcp_config.json`（明文凭证，勿提交） |
-| 备份 | `backups/<timestamp>/` |
+| 上传原文件 | `storage/`（内容寻址） |
+| 本地配置与密钥 | `data/provider_config.json`、`data/runtime_services.json`、`data/mcp_config.json`（不入 Git） |
+| 备份目录 | `backups/<timestamp>/` |
 
 ```powershell
 # Windows PowerShell
-.\scripts\backup.ps1                                      # 备份数据库 + storage
+.\scripts\backup.ps1                                      # 备份 database.sql + storage.tar.gz + manifest.json
 .\scripts\restore.ps1 -BackupDir .\backups\<时间戳> -Force  # 覆盖恢复
-
-# Linux / macOS
-./scripts/backup.sh                                       # 备份数据库 + storage（与 Windows 格式互通）
-./scripts/restore.sh ./backups/<timestamp> --force        # 覆盖恢复
 ```
 
-备份默认排除 `data/` 目录（不包含 Provider API Key、Embedding/OCR 密钥与 MCP 凭证），恢复后需要在 Settings / 工具库重新填写。
+```bash
+# Linux / macOS（与 Windows 产物格式完全互通）
+./scripts/backup.sh
+./scripts/restore.sh ./backups/<timestamp> --force
+```
 
-## 测试
+备份默认排除 `data/` 目录（不包含任何 API Key 或 MCP 凭证），恢复后在 Settings / 工具库重新填写即可。
+
+</details>
+
+<details>
+<summary><strong>本地测试与全栈验证命令</strong></summary>
 
 ```powershell
-# 后端（SQLite 快测支持从仓库根目录或 backend/ 运行 + Postgres 集成）
+# 后端：版本/契约校验 + SQLite 快测 + PostgreSQL 实库集成
 .\backend\.venv\Scripts\python.exe scripts/check_version.py
 .\backend\.venv\Scripts\python.exe scripts/export_openapi.py --check
 .\backend\.venv\Scripts\python.exe -m pytest -q -m "not postgres"
+
 cd backend
 $env:TEST_DATABASE_URL="postgresql+pg8000://mousehole:mousehole@localhost:5433/mousehole_test"
 .\.venv\Scripts\python.exe -m pytest -q -m postgres
 
-# 前端契约校验、构建与单测
+# 前端：OpenAPI 类型校验 + 类型检查 + 单元测试 + 生产构建
 cd ..\frontend
 npm run api:check
 npm run typecheck
 npm run test:unit
 npm run build
 
-# Playwright Mock E2E（自动拉起本地 vite preview，不调用真实模型）
+# Playwright E2E（Mock API 与真实后端全栈冒烟）
 npx playwright test e2e/core-flow.spec.ts
-
-# Playwright 真实后端全栈冒烟 E2E（隔离临时 SQLite + Fake OpenAI）
 cd ..
 .\backend\.venv\Scripts\python.exe scripts/run_fullstack_e2e.py
 ```
 
-E2E 默认使用系统 Edge（`channel: 'msedge'`）；无 Edge 时执行 `npx playwright install chromium` 并调整 `playwright.config.ts`。
+</details>
 
-## 主要能力
+---
 
-- **Atelier UI 2.0 双主题工作台**：浅色默认 **Alabaster Studio** + 暗色 **Obsidian Slate**，支持一键切换；展示面温和灵动，阅读与成果检查面严格冷静零干扰；自托管字体与 `lucide-vue-next` 图标。
-- **高效全局导航**：`Ctrl+K` / `Cmd+K` 全局命令面板（任务/项目/资料跨页直达）、顶栏后台任务中心（`ActivityCenter`）、`Projects` / `All Tasks` / `Library` / `Artifacts` / `Skills` 差异化索引与档案视图。
-- Project / Task / File 管理，支持 PDF / Word / Excel / Markdown / TXT / JSON / YAML / CSV / HTML / CSS；
-- 知识库：文档统一转 Markdown，结构优先分块（标题/表格/代码/公式原子保护），PDF 文本/OCR 分流；混合召回（向量 + 词法 RRF）；
-- 知识库任务：PostgreSQL SKIP LOCKED 队列、worker 心跳与失联回收、页级进度与 `文本层 / OCR` 构成可视化、失败原因 + 重试建议；
-- 切片治理：切片列表/编辑重嵌入、QA 补丁、重索引保留人工结果；QA 召回加权；
-- Skill Library：名称必填，描述/指令/System Prompt 可选；创建时可直接上传文件或文件夹；
-- 三栏 Task 工作台：左侧可用资料与比例构成条 + 快捷任务切换，中间 SSE 流式对话与 Markdown 代码块复制，右侧可拖拽成果检查器（支持全屏禅模式阅读）；
-- **外部工具与人工审批（MCP Client）**：零依赖标准 MCP（`2025-03-26`）Client（Streamable HTTP 真流式 SSE / 本地 `stdio` 最小环境白名单与 `stderr` 排空）、侧边栏「工具库（`/tools`）」与逐工具三级信任策略（`直通 / 审批 / 禁用`）、统一动态 `ToolRegistry` 及对话流内嵌人工审批卡片；
-- **全局资料库快查（Global Search）**：在 Library 页顶部或 `Ctrl+K` 面板免建 Task 直接检索全库已索引切片（混合召回优先、不可用时自动降级词法检索），支持一键带命中文件新建任务；
-- **轻量化热配置与一键诊断**：自定义 OpenAI 兼容 Provider 模板与 CRUD、Embedding（Ollama / OpenAI `/v1/embeddings` 双协议）与 OCR 运行时热配置，以及一键系统健康检查（DB / 默认模型 / Embedding / OCR / MCP）；
-- **Artifact 画布、引用快照与便携导出**：独立版本化成果与全局成果馆（`/artifacts`），支持 `citations` 引用快照（`save_artifact` 与助手消息「存为成果」自动写入、`[S#]` 点击跳原文/切片高亮）、画布编辑追加版本、局部改写与 LCS Diff、零新增依赖 DOCX / `@media print` PDF 打印导出、导出至资料库；引用原句置顶与表格/切片直达，支持小文档全量切片引用与 URL 网页抓取入库（SSRF 防护）；
-- **单轨流式工作模式 Chat**：选中 Skill 后一键切换工作模式发送，工具调用与人工审批统一走流式单循环（已移除旧 Execution 与进程内调度器）；
-- Home 今日工作室（极简开工台 + 2×2 继续工作卡片 + 全宽 7 日活跃/Token 切换柱状图）、Project 档案时间线、Library 拖放上传与筛选排序；
-- Docker 生产/开发交付、数据持久化、备份恢复、Playwright E2E 与 GitHub Actions CI（Ruff + SQLite + PostgreSQL 16 + 前端）。
+## 文档导航
 
-## 文档
+- [演进路线（ROADMAP）](docs/ROADMAP.md) · [版本变更（CHANGELOG）](docs/CHANGELOG.md)
+- [系统架构（ARCHITECTURE）](docs/ARCHITECTURE.md) · [数据模型（DATA_MODEL）](docs/DATA_MODEL.md)
+- [架构决策记录（ADR）](docs/adr/README.md) · [工程约束（AGENTS.md）](AGENTS.md)
+- 历史阶段归档：[Phase 1–4](docs/archive/phase-1-4/README.md) · [Phase 5](docs/archive/phase-5/README.md) · [Phase 6](docs/archive/phase-6/README.md) · [Phase 7](docs/archive/phase-7/README.md) · [Phase 8](docs/archive/phase-8/README.md) · [Phase 9](docs/archive/phase-9/README.md) · [Phase 10](docs/archive/phase-10/README.md) · [MVP 归档](docs/archive/mvp/INDEX.md)
 
-- [演进路线](docs/ROADMAP.md) · [版本变更](docs/CHANGELOG.md)
-- [架构](docs/ARCHITECTURE.md) · [数据模型](docs/DATA_MODEL.md)
-- [架构决策（ADR）](docs/adr/README.md)
-- [工程约束](AGENTS.md)
-- 阶段归档：[Phase 1–4](docs/archive/phase-1-4/README.md) · [Phase 5](docs/archive/phase-5/README.md) · [Phase 6](docs/archive/phase-6/README.md) · [Phase 7](docs/archive/phase-7/README.md) · [Phase 8](docs/archive/phase-8/README.md) · [Phase 9](docs/archive/phase-9/README.md) · [Phase 10](docs/archive/phase-10/README.md) · [MVP 原始文档](docs/archive/mvp/INDEX.md)
+## License
 
-> 现行规范以 `ROADMAP.md` + `ARCHITECTURE` / `DATA_MODEL` + `ADR` 为准；阶段归档已冻结，仅供参考。
-
+本项目基于 [MIT License](LICENSE) 开源。
