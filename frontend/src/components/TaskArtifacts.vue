@@ -8,6 +8,8 @@ import Modal from '@/components/Modal.vue'
 import ArtifactDiffPanel from '@/components/artifacts/ArtifactDiffPanel.vue'
 import ArtifactReaderEditor from '@/components/artifacts/ArtifactReaderEditor.vue'
 import ArtifactRewriteModal from '@/components/artifacts/ArtifactRewriteModal.vue'
+import UiPopover from '@/components/ui/UiPopover.vue'
+import UiTooltip from '@/components/ui/UiTooltip.vue'
 import {
   artifactDownloadUrl,
   artifactExportUrl,
@@ -85,6 +87,8 @@ const deleteTarget = ref<Artifact | null>(null)
 const deleting = ref(false)
 const exporting = ref(false)
 const zenOpen = ref(false)
+const exportMenuOpen = ref(false)
+const moreMenuOpen = ref(false)
 
 const versions = computed(() => selected.value?.artifacts ?? [])
 const nextVersionNumber = computed(() =>
@@ -163,22 +167,21 @@ function capturePreviewSelection(): void {
 }
 
 function downloadCurrent(): void {
+  exportMenuOpen.value = false
   if (selectedArtifact.value) {
     window.location.assign(artifactDownloadUrl(selectedArtifact.value.id))
   }
 }
 
 function downloadDocx(): void {
+  exportMenuOpen.value = false
   if (selectedArtifact.value) {
     window.location.assign(artifactExportUrl(selectedArtifact.value.id, 'docx'))
   }
 }
 
-function printCurrent(): void {
-  window.print()
-}
-
 async function storeToLibrary(): Promise<void> {
+  exportMenuOpen.value = false
   const target = selectedArtifact.value
   if (!target || exporting.value) return
   exporting.value = true
@@ -362,9 +365,15 @@ async function selectSeries(seriesId: string, preferArtifactId?: string): Promis
 }
 
 function openRename(): void {
+  moreMenuOpen.value = false
   if (!selected.value) return
   renameDraft.value = selected.value.title
   renameOpen.value = true
+}
+
+function requestDeleteCurrent(): void {
+  moreMenuOpen.value = false
+  if (selectedArtifact.value) deleteTarget.value = selectedArtifact.value
 }
 
 async function submitRename(): Promise<void> {
@@ -418,7 +427,12 @@ onMounted(() => void loadSeries())
 
     <div v-else class="artifacts-stack">
       <div class="artifacts-nav" :class="{ 'artifacts-nav--single': seriesList.length === 1 }">
-        <div class="artifacts-series-strip" role="tablist" aria-label="成果系列">
+        <div
+          v-if="seriesList.length > 1"
+          class="artifacts-series-strip"
+          role="tablist"
+          aria-label="成果系列"
+        >
           <button
             v-for="series in seriesList"
             :key="series.id"
@@ -433,6 +447,10 @@ onMounted(() => void loadSeries())
             <span class="artifacts-series__title">{{ series.title }}</span>
           </button>
         </div>
+        <div v-else class="artifacts-series-kicker">
+          <AppIcon name="layers" :size="12" />
+          <span class="artifacts-series__title">{{ seriesList[0].title }}</span>
+        </div>
 
         <div v-if="versions.length > 0" class="artifacts-version-bar">
           <span v-if="seriesList.length > 1" class="artifacts-version-bar__label">版本</span>
@@ -441,11 +459,11 @@ onMounted(() => void loadSeries())
               v-for="artifact in versions"
               :key="artifact.id"
               type="button"
-              class="artifacts-version num"
+              class="artifacts-version"
               :class="{ 'artifacts-version--active': selectedArtifact?.id === artifact.id }"
               @click="selectVersion(artifact)"
             >
-              <span>v{{ artifact.version }}</span>
+              <span class="num">v{{ artifact.version }}</span>
               <span v-if="selected?.current_artifact_id === artifact.id" class="artifacts-version__cur">当前</span>
             </button>
           </div>
@@ -456,15 +474,55 @@ onMounted(() => void loadSeries())
         <header class="artifacts-preview__head">
           <div class="artifacts-preview__title-row">
             <h2 class="artifacts-preview__title">{{ selectedArtifact.title }}</h2>
-            <button
-              type="button"
-              class="btn btn--ghost btn--sm btn--icon"
-              title="全屏画布（阅读 / 编辑 / 对比）"
-              aria-label="全屏画布"
-              @click="zenOpen = true"
-            >
-              <AppIcon name="maximize" :size="14" />
-            </button>
+            <div class="artifacts-preview__head-icons no-print">
+              <UiTooltip :content="exporting ? '正在存入…' : '存入资料库'">
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm btn--icon"
+                  aria-label="存入资料库"
+                  :disabled="exporting"
+                  @click="storeToLibrary"
+                >
+                  <AppIcon name="library" :size="14" />
+                </button>
+              </UiTooltip>
+              <UiTooltip content="全屏画布">
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm btn--icon"
+                  aria-label="全屏画布"
+                  @click="zenOpen = true"
+                >
+                  <AppIcon name="maximize" :size="14" />
+                </button>
+              </UiTooltip>
+              <UiPopover v-model:open="moreMenuOpen" align="end">
+                <template #trigger>
+                  <button
+                    type="button"
+                    class="btn btn--ghost btn--sm btn--icon"
+                    title="更多操作"
+                    aria-label="更多操作"
+                  >
+                    <AppIcon name="more" :size="15" />
+                  </button>
+                </template>
+                <div class="ui-menu" role="menu" aria-label="成果更多操作">
+                  <button type="button" role="menuitem" class="ui-menu__item" @click="openRename">
+                    <AppIcon name="edit" :size="13" /> 重命名系列
+                  </button>
+                  <div class="ui-menu__sep" role="separator" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="ui-menu__item ui-menu__item--danger"
+                    @click="requestDeleteCurrent"
+                  >
+                    <AppIcon name="trash" :size="13" /> 删除当前版本
+                  </button>
+                </div>
+              </UiPopover>
+            </div>
           </div>
 
           <p class="artifacts-preview__meta">
@@ -481,38 +539,85 @@ onMounted(() => void loadSeries())
             <span class="num">{{ formatDateTime(selectedArtifact.created_at) }}</span>
           </p>
 
-          <div class="canvas-toolbar">
+          <div class="canvas-toolbar no-print">
             <div class="canvas-seg" role="tablist" aria-label="成果画布模式">
-              <button type="button" role="tab" class="canvas-seg__btn" :class="{ 'canvas-seg__btn--active': canvasMode === 'read' }" :aria-selected="canvasMode === 'read'" @click="setCanvasMode('read')">
+              <button
+                type="button"
+                role="tab"
+                class="canvas-seg__btn"
+                :class="{ 'canvas-seg__btn--active': canvasMode === 'read' }"
+                :aria-selected="canvasMode === 'read'"
+                @click="setCanvasMode('read')"
+              >
                 <AppIcon name="eye" :size="12" /> 阅读
               </button>
-              <button type="button" role="tab" class="canvas-seg__btn" :class="{ 'canvas-seg__btn--active': canvasMode === 'edit' }" :aria-selected="canvasMode === 'edit'" @click="setCanvasMode('edit')">
+              <button
+                type="button"
+                role="tab"
+                class="canvas-seg__btn"
+                :class="{ 'canvas-seg__btn--active': canvasMode === 'edit' }"
+                :aria-selected="canvasMode === 'edit'"
+                @click="setCanvasMode('edit')"
+              >
                 <AppIcon name="edit" :size="12" /> 编辑
               </button>
-              <button type="button" role="tab" class="canvas-seg__btn" :class="{ 'canvas-seg__btn--active': canvasMode === 'diff' }" :aria-selected="canvasMode === 'diff'" @click="setCanvasMode('diff')">
-                <AppIcon name="diff" :size="12" /> 对比 Diff
+              <button
+                type="button"
+                role="tab"
+                class="canvas-seg__btn"
+                :class="{ 'canvas-seg__btn--active': canvasMode === 'diff' }"
+                :aria-selected="canvasMode === 'diff'"
+                title="版本对比（Diff）"
+                @click="setCanvasMode('diff')"
+              >
+                <AppIcon name="diff" :size="12" /> 对比
               </button>
             </div>
-            <button type="button" class="btn btn--secondary btn--sm canvas-rewrite-btn" @click="openRewriteDialog(canvasMode === 'edit' ? readerRef?.textareaRef : null)">
-              <AppIcon name="wand" :size="13" /> AI 局部改写
-            </button>
-          </div>
 
-          <div class="artifacts-preview__actions no-print">
-            <button type="button" class="btn btn--secondary btn--sm" @click="downloadCurrent">
-              <AppIcon name="download" :size="13" /> 下载
-            </button>
-            <button type="button" class="btn btn--secondary btn--sm" @click="downloadDocx">
-              <AppIcon name="file" :size="13" /> DOCX
-            </button>
-            <button type="button" class="btn btn--ghost btn--sm" @click="printCurrent">
-              打印 / PDF
-            </button>
-            <button type="button" class="btn btn--secondary btn--sm" :disabled="exporting" @click="storeToLibrary">
-              <AppIcon name="library" :size="13" /> {{ exporting ? '存入中…' : '存入资料库' }}
-            </button>
-            <button type="button" class="btn btn--ghost btn--sm" @click="openRename">重命名</button>
-            <button type="button" class="btn btn--ghost btn--sm artifacts-delete-btn" @click="deleteTarget = selectedArtifact">删除</button>
+            <div class="canvas-toolbar__actions">
+              <button
+                type="button"
+                class="btn btn--secondary btn--sm canvas-rewrite-btn"
+                title="选中段落后使用 AI 局部改写"
+                @click="openRewriteDialog(canvasMode === 'edit' ? readerRef?.textareaRef : null)"
+              >
+                <AppIcon name="wand" :size="13" /> AI 改写
+              </button>
+
+              <UiPopover v-model:open="exportMenuOpen" align="end">
+                <template #trigger>
+                  <button
+                    type="button"
+                    class="btn btn--secondary btn--sm"
+                    aria-label="导出成果"
+                  >
+                    <AppIcon name="download" :size="13" /> 导出
+                    <AppIcon name="chevron-down" :size="12" />
+                  </button>
+                </template>
+                <div class="ui-menu ui-menu--export" role="menu" aria-label="导出格式">
+                  <div class="ui-menu__label">导出到本地</div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="ui-menu__item ui-menu__item--split"
+                    @click="downloadDocx"
+                  >
+                    <span>Word 文档</span>
+                    <span class="ui-menu__ext">.docx</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="ui-menu__item ui-menu__item--split"
+                    @click="downloadCurrent"
+                  >
+                    <span>Markdown</span>
+                    <span class="ui-menu__ext">.md</span>
+                  </button>
+                </div>
+              </UiPopover>
+            </div>
           </div>
         </header>
 
@@ -654,33 +759,74 @@ onMounted(() => void loadSeries())
 }
 .artifacts-nav--single {
   flex-direction: row;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+}
+.artifacts-series-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.artifacts-series-kicker .artifacts-series__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .artifacts-series-strip,
 .artifacts-versions,
 .artifacts-version-bar,
-.canvas-toolbar,
-.artifacts-preview__actions,
-.artifacts-preview__title-row,
 .artifacts-preview__meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
+.artifacts-version-bar {
+  flex-shrink: 0;
+}
+.artifacts-preview__title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.artifacts-preview__head-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.canvas-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.canvas-toolbar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
 .artifacts-series__head,
 .artifacts-version {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  padding: 4px 10px;
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   background: var(--bg-paper);
   color: var(--text-muted);
   font-size: var(--text-xs);
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 .artifacts-series__head--active,
@@ -691,7 +837,13 @@ onMounted(() => void loadSeries())
   font-weight: 600;
 }
 .artifacts-version__cur {
+  font-family: var(--font-sans);
   font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 1.5px 5px;
+  border-radius: 4px;
+  background: var(--accent-soft-strong);
   color: var(--accent);
 }
 .artifacts-preview {
@@ -712,7 +864,10 @@ onMounted(() => void loadSeries())
 }
 .artifacts-preview__title {
   margin: 0;
+  flex: 1;
+  min-width: 0;
   font-size: var(--text-md);
+  line-height: 1.35;
 }
 .artifacts-preview__meta {
   margin: 0;

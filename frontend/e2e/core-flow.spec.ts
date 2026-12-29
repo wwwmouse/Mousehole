@@ -89,14 +89,15 @@ test('core closed loop: upload file -> create project -> task -> chat -> artifac
     '这是 Mock 生成的核心闭环成果。',
   )
 
-  const actions = page.locator('.artifacts-preview__actions')
   const downloadPromise = page.waitForEvent('download')
-  await actions.getByRole('button', { name: '下载' }).click()
+  await page.getByRole('button', { name: '导出成果' }).click()
+  await page.getByRole('menuitem', { name: /Markdown/ }).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('e2e-artifact.md')
 
   // 5) Delete the artifact version (mock) and confirm the empty state.
-  await actions.getByRole('button', { name: '删除' }).click()
+  await page.getByRole('button', { name: '更多操作' }).click()
+  await page.getByRole('menuitem', { name: '删除当前版本' }).click()
   const dialog = page.getByRole('dialog', { name: '删除成果版本' })
   await dialog.getByRole('button', { name: '删除' }).click()
   await expect(page.getByText('还没有成果')).toBeVisible()

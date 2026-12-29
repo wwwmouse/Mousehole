@@ -74,7 +74,12 @@ function mountArtifacts() {
   setActivePinia(pinia)
   return mount(TaskArtifacts, {
     props: { taskId: 'task-1' },
-    global: { plugins: [pinia] },
+    global: {
+      plugins: [pinia],
+      stubs: {
+        UiTooltip: { props: ['content'], template: '<slot />' },
+      },
+    },
   })
 }
 
@@ -161,5 +166,21 @@ describe('TaskArtifacts', () => {
     expect(wrapper.find('.diff-stat--add').text()).toBe('+1')
     expect(wrapper.find('.diff-stat--del').text()).toBe('-1')
     expect(wrapper.find('.diff-lines').text()).toContain('第二版正文')
+  })
+
+  it('exports current artifact directly to Library from the header icon button', async () => {
+    mockApi.exportArtifactToLibrary.mockResolvedValueOnce({
+      id: 'file-1',
+      filename: '架构评审.md',
+    })
+    const wrapper = mountArtifacts()
+    await flushPromises()
+
+    const saveBtn = wrapper.find('button[aria-label="存入资料库"]')
+    expect(saveBtn.exists()).toBe(true)
+    await saveBtn.trigger('click')
+    await flushPromises()
+
+    expect(mockApi.exportArtifactToLibrary).toHaveBeenCalledWith('art-2')
   })
 })

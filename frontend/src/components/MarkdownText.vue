@@ -316,20 +316,21 @@ onBeforeUnmount(() => {
 /* Task lists (read-only checkboxes) */
 .md-content :deep(.md-task-list) {
   list-style: none;
-  padding-left: 4px;
+  padding-left: 0;
 }
 
 .md-content :deep(.md-task-item) {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  position: relative;
+  padding-left: 24px;
 }
 
 .md-content :deep(.md-task-checkbox) {
-  margin: 5px 0 0;
+  position: absolute;
+  left: 2px;
+  top: 5px;
+  margin: 0;
   width: 14px;
   height: 14px;
-  flex-shrink: 0;
   accent-color: var(--accent);
   cursor: default;
 }
