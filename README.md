@@ -8,11 +8,6 @@
 
 > 面向个人的轻量 **Local-first 资料查询与文档交付工作台**：把资料组织、可核查的混合 RAG、流式工作模式对话、受控 MCP 外部工具与版本化成果交付沉淀在同一个本地工作空间里。
 
-```text
-创建 Project（或直接全局资料库快查）→ 上传资料 / 网页入库 → 创建 Task → 组织上下文
-      → 流式工作模式 Chat（含 Skill 一键发送 / MCP 审批）→ 沉淀带引用快照的版本化 Artifact（DOCX / PDF 打印）→ 跨任务复用
-```
-
 当前版本 **`v0.9.3`**（以根级 [`VERSION`](VERSION) 为单一事实源），详细演进路线与发版记录见 [ROADMAP](docs/ROADMAP.md) 与 [CHANGELOG](docs/CHANGELOG.md)。
 
 ---
@@ -37,7 +32,7 @@
 
 - **多格式解析与透明混合 RAG**：支持 PDF（文本层 + VLM OCR 智能分流与跨页章节路径继承）、Word、Excel、Markdown、CSV、网页 URL 入库（SSRF 防护）；统一转为 Markdown 结构分块，采用向量 + 词法（精确词元 + 中文 bigram）混合 RRF 召回与多跳配额保护，并提供切片人工编辑与 QA 补丁（HITL，重索引保留人工结果）。
 - **可核查的引用溯源闭环**：所有回答与成果中的 `[S#]` 引用均由服务端校验，点击引用直接置顶对应原句并跳转高亮原文段落、表格行或切片；杜绝无依据回答伪装来源。
-- **独立版本化成果画布与便携导出**：Artifact 独立于聊天记录持久化，新版本不覆盖历史；支持画布直接编辑追加版本、AI 局部改写、LCS 行级 Diff、引用快照继承、`markdown-it` + KaTeX 公式 + 语法高亮渲染，以及零重依赖 **DOCX / 纸面 PDF 打印导出**。
+- **独立版本化成果画布与便携导出**：Artifact 独立于聊天记录持久化，新版本不覆盖历史；支持画布直接编辑追加版本、AI 局部改写、LCS 行级 Diff、引用快照继承、`markdown-it` + KaTeX 公式 + 语法高亮渲染，以及零重依赖 **DOCX / Markdown 导出**。
 - **单循环流式对话与受控 MCP 工具**：统一工作模式流式多工具调用，内置零依赖标准 MCP（`2025-03-26`）Client（Streamable HTTP / 本地 `stdio`）；工具库支持逐工具 `直通 / 审批 / 禁用` 三级策略，开放网络（`openWorldHint=true`）、远程服务、写操作与未标注工具默认走对话内嵌人工审批卡片，无 Shell、无任意文件系统访问。
 - **全局资料库快查与轻量化热配置**：在资料库或 `Ctrl+K` 命令面板中免建任务直接跨文档全文检索（Embedding 不可用时自动降级词法检索），支持带命中文件一键建任务；Settings 支持自定义 OpenAI 兼容 Provider、Embedding（Ollama / OpenAI 双协议）与 OCR 热配置及一键系统健康诊断。
 - **Atelier UI 2.0 双主题工作台**：默认浅色 **Alabaster Studio** + 暗色 **Obsidian Slate** 双主题切换，基于 `reka-ui` 无头原语与自托管字体，桌面优先、三栏高密度专注体验。
