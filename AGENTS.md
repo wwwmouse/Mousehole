@@ -7,7 +7,7 @@
 
 mousehole 是**面向个人用户的轻量 Local-first 资料查询与文档交付工作台**（不是聊天壳子，不是自主改代码的 Coding Agent，也不是重型低代码拖拽编排平台或第三方垂直 SaaS 二次开发框架）。
 骨架：Workspace → Project → Task → Conversation / Artifact；File 提供资料，MCP Client 提供受控外部只读/审批工具。
-核心闭环：建 Project（或直接全局资料库快查）→ 组织资料与上下文 → 建 Task → 流式工作模式 Chat（含按 Skill 一键发送）→ 沉淀带引用快照的独立版本化 Artifact（支持 DOCX / PDF 打印导出）→ 跨任务复用。
+核心闭环：建 Project（或直接全局资料库快查）→ 组织资料与上下文 → 建 Task → 流式工作模式 Chat（含按 Skill 一键发送）→ 沉淀带引用快照的独立版本化 Artifact（支持 DOCX / Markdown 导出）→ 跨任务复用。
 
 当前状态：**v0.9.3 已落地**（详见 `docs/ROADMAP.md`、`docs/CHANGELOG.md` 与 `docs/adr/0022-personal-workspace-focus-and-single-track-chat.md`）。版本号以根级 `VERSION` 为单一事实源。
 MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPMENT_PLAN`）已归档冻结在 `docs/archive/mvp/`，只读；`ARCHITECTURE` / `DATA_MODEL` 为技术现状文档，可包含已确认但尚未实现的阶段增量（必须标注"未实现"），阶段交付后回填实装补充。
@@ -45,7 +45,7 @@ MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPME
 6. 前端不得直连数据库或模型供应商；所有业务规则在后端。
 7. API Key、完整文件内容、Prompt 全文不得写入日志；`.env`、`data/`、`storage/` 不入 Git。
 8. 后台任务（OCR Job / 知识库 IndexJob）状态与租约只能由对应后端 Service / 队列模块修改，前端只读。
-9. 模型可调用的工具（含通过 MCP Client 接入的外部工具）必须走统一工具白名单（`ToolRegistry` allowlist）执行，禁止任意文件系统访问、Shell 执行及未经人工确认的外部写操作（外部 MCP 工具仅显式 `readOnlyHint=true` 且非破坏性的默认直通，其余默认走对话内嵌人工审批卡片）；系统提示里的工具说明必须从工具注册表动态生成，不得硬编码。
+9. 模型可调用的工具（含通过 MCP Client 接入的外部工具）必须走统一工具白名单（`ToolRegistry` allowlist）执行，禁止任意文件系统访问、Shell 执行及未经人工确认的外部写操作（外部 MCP 工具仅本机非开放网络 `openWorldHint != true`、显式 `readOnlyHint=true` 且非破坏性的默认直通，开放网络、远程 HTTP 服务、写操作与未标注工具默认走对话内嵌人工审批卡片）；系统提示里的工具说明必须从工具注册表动态生成，不得硬编码。
 
 ## 5. 代码与工程约定
 

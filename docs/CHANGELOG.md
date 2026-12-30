@@ -45,13 +45,13 @@
 - 主要产物 chunk 体积：`index` `97.61 kB`（gzip `31.33 kB`）、`TaskView` `100.89 kB`（gzip `32.36 kB`）、`vendor-hljs` `93.13 kB`（gzip `29.49 kB`）、`vendor-markdown` `111.31 kB`（gzip `44.49 kB`）、`vendor-reka` `201.06 kB`（gzip `70.54 kB`）、`vendor-katex` `261.86 kB`（gzip `77.88 kB`）。
 - Playwright E2E：Mock E2E（`core-flow.spec.ts`）`3 passed (11.9s)`；真实后端全栈冒烟 E2E（`scripts/run_fullstack_e2e.py`）`1 passed (10.2s)`（真实 `/v1/embeddings` 与双轮流式 `/v1/chat/completions` 全链路通过）。
 
-### Post-release Hardening & Re-evaluation (2026-12-28)
+### Post-release Hardening & Polish (2026-12-28 – 2026-12-29)
 
 - **安全、数据一致性与交付硬化**：统一 `backup.sh`/`restore.sh` 与 `backup.ps1`/`restore.ps1` 跨平台备份格式（默认排除 `data/` 密钥，产出 `database.sql + storage.tar.gz + 无 BOM manifest.json`）；补齐 `mcp_config.json` 写入与启动期三处密钥配置文件 `0600` 权限收紧及加锁唯一临时文件原子写；文件删除与清理补查 `SkillFile` 引用（返回 `409`）且 `list_skill_files` 过滤已软删文件；收紧 MCP `openWorldHint=true` 与远程 HTTP 连接器默认策略为 `ask`（防文档 Prompt Injection 借直通工具外发数据）；新增 `backend/requirements.lock`、MIT `LICENSE`、`.gitattributes` 与 `VITE_ESBUILD_FALLBACK=1` 显式开关。
 - **RAG 并列枚举拆句与 40 题跨文档高压集全量复测**：
   - `backend/app/modules/rag/query.py` 新增领域无关的顿号并列枚举拆句（识别 `分别/各自/依次` 并保留复合专有名词），配合多跳配额保护修复 `X01` 三实体并列漏召回；
   - 对 2 份评测 PDF 重索引后（培养方案 `heading_path` 覆盖率 `0.0% → 98.2%`，学生手册 `98.8% → 100.0%`），以 `deepseek/deepseek-flash`（`--max-tokens 4096`）复测 40 题对比 `v0.9.1` 基线：**检索层全线满分**（`recall@5/10/20 = 1.0`、`context_recall = 1.0`、`multihop_full_context_recall = 0.875 → 1.0 (8/8)`，`retrieval_latency_ms_p50 = 252.92ms → 245.87ms`）；`X01`、`M01`、`X02` 全部达到 `grounded` 且 `kw = 1.0`，`avg_keyword_coverage = 0.9500 → 0.9714`（34/35 题满分，`citation_valid_rate = 1.0`、`invalid_source_rate = 0.0`、`refusal_accuracy = 1.0`）；后端 SQLite 单测 `305 passed`。
-- **README 界面预览更新**：将 `README.md` 与 `docs/assets/` 升级为统一浅色 Alabaster Studio 主题的 5 张高清截图（1 张 `Task` 三栏工作台全宽主图 + `Home` / `Library 全局内容快查` / `Tools MCP 工具库` / `引用溯源与切片治理` 2×2 网格），移除旧版 `all-tasks.png` 与 `projects.png`。
+- **README 界面预览与成果画布精修**：将 `README.md` 与 `docs/assets/` 升级为统一浅色 Alabaster Studio 主题的 5 张高清截图（1 张 `Task` 三栏工作台全宽主图 + `Home` / `Library 全局内容快查` / `Tools MCP 工具库` / `引用溯源与切片治理` 2×2 网格），移除旧版 `all-tasks.png` 与 `projects.png`；修复 Markdown 任务清单行内代码与引用被 Flex 挤列问题，精简 `TaskArtifacts` 头部工具栏与导出菜单（保留 `Word 文档 .docx` / `Markdown .md`，移除无直接生成能力的 PDF 打印项）。
 
 ## [0.9.2] - 2026-12-22
 

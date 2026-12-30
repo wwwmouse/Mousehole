@@ -2,7 +2,7 @@
 
 **文档版本：** v0.9.3（前端工程硬化、Atelier 精致度升级与专业渲染内核）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-24
+**最后更新：** 2026-12-30
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）、`AGENTS.md`（工程约束）。
 
@@ -304,7 +304,7 @@ Config ────────→ .env / data/provider_config.json / data/runti
 知识库：rag/service.py::run_job → structure_chunker.py::split_markdown → file_chunks / chunk_embeddings
 Chat：conversation/chat_turn.py::prepare_chat_turn → 上下文 → model/service.py::stream_chat（工作模式支持按 Skill 一键发送与 save_artifact）
 全局快查：rag.py::search_library → 混合召回 / 词法降级 → 命中切片与页码
-结果：Message + citations / Artifact（含 citations 快照，支持 DOCX / 打印 PDF 导出）
+结果：Message + citations / Artifact（含 citations 快照，支持 DOCX / Markdown 导出）
 ```
 
 工作模式 Chat（含按 Skill 一键发送）是唯一生成链路，既产流式消息，也可通过 `save_artifact` 工具或助手消息「存为成果」按钮沉淀独立版本化 Artifact；免建 Task 的日常查找走全局资料库快查（`POST /api/v1/rag/search`）。
@@ -317,7 +317,7 @@ Chat：conversation/chat_turn.py::prepare_chat_turn → 上下文 → model/serv
 | `file_pages` | PDF 页文本（文本层或 OCR） | 是，可重建 |
 | `file_chunks` / `chunk_embeddings` | 检索切片与向量 | 是，可重建 |
 | `messages` | 对话消息与引用元数据 | 否，对话结果 |
-| `artifacts` | 带引用快照的版本化成果（支持 DOCX / PDF 打印导出） | 否，成果事实源 |
+| `artifacts` | 带引用快照的版本化成果（支持 DOCX / Markdown 导出） | 否，成果事实源 |
 
 ### 5.2 功能模块
 
@@ -443,7 +443,7 @@ v0.5.0 起，索引任务由 `rag/worker.py::_claim` 通过 `rag/queue.py::claim
 flowchart LR
     A["TaskArtifacts.vue / ChatPanel.vue<br/>成果画布与一键转存"] --> B["artifact/service.py::append_artifact / create_from_message<br/>版本递增、citations 快照、current 指针"]
     B --> C["artifact/repository.py<br/>ArtifactSeries / Artifact"]
-    B --> E2["docx_exporter.py / @media print<br/>DOCX 下载与 PDF 打印导出"]
+    B --> E2["docx_exporter.py<br/>DOCX / Markdown 导出"]
     B --> D["artifact/service.py::export_to_library<br/>导出当前版本"]
     D --> E["file/service.py::create_global_text_file<br/>内容寻址复用"]
     E --> F["File / Library<br/>作为普通文件复用"]
@@ -452,7 +452,7 @@ flowchart LR
     H --> I["chat_turn.py<br/>引用或一键发送时进入上下文"]
 ```
 
-- Artifact 按系列追加版本，`current` 指针只移动、不覆盖历史；前端 `TaskArtifacts.vue`（已拆出 `ArtifactReaderEditor` / `ArtifactDiffPanel` / `ArtifactRewriteModal`）提供交互式画布，支持 `[S#]` 点击跳原文/切片高亮、直接编辑保存新版本（自动继承当前 `citations`）、选中段落 AI 局部改写、按版本切换当前态与 LCS 行级 Diff；`export` 接口支持零新增依赖的 DOCX 导出与 Markdown 下载，前端纸面 `@media print` 支持一键打印 / 另存 PDF；`export_to_library` 导出的是当前版本快照，之后改版本不影响已导出文件。
+- Artifact 按系列追加版本，`current` 指针只移动、不覆盖历史；前端 `TaskArtifacts.vue`（已拆出 `ArtifactReaderEditor` / `ArtifactDiffPanel` / `ArtifactRewriteModal`）提供交互式画布，支持 `[S#]` 点击跳原文/切片高亮、直接编辑保存新版本（自动继承当前 `citations`）、选中段落 AI 局部改写、按版本切换当前态与 LCS 行级 Diff；`export` 接口支持零新增依赖的 DOCX 导出与 Markdown 下载（浏览器打印仍保留 `@media print` 纸面样式）；`export_to_library` 导出的是当前版本快照，之后改版本不影响已导出文件。
 - Skill 是全局能力库，文件附件与 System Prompt 在引用或按 Skill 一键发送时进入本轮上下文；不直接写入 Artifact。
 
 ---
@@ -566,7 +566,7 @@ api/v1
 
 ### 8.6 质量验证与规模红线
 
-- 自动化门禁（`.github/workflows/ci.yml`）：`scripts/check_version.py` 版本一致性校验、`ruff check`、SQLite 双路径单测、PostgreSQL 实库迁移与约束集成测试、前端 `typecheck / test:unit / build`，以及 Playwright Mock E2E（`core-flow.spec.ts`）。
+- 自动化门禁（`.github/workflows/ci.yml`）：`scripts/check_version.py` 版本一致性校验、`scripts/export_openapi.py --check` 与 `npm run api:check` OpenAPI 契约防漂移校验、`ruff check`、SQLite 双路径单测、PostgreSQL 实库迁移与约束集成测试、前端 `typecheck / test:unit / build`，以及 Playwright Mock E2E（`core-flow.spec.ts`）与真实后端全栈冒烟 E2E（`scripts/run_fullstack_e2e.py` / `fullstack-smoke.spec.ts`）。
 - 向量检索规模红线：当前采用 PostgreSQL JSON 向量 + Python 3.14 `math.sumprod`（零独立向量库）；约定**单库切片超过 20,000 条或检索端到端 P95 > 800ms** 时再评估引入 `pgvector`。
 - 具体版本测试通过数与基准数据只记录在 [CHANGELOG.md](CHANGELOG.md) 对应发版条目中，不在本文件重复维护易过期数字。
 
