@@ -148,19 +148,24 @@ function onModelChange(): void {
   void saveModel()
 }
 
-function onClickOutside(event: MouseEvent): void {
+function onPointerDownOutside(event: PointerEvent): void {
   const target = event.target as HTMLElement | null
   if (target?.closest('.model-controls')) return
+  // UiSelect renders its dropdown via reka-ui SelectPortal directly on
+  // document.body (outside .model-controls). Never close the panel while
+  // clicking inside or while the portaled select dropdown is open.
+  if (target?.closest('.ui-select-content, [data-reka-popper-content-wrapper]')) return
+  if (document.querySelector('.ui-select-content')) return
   open.value = false
 }
 
 watch(open, (value) => {
-  if (value) document.addEventListener('click', onClickOutside)
-  else document.removeEventListener('click', onClickOutside)
+  if (value) document.addEventListener('pointerdown', onPointerDownOutside)
+  else document.removeEventListener('pointerdown', onPointerDownOutside)
 })
 
 onBeforeUnmount(() => {
-  document.removeEventListener('click', onClickOutside)
+  document.removeEventListener('pointerdown', onPointerDownOutside)
   if (saveTimer) clearTimeout(saveTimer)
 })
 </script>
@@ -184,7 +189,7 @@ onBeforeUnmount(() => {
         <span v-if="saving" class="spinner spinner--sm" aria-hidden="true" />
       </header>
 
-      <label class="field">
+      <div class="field">
         <span class="field__label">模型</span>
         <UiSelect
           v-model="modelValue"
@@ -192,7 +197,7 @@ onBeforeUnmount(() => {
           aria-label="选择模型"
           @change="onModelChange"
         />
-      </label>
+      </div>
 
       <ParticleSlider
         v-model="temperature"
