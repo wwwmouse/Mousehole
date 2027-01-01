@@ -9,12 +9,7 @@ DEFAULT_SKILL_ID = "extract_wisdom"
 
 @dataclass(frozen=True)
 class SkillDefinition:
-    """Code-level skill definition.
-
-    MVP keeps skills in code (no user-defined skill management yet); the
-    Execution records skill_id/skill_name so the capability is traceable and
-    can later be backed by a database entity without changing the pipeline.
-    """
+    """Built-in skill definition used as single source of truth for seeding and fallback."""
 
     id: str
     name: str

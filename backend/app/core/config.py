@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     # --- Phase 5 (H1/H5) runtime knobs -------------------------------------
     # Logging: stdlib level name; sensitive values are filtered by core.logging.
     log_level: str = "INFO"
-    # Scheduler worker count (was hardcoded to 2 in main.py).
+    # Legacy compatibility knob retained for config-override tests (unused after ADR-0022).
     max_concurrency: int = 2
     # Upper bound for a single file's read+parse job (seconds).
     parse_timeout_seconds: float = 120.0

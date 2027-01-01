@@ -6,11 +6,10 @@
 # - ChatFileContext：text/files/citations；files 记录文件状态，citations 提供给回答做页码引用。
 """Budgeted Task file context for chat messages.
 
-Chat is not an Execution: we do not run the full pipeline, but the model must
-be able to see the Task's available files (project-inherited / extra) and the
-selected Skill's reference assets instead of claiming it cannot read them.
-Content is bounded by a chat budget and by a per-file byte cap; the full text
-remains available via tools.
+Ensures the model can inspect the Task's available files (project-inherited /
+extra), this turn's temporary attachments, and the selected Skill's reference
+assets instead of claiming it cannot read them. Content is bounded by a chat
+budget and by a per-file byte cap; full text remains available via tools.
 
 Phase 5 H1: the async entry point parses files in a worker thread so a large
 document cannot block the event loop / SSE delivery.

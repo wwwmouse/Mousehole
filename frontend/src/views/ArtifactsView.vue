@@ -70,10 +70,6 @@ function sourceLabel(kind: string): string {
   return '手动'
 }
 
-function printArtifact(): void {
-  window.print()
-}
-
 const visibleItems = computed(() => {
   const q = search.value.trim().toLowerCase()
   const filtered = items.value.filter((item) => {
@@ -283,9 +279,6 @@ onMounted(() => void load())
               <AppIcon name="file" :size="13" />
               导出 DOCX
             </a>
-            <UiButton variant="secondary" size="sm" @click="printArtifact">
-              打印 / PDF
-            </UiButton>
             <UiButton
               variant="secondary"
               size="sm"

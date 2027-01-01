@@ -1,7 +1,7 @@
-# 模块职责：构建 Execution 的上下文预算、文件文本、分批和摘要输入。
+# 模块职责：提供上下文 Token 估算（estimate_tokens）与文件预算辅助工具。
 # 对外函数：
-# - estimate_tokens(text)：按字符数估算 token，用于上下文预算。
-# - compute_budget(workspace, provider, model, max_tokens=None)：计算单次执行可用上下文预算。
+# - estimate_tokens(text)：按字符数估算 token，用于 Chat/RAG 上下文预算。
+# - compute_budget(workspace, provider, model, max_tokens=None)：按模型窗口计算可用上下文预算。
 # - collect_file_texts(session, task)：同步读取 Task 可用文件文本（优先 file_pages）。
 # - collect_file_texts_async(session, task, *, timeout_seconds=None)：异步版本，解析放线程池。
 # - collect_skill_asset_texts(session, skill)：读取 Skill 关联资料文本。
