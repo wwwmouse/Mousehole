@@ -317,8 +317,22 @@ def indexed_file_ids(
 
 
 def list_all_indexed_file_ids(session: Session) -> list[uuid.UUID]:
-    """返回全库所有至少拥有一条切片的 file_id 列表。"""
-    return list(session.scalars(select(FileChunk.file_id).distinct()).all())
+    """返回全库所有至少拥有一条切片且处于 active 非私有状态的 file_id 列表。"""
+    from app.modules.file.models import File
+
+    return list(
+        session.scalars(
+            select(FileChunk.file_id)
+            .join(File, File.id == FileChunk.file_id)
+            .where(
+                File.status == "active",
+                File.is_temporary.is_(False),
+                File.owner_task_id.is_(None),
+                File.owner_project_id.is_(None),
+            )
+            .distinct()
+        ).all()
+    )
 
 
 def list_chunks_for_files(

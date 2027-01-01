@@ -241,42 +241,60 @@ def list_callable_tools(server_ids: list[str] | None = None) -> list[dict[str, A
     return result
 
 
+def resolve_live_tool_policy(
+    server_id: str,
+    raw_tool_name: str,
+) -> tuple[str | None, str | None]:
+    """Read live MCP server/tool state right before execution.
+
+    Returns ``(effective_policy, error_summary)``. When the server or tool is
+    missing/disabled, ``effective_policy`` is ``None`` and ``error_summary``
+    explains why execution must be refused.
+    """
+    raw = mcp_config.get_raw_server(server_id)
+    if raw is None:
+        return None, f"外部连接器「{server_id}」不存在或已删除"
+    if not raw.get("enabled", True):
+        return None, f"外部连接器「{raw.get('name', server_id)}」已停用"
+    tools = {item.name: item for item in mcp_config.build_tool_reads(raw)}
+    tool_meta = tools.get(raw_tool_name)
+    if tool_meta is None:
+        return None, f"工具「{raw_tool_name}」不在连接器白名单中"
+    if tool_meta.effective_policy == "deny":
+        return "deny", f"工具「{raw_tool_name}」已被禁用"
+    return tool_meta.effective_policy, None
+
+
 async def execute_mcp_tool(
     server_id: str,
     raw_tool_name: str,
     arguments: dict[str, Any],
+    *,
+    approved: bool = False,
 ) -> dict[str, Any]:
+    live_policy, deny_reason = resolve_live_tool_policy(server_id, raw_tool_name)
+    if live_policy is None or live_policy == "deny":
+        return {
+            "ok": False,
+            "summary": deny_reason or f"工具「{raw_tool_name}」已被禁用",
+            "content": "",
+            "is_error": True,
+            "truncated": False,
+        }
+    if live_policy == "ask" and not approved:
+        return {
+            "ok": False,
+            "summary": f"工具「{raw_tool_name}」当前策略需要人工审批后才能执行",
+            "content": "",
+            "is_error": True,
+            "truncated": False,
+            "requires_approval": True,
+        }
     raw = mcp_config.get_raw_server(server_id)
     if raw is None:
         return {
             "ok": False,
             "summary": f"外部连接器「{server_id}」不存在或已删除",
-            "content": "",
-            "is_error": True,
-            "truncated": False,
-        }
-    if not raw.get("enabled", True):
-        return {
-            "ok": False,
-            "summary": f"外部连接器「{raw.get('name', server_id)}」已停用",
-            "content": "",
-            "is_error": True,
-            "truncated": False,
-        }
-    tools = {item.name: item for item in mcp_config.build_tool_reads(raw)}
-    tool_meta = tools.get(raw_tool_name)
-    if tool_meta is None:
-        return {
-            "ok": False,
-            "summary": f"工具「{raw_tool_name}」不在连接器白名单中",
-            "content": "",
-            "is_error": True,
-            "truncated": False,
-        }
-    if tool_meta.effective_policy == "deny":
-        return {
-            "ok": False,
-            "summary": f"工具「{raw_tool_name}」已被禁用",
             "content": "",
             "is_error": True,
             "truncated": False,

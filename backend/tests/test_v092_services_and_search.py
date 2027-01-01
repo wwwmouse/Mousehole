@@ -127,6 +127,34 @@ def test_runtime_services_api_and_diagnostics(client: TestClient, monkeypatch) -
     assert {"default_model", "embedding", "mcp"}.issubset(checks.keys())
 
 
+def test_diagnostics_succeeds_with_configured_mcp_servers(client: TestClient) -> None:
+    from app.modules.mcp import service as mcp_service
+    from app.modules.mcp.schemas import McpServerCreate
+
+    mcp_service.create_server(
+        McpServerCreate(
+            name="Enabled Connector",
+            transport="streamable_http",
+            url="http://127.0.0.1:9911/mcp",
+            enabled=True,
+        )
+    )
+    mcp_service.create_server(
+        McpServerCreate(
+            name="Disabled Connector",
+            transport="streamable_http",
+            url="http://127.0.0.1:9912/mcp",
+            enabled=False,
+        )
+    )
+
+    diag = client.get("/api/v1/health/diagnostics")
+    assert diag.status_code == 200, diag.text
+    checks = {item["key"]: item for item in diag.json()["checks"]}
+    assert checks["mcp"]["status"] == "ok"
+    assert "1 / 2" in checks["mcp"]["message"]
+
+
 def test_markdown_blocks_inherits_toc_and_plain_headings_across_table_pages() -> None:
     pages = [
         (1, "“计算机科学与技术”专业培养方案\n\n基本学制四年。"),

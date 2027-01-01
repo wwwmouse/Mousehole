@@ -32,14 +32,23 @@ class LocalFileStorage:
         if target.exists() and target.stat().st_size == len(data):
             return storage_key, digest, len(data)
         target.parent.mkdir(parents=True, exist_ok=True)
+        temp_path: str | None = None
         try:
             fd, temp_path = tempfile.mkstemp(dir=str(target.parent), suffix=".part")
             with os.fdopen(fd, "wb") as handle:
                 handle.write(data)
                 handle.flush()
                 os.fsync(handle.fileno())
+            if os.name == "posix":
+                os.chmod(temp_path, 0o644)
             os.replace(temp_path, target)
+            temp_path = None
         except OSError as exc:
+            if temp_path is not None:
+                try:
+                    os.unlink(temp_path)
+                except OSError:
+                    pass
             raise StorageError(f"文件保存失败：{exc}") from exc
         return storage_key, digest, len(data)
 

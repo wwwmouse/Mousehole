@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.config import get_settings
-from app.modules.model.config import mask_key
+from app.modules.model.config import mask_key, validate_service_base_url
 from app.shared.exceptions import UnprocessableError
 
 SERVICES_FILENAME = "runtime_services.json"
@@ -174,10 +174,9 @@ def _update_services_locked(
                 )
             emb_stored["protocol"] = proto
         if emb_patch.get("base_url") is not None:
-            base_url = str(emb_patch["base_url"]).strip()
-            if not base_url:
-                raise UnprocessableError("Embedding base_url 不能为空")
-            emb_stored["base_url"] = base_url
+            emb_stored["base_url"] = validate_service_base_url(
+                emb_patch["base_url"], label="Embedding base_url"
+            )
         if emb_patch.get("model") is not None:
             model = str(emb_patch["model"]).strip()
             if not model:
@@ -199,10 +198,9 @@ def _update_services_locked(
         if ocr_patch.get("enabled") is not None:
             ocr_stored["enabled"] = bool(ocr_patch["enabled"])
         if ocr_patch.get("base_url") is not None:
-            base_url = str(ocr_patch["base_url"]).strip()
-            if not base_url:
-                raise UnprocessableError("OCR base_url 不能为空")
-            ocr_stored["base_url"] = base_url
+            ocr_stored["base_url"] = validate_service_base_url(
+                ocr_patch["base_url"], label="OCR base_url"
+            )
         if ocr_patch.get("model") is not None:
             model = str(ocr_patch["model"]).strip()
             if not model:

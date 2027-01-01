@@ -170,7 +170,7 @@ async def diagnostics(request: Request, db: DbSession) -> dict[str, Any]:
 
     # 5. MCP servers summary
     servers = mcp_service.list_servers()
-    enabled_servers = [s for s in servers if s.get("enabled")]
+    enabled_servers = [s for s in servers if s.enabled]
     items.append(
         {
             "key": "mcp",

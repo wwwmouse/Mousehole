@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 import pymupdf
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
@@ -123,7 +124,14 @@ def start_job(session: Session, file_id: uuid.UUID) -> OcrJob:
         total_pages=inspection.page_count,
         image_coverage=inspection.image_coverage,
     )
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise ConflictError(
+            "该文件已有运行中的页面准备任务",
+            details={"file_id": str(file.id)},
+        ) from exc
     session.refresh(job)
     _executor.submit(_submit_job, job.id)
     return job

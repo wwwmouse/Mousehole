@@ -14,7 +14,10 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from typing import Any
+
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.modules.rag import repository
@@ -68,7 +71,14 @@ def enqueue(
         session, file_id=file_id, embedding_model=embedding_model
     )
     job.stage = STAGE_QUEUED
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise ConflictError(
+            "该文件已有排队或运行中的索引任务",
+            details={"file_id": str(file_id)},
+        ) from exc
     session.refresh(job)
     return job
 
@@ -155,9 +165,23 @@ def mark_running_inline(session: Session, job: IndexJob) -> None:
 
 
 def heartbeat(session: Session, job: IndexJob, worker_id: str | None = None) -> None:
-    job.heartbeat_at = _now()
-    if worker_id is not None and job.locked_by != worker_id:
-        raise ConflictError("任务租约已失效，无法续约")
+    now = _now()
+    if worker_id is not None:
+        result = session.execute(
+            update(IndexJob)
+            .where(
+                IndexJob.id == job.id,
+                IndexJob.status == "running",
+                IndexJob.locked_by == worker_id,
+            )
+            .values(heartbeat_at=now)
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount != 1:
+            session.rollback()
+            raise ConflictError("任务租约已失效，无法续约")
+        return
+    job.heartbeat_at = now
     session.flush()
 
 
@@ -168,17 +192,58 @@ def set_stage(
     worker_id: str | None = None,
 ) -> None:
     """切换阶段并刷新心跳；提交后前端立即可见。"""
+    now = _now()
+    if worker_id is not None:
+        result = session.execute(
+            update(IndexJob)
+            .where(
+                IndexJob.id == job.id,
+                IndexJob.status == "running",
+                IndexJob.locked_by == worker_id,
+            )
+            .values(stage=stage, heartbeat_at=now)
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount != 1:
+            session.rollback()
+            raise ConflictError("任务租约已失效，无法切换阶段")
+        session.commit()
+        session.refresh(job)
+        return
     job.stage = stage
-    job.heartbeat_at = _now()
-    if worker_id is not None and job.locked_by != worker_id:
-        raise ConflictError("任务租约已失效，无法切换阶段")
+    job.heartbeat_at = now
     session.commit()
 
 
-def update_progress(session: Session, job: IndexJob, **fields) -> None:
+def update_progress(
+    session: Session,
+    job: IndexJob,
+    *,
+    worker_id: str | None = None,
+    **fields: Any,
+) -> None:
+    now = _now()
+    if worker_id is not None:
+        values = {**fields, "heartbeat_at": now}
+        result = session.execute(
+            update(IndexJob)
+            .where(
+                IndexJob.id == job.id,
+                IndexJob.status == "running",
+                IndexJob.locked_by == worker_id,
+            )
+            .values(**values)
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount != 1:
+            session.rollback()
+            raise ConflictError("任务租约已失效，无法更新进度")
+        session.commit()
+        session.refresh(job)
+        return
     for key, value in fields.items():
         setattr(job, key, value)
-    job.heartbeat_at = _now()
+    job.heartbeat_at = now
     session.commit()
 
 

@@ -21,6 +21,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    text,
     true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -131,6 +132,13 @@ class IndexJob(TimestampMixin, Base):
             name="index_job_stage_valid",
         ),
         Index("ix_index_jobs_status_next_run", "status", "next_run_at"),
+        Index(
+            "uq_index_jobs_active_file",
+            "file_id",
+            unique=True,
+            sqlite_where=text("status IN ('pending', 'running')"),
+            postgresql_where=text("status IN ('pending', 'running')"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

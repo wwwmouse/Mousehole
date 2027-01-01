@@ -13,6 +13,7 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -40,6 +41,7 @@ from app.modules.conversation.tool_registry import (
     ToolRegistry,
     build_tool_registry,
 )
+from app.modules.mcp import service as mcp_service
 from app.modules.model import service as model_service
 from app.modules.rag.query import build_retrieval_queries, build_retrieval_query
 from app.modules.skill import service as skill_service
@@ -136,6 +138,13 @@ async def _stream_with_heartbeat(stream: AsyncIterator[dict[str, Any]]) -> Async
     finally:
         if not pending.done():
             pending.cancel()
+            await asyncio.gather(pending, return_exceptions=True)
+        aclose = getattr(iterator, "aclose", None) or getattr(stream, "aclose", None)
+        if callable(aclose):
+            try:
+                await aclose()
+            except Exception:  # noqa: BLE001 - best-effort stream cleanup
+                pass
 
 
 def _merge_tool_call_delta(partials: dict[int, dict[str, Any]], event: dict[str, Any]) -> None:
@@ -224,42 +233,43 @@ async def _run_model_step(
     reasoning_parts: list[str] = []
     partials: dict[int, dict[str, Any]] = {}
     stream = _open_model_stream(plan, messages, tools=tools, thinking=thinking)
-    async for event in _stream_with_heartbeat(stream):
-        etype = event["type"]
-        if etype == "thinking":
-            yield ChatTurnEvent("thinking", {"phase": "stream"})
-        elif etype == "reasoning":
-            piece = event.get("text") or ""
-            if piece:
-                reasoning_parts.append(piece)
-                acc.reasoning_chunks.append(piece)
-        elif etype == "tool_call_delta":
-            _merge_tool_call_delta(partials, event)
-        elif etype == "finish":
-            step.finish_reason = event.get("reason")
-            acc.finish_reason = step.finish_reason
-        elif etype == "usage":
-            step.usage = event.get("usage")
-            acc.usage = add_usage(acc.usage, step.usage) or acc.usage
-        elif etype == "delta":
-            text = event.get("text") or ""
-            if not text:
-                continue
-            text_parts.append(text)
-            if emitted:
-                acc.chunks.append(text)
-                yield ChatTurnEvent("delta", {"text": text})
-                continue
-            buffer += text
-            if model_service.contains_tool_markup(buffer):
-                step.markup_detected = True
-                break
-            if len(buffer) >= _MARKUP_BUFFER_LIMIT:
-                display = _format_first_delta(buffer, acc)
-                acc.chunks.append(display)
-                yield ChatTurnEvent("delta", {"text": display})
-                emitted = True
-                acc.emitted_visible_text = True
+    async with aclosing(_stream_with_heartbeat(stream)) as events:
+        async for event in events:
+            etype = event["type"]
+            if etype == "thinking":
+                yield ChatTurnEvent("thinking", {"phase": "stream"})
+            elif etype == "reasoning":
+                piece = event.get("text") or ""
+                if piece:
+                    reasoning_parts.append(piece)
+                    acc.reasoning_chunks.append(piece)
+            elif etype == "tool_call_delta":
+                _merge_tool_call_delta(partials, event)
+            elif etype == "finish":
+                step.finish_reason = event.get("reason")
+                acc.finish_reason = step.finish_reason
+            elif etype == "usage":
+                step.usage = event.get("usage")
+                acc.usage = add_usage(acc.usage, step.usage) or acc.usage
+            elif etype == "delta":
+                text = event.get("text") or ""
+                if not text:
+                    continue
+                text_parts.append(text)
+                if emitted:
+                    acc.chunks.append(text)
+                    yield ChatTurnEvent("delta", {"text": text})
+                    continue
+                buffer += text
+                if model_service.contains_tool_markup(buffer):
+                    step.markup_detected = True
+                    break
+                if len(buffer) >= _MARKUP_BUFFER_LIMIT:
+                    display = _format_first_delta(buffer, acc)
+                    acc.chunks.append(display)
+                    yield ChatTurnEvent("delta", {"text": display})
+                    emitted = True
+                    acc.emitted_visible_text = True
     if not step.markup_detected and not emitted and buffer:
         display = _format_first_delta(buffer, acc)
         acc.chunks.append(display)
@@ -352,33 +362,34 @@ async def _await_tool_approval(
     decision_box: list[Any],
 ) -> AsyncIterator[ChatTurnEvent]:
     approval_req = approval_manager.create(plan.task_id, registered, arguments)
-    yield ChatTurnEvent(
-        "tool_approval_required",
-        {
-            "approval_id": approval_req.id,
-            "name": registered.exposed_name,
-            "display_name": registered.display_name,
-            "server_id": registered.server_id,
-            "server_name": registered.server_name,
-            "raw_tool_name": registered.raw_tool_name,
-            "arguments": approval_req.preview_arguments,
-            "risk_level": registered.risk_level,
-            "expires_in": int(approval_req.timeout_seconds),
-        },
-    )
-    wait_task = asyncio.create_task(approval_manager.wait(approval_req.id))
+    wait_task: asyncio.Task[Any] | None = None
     try:
+        yield ChatTurnEvent(
+            "tool_approval_required",
+            {
+                "approval_id": approval_req.id,
+                "name": registered.exposed_name,
+                "display_name": registered.display_name,
+                "server_id": registered.server_id,
+                "server_name": registered.server_name,
+                "raw_tool_name": registered.raw_tool_name,
+                "arguments": approval_req.preview_arguments,
+                "risk_level": registered.risk_level,
+                "expires_in": int(approval_req.timeout_seconds),
+            },
+        )
+        wait_task = asyncio.create_task(approval_manager.wait(approval_req.id))
         while True:
             done_set, _ = await asyncio.wait({wait_task}, timeout=2.0)
             if done_set:
                 resolution = wait_task.result()
                 break
             yield ChatTurnEvent("thinking", {"phase": "approval"})
-    except BaseException:
-        if not wait_task.done():
+    finally:
+        if wait_task is not None and not wait_task.done():
             wait_task.cancel()
+            await asyncio.gather(wait_task, return_exceptions=True)
         approval_manager.cancel_pending(approval_req.id)
-        raise
     decision_box.append(resolution)
     yield ChatTurnEvent(
         "tool_approval_resolved",
@@ -399,6 +410,28 @@ def _format_denial_summary(resolution: Any) -> str:
     return "用户拒绝执行该外部工具"
 
 
+def _check_live_tool_policy(
+    registered: RegisteredTool | None,
+) -> tuple[str, dict[str, Any] | None]:
+    """Re-check live MCP policy mid-turn; returns (effective_policy, deny_outcome)."""
+    if registered is None:
+        return "allow", None
+    if registered.kind != "mcp" or not registered.server_id:
+        return registered.effective_policy, None
+    live_policy, deny_reason = mcp_service.resolve_live_tool_policy(
+        registered.server_id, registered.raw_tool_name
+    )
+    if live_policy is None or live_policy == "deny":
+        return "deny", {
+            "ok": False,
+            "summary": deny_reason or f"工具「{registered.raw_tool_name}」已被禁用",
+            "content": "",
+            "is_error": True,
+            "truncated": False,
+        }
+    return live_policy, None
+
+
 async def _execute_single_tool_call(
     plan: ChatTurnPlan,
     factory: sessionmaker[Session],
@@ -416,11 +449,19 @@ async def _execute_single_tool_call(
         }
         yield _record_tool_outcome(messages, acc, call, registered, outcome, approval_state="auto")
         return
+    effective_policy, deny_outcome = _check_live_tool_policy(registered)
+    if deny_outcome is not None:
+        yield _record_tool_outcome(messages, acc, call, registered, deny_outcome, approval_state="auto")
+        return
     approval_state = "auto"
-    if registered is not None and registered.effective_policy == "ask":
+    approved_by_user = False
+    if registered is not None and effective_policy == "ask":
         decision_box: list[Any] = []
-        async for ev in _await_tool_approval(plan, registered, arguments, decision_box):
-            yield ev
+        async with aclosing(
+            _await_tool_approval(plan, registered, arguments, decision_box)
+        ) as approval_events:
+            async for ev in approval_events:
+                yield ev
         resolution = decision_box[0]
         approval_state = resolution.decision
         if resolution.decision != "approved":
@@ -433,6 +474,7 @@ async def _execute_single_tool_call(
                 messages, acc, call, registered, outcome, approval_state=approval_state
             )
             return
+        approved_by_user = True
     yield ChatTurnEvent(
         "tool_call",
         {
@@ -453,6 +495,7 @@ async def _execute_single_tool_call(
             arguments,
             conversation_id=plan.conversation_id,
             file_context=plan.file_context,
+            approved=approved_by_user,
         )
     if outcome.get("artifact_id"):
         acc.created_artifacts.append(outcome["artifact_id"])
@@ -468,8 +511,11 @@ async def _execute_tool_calls(
 ) -> AsyncIterator[ChatTurnEvent]:
     _append_assistant_tool_message(messages, step)
     for call in step.tool_calls:
-        async for event in _execute_single_tool_call(plan, factory, messages, acc, call):
-            yield event
+        async with aclosing(
+            _execute_single_tool_call(plan, factory, messages, acc, call)
+        ) as tool_events:
+            async for event in tool_events:
+                yield event
 
 
 async def _recover_clean_answer(
@@ -864,19 +910,28 @@ async def _run_work_loop(
         step = _ModelStepResult()
         step_tools = plan.tool_registry.function_specs() if acc.tools_ok else None
         try:
-            async for ev in _run_model_step(
-                plan, messages, acc, step, tools=step_tools, thinking=thinking_flag
-            ):
-                yield ev
+            async with aclosing(
+                _run_model_step(
+                    plan, messages, acc, step, tools=step_tools, thinking=thinking_flag
+                )
+            ) as step_events:
+                async for ev in step_events:
+                    yield ev
         except Exception as exc:  # noqa: BLE001 - 首轮降级，后续保留审计并显式报错
             status_box: list[str] = []
-            async for ev in _handle_step_error(plan, acc, exc, round_idx, status_box):
-                yield ev
+            async with aclosing(
+                _handle_step_error(plan, acc, exc, round_idx, status_box)
+            ) as err_events:
+                async for ev in err_events:
+                    yield ev
             done_box.append(status_box[0] == "fallback_done")
             return
         if step.tool_calls:
-            async for ev in _execute_tool_calls(plan, factory, messages, acc, step):
-                yield ev
+            async with aclosing(
+                _execute_tool_calls(plan, factory, messages, acc, step)
+            ) as calls_events:
+                async for ev in calls_events:
+                    yield ev
             continue
         exhausted_budget = False
         if step.markup_detected:
@@ -918,8 +973,9 @@ async def run_chat_turn(
             if plan.work_mode
             else _run_plain_chat_mode(plan, messages, acc, done_box)
         )
-        async for ev in runner:
-            yield ev
+        async with aclosing(runner) as runner_events:
+            async for ev in runner_events:
+                yield ev
         if not done_box or not done_box[0]:
             return
     except Exception as exc:  # noqa: BLE001 - 将 Provider 错误显式返回给客户端

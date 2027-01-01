@@ -10,6 +10,7 @@ import threading
 import uuid
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.core.config import get_settings
 from app.shared.exceptions import ConflictError, NotFoundError, UnprocessableError
@@ -277,6 +278,19 @@ def get_provider(name: str) -> dict[str, Any]:
     return _merged(name, stored.get(name, {}))
 
 
+def validate_service_base_url(raw: Any, *, label: str = "base_url") -> str:
+    """Validate http/https base_url with non-empty host and no control chars."""
+    cleaned = str(raw or "").strip()
+    if not cleaned:
+        raise UnprocessableError(f"{label} 不能为空")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        raise UnprocessableError(f"{label} 不能包含控制字符")
+    parsed = urlsplit(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or not parsed.hostname:
+        raise UnprocessableError(f"{label} 必须为有效的 http:// 或 https:// 地址")
+    return cleaned
+
+
 def create_provider(payload: dict[str, Any]) -> dict[str, Any]:
     """Create a custom OpenAI-compatible provider."""
     name = str(payload.get("name") or "").strip().lower()
@@ -285,12 +299,7 @@ def create_provider(payload: dict[str, Any]) -> dict[str, Any]:
             "Provider 标识需为 2–49 位小写字母/数字/短横线/下划线，且以字母或数字开头",
             details={"name": name},
         )
-    stored = _load()
-    if name in PROVIDER_DEFINITIONS or name in stored:
-        raise ConflictError("同名 Provider 已存在", details={"name": name})
-    base_url = str(payload.get("base_url") or "").strip()
-    if not base_url or not base_url.startswith(("http://", "https://")):
-        raise UnprocessableError("base_url 必须以 http:// 或 https:// 开头")
+    base_url = validate_service_base_url(payload.get("base_url"), label="base_url")
     raw_models = payload.get("models") or []
     models = [str(item).strip() for item in raw_models if str(item).strip()]
     default_model = str(payload.get("default_model") or "").strip() or (models[0] if models else None)
@@ -302,32 +311,36 @@ def create_provider(payload: dict[str, Any]) -> dict[str, Any]:
         "models": models,
         "default_model": default_model,
     }
-    stored[name] = entry
-    _save(stored)
+    with _PROVIDER_LOCK:
+        stored = _load()
+        if name in PROVIDER_DEFINITIONS or name in stored:
+            raise ConflictError("同名 Provider 已存在", details={"name": name})
+        stored[name] = entry
+        _save(stored)
     return _public(_merged(name, entry))
 
 
 def update_provider(name: str, payload: dict[str, Any]) -> dict[str, Any]:
-    stored = _load()
-    if name not in PROVIDER_DEFINITIONS and name not in stored:
-        raise NotFoundError("未知的模型 Provider", details={"provider": name})
-    current = dict(stored.get(name, {}))
-    if payload.get("label") is not None and name not in PROVIDER_DEFINITIONS:
-        current["label"] = str(payload["label"]).strip() or name
-    if payload.get("api_key") is not None:
-        current["api_key"] = payload["api_key"].strip()
-    if payload.get("base_url") is not None:
-        base_url = payload["base_url"].strip()
-        if not base_url:
-            raise UnprocessableError("base_url 不能为空")
-        current["base_url"] = base_url
-    if payload.get("models") is not None:
-        models = [str(item).strip() for item in payload["models"] if str(item).strip()]
-        current["models"] = models
-    if payload.get("default_model") is not None:
-        current["default_model"] = payload["default_model"].strip() or None
-    stored[name] = current
-    _save(stored)
+    with _PROVIDER_LOCK:
+        stored = _load()
+        if name not in PROVIDER_DEFINITIONS and name not in stored:
+            raise NotFoundError("未知的模型 Provider", details={"provider": name})
+        current = dict(stored.get(name, {}))
+        if payload.get("label") is not None and name not in PROVIDER_DEFINITIONS:
+            current["label"] = str(payload["label"]).strip() or name
+        if payload.get("api_key") is not None:
+            current["api_key"] = payload["api_key"].strip()
+        if payload.get("base_url") is not None:
+            current["base_url"] = validate_service_base_url(
+                payload["base_url"], label="base_url"
+            )
+        if payload.get("models") is not None:
+            models = [str(item).strip() for item in payload["models"] if str(item).strip()]
+            current["models"] = models
+        if payload.get("default_model") is not None:
+            current["default_model"] = payload["default_model"].strip() or None
+        stored[name] = current
+        _save(stored)
     return _public(_merged(name, current))
 
 
@@ -338,16 +351,17 @@ def delete_provider(name: str) -> None:
             f"内置 Provider「{name}」不可删除",
             details={"provider": name},
         )
-    raw = _load_raw()
-    providers = raw.get("providers")
-    if not isinstance(providers, dict) or name not in providers:
-        raise NotFoundError("未知的模型 Provider", details={"provider": name})
-    del providers[name]
-    raw["providers"] = providers
-    explicit = raw.get("default")
-    if isinstance(explicit, dict) and str(explicit.get("provider") or "").strip() == name:
-        raw.pop("default", None)
-    _save_raw(raw)
+    with _PROVIDER_LOCK:
+        raw = _load_raw()
+        providers = raw.get("providers")
+        if not isinstance(providers, dict) or name not in providers:
+            raise NotFoundError("未知的模型 Provider", details={"provider": name})
+        del providers[name]
+        raw["providers"] = providers
+        explicit = raw.get("default")
+        if isinstance(explicit, dict) and str(explicit.get("provider") or "").strip() == name:
+            raw.pop("default", None)
+        _save_raw(raw)
 
 
 def is_configured(name: str) -> bool:
@@ -414,23 +428,24 @@ def set_default_model(provider: str, model: str) -> dict[str, Any]:
     """显式设置全局默认模型，对未覆盖模型的新/旧任务生效。"""
     provider_name = provider.strip()
     model_name = model.strip()
-    stored = _load()
-    if provider_name not in PROVIDER_DEFINITIONS and provider_name not in stored:
-        raise NotFoundError("未知的模型 Provider", details={"provider": provider_name})
-    if not is_configured(provider_name):
-        raise UnprocessableError(
-            f"Provider {provider_name} 尚未配置完成，请先保存其配置后再设为默认",
-            details={"provider": provider_name},
-        )
-    available = get_provider(provider_name).get("models") or []
-    if not model_name or model_name not in available:
-        raise UnprocessableError(
-            f"模型 {model_name} 不在 {provider_name} 的可用模型列表中",
-            details={"provider": provider_name, "model": model_name, "models": available},
-        )
-    raw = _load_raw()
-    raw["default"] = {"provider": provider_name, "model": model_name}
-    _save_raw(raw)
+    with _PROVIDER_LOCK:
+        stored = _load()
+        if provider_name not in PROVIDER_DEFINITIONS and provider_name not in stored:
+            raise NotFoundError("未知的模型 Provider", details={"provider": provider_name})
+        if not is_configured(provider_name):
+            raise UnprocessableError(
+                f"Provider {provider_name} 尚未配置完成，请先保存其配置后再设为默认",
+                details={"provider": provider_name},
+            )
+        available = get_provider(provider_name).get("models") or []
+        if not model_name or model_name not in available:
+            raise UnprocessableError(
+                f"模型 {model_name} 不在 {provider_name} 的可用模型列表中",
+                details={"provider": provider_name, "model": model_name, "models": available},
+            )
+        raw = _load_raw()
+        raw["default"] = {"provider": provider_name, "model": model_name}
+        _save_raw(raw)
     return {"provider": provider_name, "model": model_name, "explicit": True}
 
 

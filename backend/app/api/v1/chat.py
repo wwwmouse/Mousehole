@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
@@ -39,8 +40,9 @@ async def _sse_events(
     events: AsyncIterator[ChatTurnEvent],
 ) -> AsyncIterator[str]:
     """把 Chat 领域事件转换为 SSE 帧。"""
-    async for event in events:
-        yield _sse(event.event, event.data)
+    async with aclosing(events) as stream:
+        async for event in stream:
+            yield _sse(event.event, event.data)
 
 
 @router.get("/{task_id}/messages", response_model=TaskMessagesRead)

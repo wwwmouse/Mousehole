@@ -92,17 +92,39 @@ def get_file_content(
     return service.get_file_content(db, file_id, max_chars=max_chars)
 
 
+_SAFE_INLINE_MEDIA_TYPES = frozenset({"application/pdf", "text/plain"})
+_DANGEROUS_RENDER_MEDIA_TYPES = frozenset(
+    {"text/html", "image/svg+xml", "application/xhtml+xml"}
+)
+
+
 @router.get("/{file_id}/raw")
 def get_file_raw(file_id: uuid.UUID, db: DbSession) -> Response:
     """返回原始文件字节，供浏览器 PDF 预览等只读场景使用。"""
     file, data = service.get_file_raw(db, file_id)
+    normalized_mime = (
+        (file.mime_type or "application/octet-stream")
+        .split(";", 1)[0]
+        .strip()
+        .lower()
+    )
+    disposition = (
+        "inline" if normalized_mime in _SAFE_INLINE_MEDIA_TYPES else "attachment"
+    )
+    response_media_type = (
+        "application/octet-stream"
+        if normalized_mime in _DANGEROUS_RENDER_MEDIA_TYPES
+        else (file.mime_type or "application/octet-stream")
+    )
     return Response(
         content=data,
-        media_type=file.mime_type,
+        media_type=response_media_type,
         headers={
             "Content-Disposition": (
-                f"inline; filename*=UTF-8''{quote(file.filename)}"
+                f"{disposition}; filename*=UTF-8''{quote(file.filename)}"
             ),
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
             "Cache-Control": "private, max-age=60",
         },
     )

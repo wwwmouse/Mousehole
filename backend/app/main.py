@@ -66,7 +66,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_credentials=True,
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -80,25 +80,6 @@ def create_app() -> FastAPI:
                     "code": exc.code,
                     "message": exc.message,
                     "details": jsonable_encoder(exc.details),
-                }
-            },
-        )
-
-    @app.exception_handler(ConnectionError)
-    async def connection_error_handler(
-        _: Request, exc: ConnectionError
-    ) -> JSONResponse:
-        # pg8000 can surface a raw ConnectionAbortedError on a stale pooled
-        # socket (e.g. right after PostgreSQL restarts). Treat it as retryable.
-        dispose_engine()
-        logger.warning("database connection error: %s", exc)
-        return JSONResponse(
-            status_code=503,
-            content={
-                "error": {
-                    "code": "database_unavailable",
-                    "message": "数据库暂时不可用，请稍后重试",
-                    "details": None,
                 }
             },
         )
@@ -149,6 +130,22 @@ def create_app() -> FastAPI:
                     "code": "validation_error",
                     "message": "请求参数不合法",
                     "details": jsonable_encoder(exc.errors()),
+                }
+            },
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(
+        _: Request, exc: Exception
+    ) -> JSONResponse:
+        logger.exception("unhandled server error: %s", exc.__class__.__name__)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": {
+                    "code": "internal_error",
+                    "message": "服务器内部错误，请稍后重试",
+                    "details": None,
                 }
             },
         )

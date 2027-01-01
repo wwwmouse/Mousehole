@@ -14,10 +14,9 @@ import hashlib
 
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.modules.file.models import File
 from app.modules.rag import repository
-from app.modules.rag.embeddings import EmbeddingClient
+from app.modules.rag.embeddings import EmbeddingClient, EmbeddingConfig
 from app.modules.rag.models import FileChunk
 from app.shared.exceptions import NotFoundError, ProviderError, UnprocessableError
 
@@ -94,7 +93,14 @@ def update_chunk(
         if owns:
             client.close()
 
-    model = get_settings().rag_embedding_model
+    model = (
+        EmbeddingConfig.from_settings().model
+        if owns
+        else (
+            getattr(getattr(client, "config", None), "model", None)
+            or EmbeddingConfig.from_settings().model
+        )
+    )
     # 编辑过的自动切片移入人工编号区间：重索引会重建 0..N-1 的自动切片，
     # 若保留原编号会与 UNIQUE(file_id, chunk_index) 冲突。
     if chunk.chunk_index < repository.MANUAL_INDEX_BASE:
@@ -141,7 +147,14 @@ def create_qa_chunk(
         if owns:
             client.close()
 
-    model = get_settings().rag_embedding_model
+    model = (
+        EmbeddingConfig.from_settings().model
+        if owns
+        else (
+            getattr(getattr(client, "config", None), "model", None)
+            or EmbeddingConfig.from_settings().model
+        )
+    )
     chunk = repository.add_chunk(
         session,
         file_id=file_row.id,

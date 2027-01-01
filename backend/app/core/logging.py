@@ -97,11 +97,17 @@ def configure_logging(level: str | None = None) -> None:
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 
 
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
 class RequestIDMiddleware(BaseHTTPMiddleware):
     """Attach a request id to logs and expose it as X-Request-ID."""
 
     async def dispatch(self, request: Request, call_next: Any) -> Response:
-        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]
+        incoming = (request.headers.get("X-Request-ID") or "").strip()
+        request_id = (
+            incoming if _REQUEST_ID_RE.fullmatch(incoming) else uuid.uuid4().hex[:16]
+        )
         token = REQUEST_ID.set(request_id)
         try:
             response = await call_next(request)

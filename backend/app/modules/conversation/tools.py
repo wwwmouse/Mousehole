@@ -13,6 +13,7 @@ Every tool only touches the current Task's files and artifacts.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import uuid
 
 from sqlalchemy.orm import Session
@@ -125,6 +126,7 @@ async def execute_registered_tool(
     *,
     conversation_id: uuid.UUID | None = None,
     file_context=None,
+    approved: bool = False,
 ) -> dict:
     registered = registry.get(name)
     if registered is None:
@@ -140,7 +142,15 @@ async def execute_registered_tool(
         )
     if not registered.server_id:
         return _result(False, f"外部工具配置无效：{name}")
-    return await mcp_service.execute_mcp_tool(
+    exec_fn = mcp_service.execute_mcp_tool
+    if "approved" in inspect.signature(exec_fn).parameters:
+        return await exec_fn(
+            registered.server_id,
+            registered.raw_tool_name,
+            arguments,
+            approved=approved,
+        )
+    return await exec_fn(
         registered.server_id,
         registered.raw_tool_name,
         arguments,

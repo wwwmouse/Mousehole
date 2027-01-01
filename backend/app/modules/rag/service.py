@@ -15,6 +15,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
@@ -22,7 +23,7 @@ from app.infrastructure.database.session import get_session_factory
 from app.modules.file import service as file_service
 from app.modules.ocr import service as ocr_service
 from app.modules.rag import queue, repository
-from app.modules.rag.embeddings import EmbeddingClient
+from app.modules.rag.embeddings import EmbeddingClient, EmbeddingConfig
 from app.modules.rag.models import IndexJob
 from app.modules.rag.structure_chunker import split_markdown
 from app.shared.exceptions import (
@@ -100,8 +101,10 @@ class _HeartbeatKeepalive:
                     job = repository.get_job(probe, self._job_id)
                     if job is None or not _owns_lease(job, self._worker_id):
                         return
-                    job.heartbeat_at = datetime.now(timezone.utc)
+                    queue.heartbeat(probe, job, self._worker_id)
                     probe.commit()
+            except ConflictError:
+                return
             except Exception:  # noqa: BLE001 - 续期失败由下次重试或 reaper 兜底
                 logger.debug(
                     "heartbeat keepalive skipped for job %s",
@@ -134,7 +137,7 @@ def start_job(
     job = queue.enqueue(
         session,
         file_id=file_row.id,
-        embedding_model=get_settings().rag_embedding_model,
+        embedding_model=EmbeddingConfig.from_settings().model,
     )
     logger.info("knowledge job %s queued for file %s (reparse=%s)", job.id, file_row.id, reparse)
     return job
@@ -193,6 +196,16 @@ def should_use_rag(
     )
 
 
+def indexed_file_ids(
+    session: Session, file_ids: list[uuid.UUID]
+) -> set[uuid.UUID]:
+    """Return the subset of file_ids that already have at least one chunk."""
+    unique = list(dict.fromkeys(file_ids))
+    if not unique:
+        return set()
+    return set(repository.indexed_file_ids(session, unique))
+
+
 def all_files_indexed(
     session: Session, file_ids: list[uuid.UUID]
 ) -> bool:
@@ -200,9 +213,7 @@ def all_files_indexed(
     unique = {fid for fid in file_ids}
     if not unique:
         return False
-    return len(repository.indexed_file_ids(session, list(unique))) == len(
-        unique
-    )
+    return len(indexed_file_ids(session, list(unique))) == len(unique)
 
 
 def build_chat_context(
@@ -268,11 +279,20 @@ def search_library(
             "items": [],
         }
 
-    target_ids = (
-        list(file_ids)
-        if file_ids
-        else repository.list_all_indexed_file_ids(session)
-    )
+    if file_ids:
+        target_ids = list(
+            session.scalars(
+                select(File.id).where(
+                    File.id.in_(list(file_ids)),
+                    File.status == "active",
+                    File.is_temporary.is_(False),
+                    File.owner_task_id.is_(None),
+                    File.owner_project_id.is_(None),
+                )
+            ).all()
+        )
+    else:
+        target_ids = repository.list_all_indexed_file_ids(session)
     if not target_ids:
         return {
             "query": clean_query,
@@ -314,12 +334,11 @@ def search_library(
             top_k=max(1, min(limit, 50)),
         )
 
+    unique_fids = list({item.chunk.file_id for item in candidates})
     file_map: dict[uuid.UUID, File] = {}
-    unique_fids = {item.chunk.file_id for item in candidates}
-    for fid in unique_fids:
-        row = session.get(File, fid)
-        if row is not None:
-            file_map[fid] = row
+    if unique_fids:
+        rows = session.scalars(select(File).where(File.id.in_(unique_fids))).all()
+        file_map = {row.id: row for row in rows}
 
     items: list[dict] = []
     for item in candidates:
@@ -394,6 +413,13 @@ def run_job(
             if client is None:
                 client = EmbeddingClient()
                 owns_client = True
+                if job.embedding_model != client.config.model:
+                    queue.update_progress(
+                        session,
+                        job,
+                        worker_id=worker_id,
+                        embedding_model=client.config.model,
+                    )
             with _HeartbeatKeepalive(factory, job.id, worker_id):
                 _run_stages(
                     session,
@@ -517,9 +543,13 @@ def _run_stages(
                 is_manual=False,
             )
         )
-    job.total_chunks = len(chunks)
-    job.processed_chunks = 0
-    session.commit()
+    queue.update_progress(
+        session,
+        job,
+        worker_id=worker_id,
+        total_chunks=len(chunks),
+        processed_chunks=0,
+    )
     if _cancel_requested(session, job):
         raise JobCancelled()
 
@@ -552,14 +582,14 @@ def _collect_pages(
         and ocr_service.active_job(session, file_row.id) is None
         and not ocr_service.needs_reprepare(session, file_row.id, existing)
     ):
-        _apply_page_stats(session, job, existing)
+        _apply_page_stats(session, job, existing, worker_id=worker_id)
         queue.set_stage(session, job, queue.STAGE_NORMALIZE, worker_id)
         return [(page.page_no, page.text) for page in existing]
 
     queue.set_stage(session, job, queue.STAGE_PREPARE_PAGES, worker_id)
 
     def _progress(payload: dict) -> None:
-        _write_page_progress(factory, job.id, payload)
+        _write_page_progress(factory, job.id, payload, worker_id=worker_id)
 
     ocr_service.prepare_file(
         session,
@@ -572,12 +602,18 @@ def _collect_pages(
     if _cancel_requested(session, job):
         raise JobCancelled()
     prepared = ocr_service.list_all_pages(session, job.file_id)
-    _apply_page_stats(session, job, prepared)
+    _apply_page_stats(session, job, prepared, worker_id=worker_id)
     queue.set_stage(session, job, queue.STAGE_NORMALIZE, worker_id)
     return [(page.page_no, page.text) for page in prepared]
 
 
-def _apply_page_stats(session: Session, job: IndexJob, pages: list) -> None:
+def _apply_page_stats(
+    session: Session,
+    job: IndexJob,
+    pages: list,
+    *,
+    worker_id: str | None = None,
+) -> None:
     """把最终页数与 text/ocr/失败 分流统计写进任务，供完成后统一展示。"""
     native = sum(1 for page in pages if page.text_source == "native")
     ocr_count = sum(1 for page in pages if page.text_source == "ocr")
@@ -591,18 +627,26 @@ def _apply_page_stats(session: Session, job: IndexJob, pages: list) -> None:
         processed = len(pages)
         failed = 0
 
-    job.total_pages = total
-    job.processed_pages = processed
-    job.native_pages = native
-    job.ocr_pages = ocr_count
-    job.failed_pages = failed
-    job.current_page = None
-    job.current_route = None
-    session.commit()
+    queue.update_progress(
+        session,
+        job,
+        worker_id=worker_id,
+        total_pages=total,
+        processed_pages=processed,
+        native_pages=native,
+        ocr_pages=ocr_count,
+        failed_pages=failed,
+        current_page=None,
+        current_route=None,
+    )
 
 
 def _write_page_progress(
-    factory: sessionmaker[Session], job_id: uuid.UUID, payload: dict
+    factory: sessionmaker[Session],
+    job_id: uuid.UUID,
+    payload: dict,
+    *,
+    worker_id: str | None = None,
 ) -> None:
     """把 OCR 页级进度镜像到知识库任务上（独立会话，避免与主事务互相影响）。"""
     try:
@@ -610,22 +654,30 @@ def _write_page_progress(
             job = repository.get_job(progress_session, job_id)
             if job is None:
                 return
+            fields: dict[str, object] = {}
             if "total" in payload:
-                job.total_pages = int(payload.get("total") or 0)
+                fields["total_pages"] = int(payload.get("total") or 0)
             if "processed" in payload:
-                job.processed_pages = int(payload.get("processed") or 0)
+                fields["processed_pages"] = int(payload.get("processed") or 0)
             if "current_page" in payload:
-                job.current_page = payload.get("current_page")
+                fields["current_page"] = payload.get("current_page")
             if "route" in payload:
-                job.current_route = payload.get("route")
+                fields["current_route"] = payload.get("route")
             if "native" in payload:
-                job.native_pages = int(payload.get("native") or 0)
+                fields["native_pages"] = int(payload.get("native") or 0)
             if "ocr" in payload:
-                job.ocr_pages = int(payload.get("ocr") or 0)
+                fields["ocr_pages"] = int(payload.get("ocr") or 0)
             if "failed" in payload:
-                job.failed_pages = int(payload.get("failed") or 0)
-            job.heartbeat_at = datetime.now(timezone.utc)
-            progress_session.commit()
+                fields["failed_pages"] = int(payload.get("failed") or 0)
+            queue.update_progress(
+                progress_session, job, worker_id=worker_id, **fields
+            )
+    except ConflictError:
+        logger.warning(
+            "skipping page progress for job %s: lease lost (worker=%s)",
+            job_id,
+            worker_id,
+        )
     except Exception:  # noqa: BLE001 - 进度写入失败不能中断页面准备
         logger.exception("failed to persist page progress for job %s", job_id)
 
@@ -637,6 +689,9 @@ def _embed(
     client,
     worker_id: str | None,
 ) -> None:
+    active_model = job.embedding_model or getattr(
+        getattr(client, "config", None), "model", None
+    ) or EmbeddingConfig.from_settings().model
     for start in range(0, len(stored), _BATCH_SIZE):
         if _cancel_requested(session, job):
             raise JobCancelled()
@@ -651,12 +706,15 @@ def _embed(
             repository.add_embedding(
                 session,
                 chunk_id=chunk_row.id,
-                model=job.embedding_model,
+                model=active_model,
                 vector=vector,
             )
-        job.processed_chunks = start + len(batch)
-        queue.heartbeat(session, job, worker_id)
-        session.commit()
+        queue.update_progress(
+            session,
+            job,
+            worker_id=worker_id,
+            processed_chunks=start + len(batch),
+        )
 
 
 def _cancel_requested(session: Session, job: IndexJob) -> bool:

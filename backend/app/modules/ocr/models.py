@@ -10,11 +10,13 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -61,6 +63,13 @@ class OcrJob(TimestampMixin, Base):
         CheckConstraint(
             "route IN ('text', 'ocr', 'mixed')",
             name="ocr_job_route_valid",
+        ),
+        Index(
+            "uq_ocr_jobs_active_file",
+            "file_id",
+            unique=True,
+            sqlite_where=text("status IN ('pending', 'running')"),
+            postgresql_where=text("status IN ('pending', 'running')"),
         ),
     )
 

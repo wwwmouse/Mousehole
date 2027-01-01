@@ -83,17 +83,16 @@ async def stream_openai(
     max_tokens: int | None = None,
     thinking: bool | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
-    api_key = config.get("api_key") or ""
-    if not api_key:
+    api_key = (config.get("api_key") or "").strip()
+    if not api_key and config.get("is_builtin", True):
         raise ProviderNotConfiguredError(
             f"Provider {config['name']} 尚未配置 API Key",
             details={"provider": config["name"]},
         )
     url = config["base_url"].rstrip("/") + "/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-    }
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     payload: dict[str, Any] = {
         "model": model,
         "messages": messages,
@@ -254,13 +253,16 @@ async def complete_openai(
     max_tokens: int | None = None,
     thinking: bool | None = None,
 ) -> dict[str, Any]:
-    api_key = config.get("api_key") or ""
-    if not api_key:
+    api_key = (config.get("api_key") or "").strip()
+    if not api_key and config.get("is_builtin", True):
         raise ProviderNotConfiguredError(
             f"Provider {config['name']} 尚未配置 API Key",
             details={"provider": config["name"]},
         )
     url = config["base_url"].rstrip("/") + "/chat/completions"
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     payload: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
     if tools:
         payload["tools"] = tools
@@ -276,10 +278,7 @@ async def complete_openai(
         client = get_http_client()
         response = await client.post(
             url,
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
+            headers=headers,
             json=payload,
         )
         if response.status_code >= 400:
@@ -288,7 +287,18 @@ async def complete_openai(
                 transient=response.status_code >= 500,
                 details={"provider": config["name"], "body": _snippet(response.content)},
             )
-        data = response.json()
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise ProviderError(
+                "模型服务返回了无法解析的 JSON 响应",
+                details={"provider": config["name"], "body": _snippet(response.content)},
+            ) from exc
+        if not isinstance(data, dict):
+            raise ProviderError(
+                "模型服务返回了非预期的响应格式",
+                details={"provider": config["name"]},
+            )
     except httpx.HTTPError as exc:
         raise ProviderError(
             f"无法连接模型服务：{exc.__class__.__name__}",
@@ -345,7 +355,18 @@ async def complete_ollama(
                 transient=response.status_code >= 500,
                 details={"provider": "ollama", "body": _snippet(response.content)},
             )
-        data = response.json()
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise ProviderError(
+                "Ollama 返回了无法解析的 JSON 响应",
+                details={"provider": "ollama", "body": _snippet(response.content)},
+            ) from exc
+        if not isinstance(data, dict):
+            raise ProviderError(
+                "Ollama 返回了非预期的响应格式",
+                details={"provider": "ollama"},
+            )
     except httpx.HTTPError as exc:
         raise ProviderError(
             f"无法连接 Ollama：{exc.__class__.__name__}",

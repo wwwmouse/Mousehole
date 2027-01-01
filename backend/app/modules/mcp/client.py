@@ -22,6 +22,7 @@ MCP_PROTOCOL_VERSION = "2025-03-26"
 
 CLIENT_INFO = {"name": "mousehole", "version": APP_VERSION}
 MAX_LIST_PAGES = 20
+MAX_MCP_RESPONSE_BYTES = 4 * 1024 * 1024
 _STDERR_SNIPPET_LIMIT = 400
 _STDERR_RING_MAX_BYTES = 4_096
 
@@ -82,6 +83,9 @@ def _build_stdio_env(extra_env: dict[str, Any] | None) -> dict[str, str]:
 
 class McpProtocolError(Exception):
     """Raised when an MCP server returns an invalid or error JSON-RPC response."""
+
+
+McpError = McpProtocolError
 
 
 def format_mcp_error(raw_server: dict[str, Any], exc: Exception) -> str:
@@ -281,11 +285,27 @@ class _StreamableHttpSession:
             if new_sid:
                 self.session_id = new_sid
 
+            content_length = resp.headers.get("content-length")
+            if content_length is not None:
+                try:
+                    if int(content_length) > MAX_MCP_RESPONSE_BYTES:
+                        raise McpProtocolError(
+                            f"MCP 响应体超过 {MAX_MCP_RESPONSE_BYTES // (1024 * 1024)} MB 上限"
+                        )
+                except ValueError:
+                    pass
+
             content_type = (resp.headers.get("content-type") or "").lower()
             if "text/event-stream" in content_type:
                 async def _read_sse_until_match() -> dict[str, Any] | None:
                     data_lines: list[str] = []
+                    total_bytes = 0
                     async for line in resp.aiter_lines():
+                        total_bytes += len(line.encode("utf-8")) + 1
+                        if total_bytes > MAX_MCP_RESPONSE_BYTES:
+                            raise McpProtocolError(
+                                f"MCP SSE 响应流超过 {MAX_MCP_RESPONSE_BYTES // (1024 * 1024)} MB 上限"
+                            )
                         if line == "":
                             found = _match_sse_payload(data_lines, req_id)
                             if found is not None:
@@ -302,11 +322,20 @@ class _StreamableHttpSession:
                     raise McpProtocolError(f"SSE 响应中未找到请求 {req_id} 的返回消息")
                 return _extract_result(matched)
 
-            await resp.aread()
-            if not resp.text.strip():
+            chunks: list[bytes] = []
+            total_bytes = 0
+            async for chunk in resp.aiter_bytes():
+                total_bytes += len(chunk)
+                if total_bytes > MAX_MCP_RESPONSE_BYTES:
+                    raise McpProtocolError(
+                        f"MCP 响应体超过 {MAX_MCP_RESPONSE_BYTES // (1024 * 1024)} MB 上限"
+                    )
+                chunks.append(chunk)
+            raw_text = b"".join(chunks).decode("utf-8", errors="replace")
+            if not raw_text.strip():
                 raise McpProtocolError("MCP 服务返回了空响应")
             try:
-                body = resp.json()
+                body = json.loads(raw_text)
             except json.JSONDecodeError as exc:
                 raise McpProtocolError("MCP 服务返回了无法解析的 JSON 响应") from exc
             if isinstance(body, list):
@@ -379,6 +408,7 @@ class _StdioSession:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             env=self.env,
+            limit=MAX_MCP_RESPONSE_BYTES,
         )
         self._stderr_task = asyncio.create_task(self._drain_stderr())
         return self

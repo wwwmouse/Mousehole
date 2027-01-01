@@ -5,8 +5,9 @@ from __future__ import annotations
 import ipaddress
 import re
 import socket
+import time
 from datetime import datetime, timezone
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
 from lxml import etree, html as lxml_html
@@ -15,6 +16,7 @@ from app.core.version import APP_VERSION
 from app.shared.exceptions import PayloadTooLargeError, UnprocessableError
 
 DEFAULT_TIMEOUT_SECONDS = 15.0
+MAX_TOTAL_FETCH_SECONDS = 30.0
 MAX_HTML_BYTES = 5 * 1024 * 1024
 MAX_REDIRECTS = 5
 
@@ -37,8 +39,18 @@ NOISE_TAGS = frozenset(
 
 
 def _is_forbidden_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None and _is_forbidden_ip(ip.ipv4_mapped):
+            return True
+        if ip.sixtofour is not None and _is_forbidden_ip(ip.sixtofour):
+            return True
+        if ip.teredo is not None:
+            server_ip, client_ip = ip.teredo
+            if _is_forbidden_ip(server_ip) or _is_forbidden_ip(client_ip):
+                return True
     return (
-        ip.is_private
+        not ip.is_global
+        or ip.is_private
         or ip.is_loopback
         or ip.is_link_local
         or ip.is_multicast
@@ -47,8 +59,8 @@ def _is_forbidden_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     )
 
 
-def validate_public_url(url: str) -> str:
-    """校验 URL 协议为 http/https 且解析结果不指向本地或内网地址。"""
+def _resolve_public_url(url: str) -> tuple[str, str, str]:
+    """校验 URL 并返回 (cleaned_url, original_hostname, pinned_ip_str)。"""
     cleaned = url.strip()
     parsed = urlsplit(cleaned)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
@@ -72,7 +84,7 @@ def validate_public_url(url: str) -> str:
     if ip_literal is not None:
         if _is_forbidden_ip(ip_literal):
             raise UnprocessableError("出于安全限制，不允许抓取本地或内网地址")
-        return cleaned
+        return cleaned, hostname, str(ip_literal)
 
     try:
         infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
@@ -82,7 +94,7 @@ def validate_public_url(url: str) -> str:
             details={"host": hostname},
         ) from exc
 
-    resolved_any = False
+    resolved_ips: list[str] = []
     for info in infos:
         sockaddr = info[4]
         if not sockaddr:
@@ -92,16 +104,42 @@ def validate_public_url(url: str) -> str:
             addr = ipaddress.ip_address(raw_ip)
         except ValueError:
             continue
-        resolved_any = True
         if _is_forbidden_ip(addr):
             raise UnprocessableError("出于安全限制，不允许抓取本地或内网地址")
+        resolved_ips.append(str(addr))
 
-    if not resolved_any:
+    if not resolved_ips:
         raise UnprocessableError(
             f"未能解析目标域名地址：{hostname}",
             details={"host": hostname},
         )
+    return cleaned, hostname, resolved_ips[0]
+
+
+def validate_public_url(url: str) -> str:
+    """校验 URL 协议为 http/https 且解析结果不指向本地或内网地址。"""
+    cleaned, _, _ = _resolve_public_url(url)
     return cleaned
+
+
+def _build_pinned_request(
+    url: str, original_hostname: str, pinned_ip: str
+) -> tuple[str, dict[str, str], dict[str, object]]:
+    """把目标 URL 的 host 替换为已校验的 IP，规避 DNS Rebinding TOCTOU。"""
+    parsed = urlsplit(url)
+    ip_host = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
+    pinned_netloc = f"{ip_host}:{parsed.port}" if parsed.port else ip_host
+    pinned_url = urlunsplit(
+        (parsed.scheme, pinned_netloc, parsed.path, parsed.query, "")
+    )
+    host_header = (
+        f"{original_hostname}:{parsed.port}" if parsed.port else original_hostname
+    )
+    req_headers = {"Host": host_header}
+    extensions: dict[str, object] = {}
+    if parsed.scheme == "https":
+        extensions["sni_hostname"] = original_hostname
+    return pinned_url, req_headers, extensions
 
 
 def fetch_url_content(
@@ -112,8 +150,9 @@ def fetch_url_content(
     max_redirects: int = MAX_REDIRECTS,
     transport: httpx.BaseTransport | None = None,
 ) -> tuple[str, str, str]:
-    """抓取公网网页内容（手动校验重定向，限制大小与 MIME），返回 (最终URL, content_type, 文本)。"""
-    current = validate_public_url(url)
+    """抓取公网网页内容（手动校验重定向，限制大小、总耗时与 MIME），返回 (最终URL, content_type, 文本)。"""
+    current, original_host, pinned_ip = _resolve_public_url(url)
+    deadline = time.monotonic() + MAX_TOTAL_FETCH_SECONDS
     headers = {
         "User-Agent": USER_AGENT,
         "Accept": "text/html,application/xhtml+xml,text/markdown,text/plain;q=0.9,*/*;q=0.1",
@@ -126,13 +165,38 @@ def fetch_url_content(
         transport=transport,
     ) as client:
         for _ in range(max_redirects + 1):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise UnprocessableError(
+                    "网页抓取总耗时超过上限，已中止抓取",
+                    details={"url": current},
+                )
             try:
-                with client.stream("GET", current) as response:
+                if transport is None:
+                    req_url, req_headers, req_extensions = _build_pinned_request(
+                        current, original_host, pinned_ip
+                    )
+                    request = client.build_request(
+                        "GET",
+                        req_url,
+                        headers=req_headers,
+                        extensions=req_extensions or None,
+                    )
+                else:
+                    request = client.build_request("GET", current)
+                request.extensions["timeout"] = httpx.Timeout(
+                    min(timeout, remaining)
+                ).as_dict()
+
+                response = client.send(request, stream=True)
+                try:
                     if response.status_code in (301, 302, 303, 307, 308):
                         location = response.headers.get("location")
                         if not location:
                             raise UnprocessableError("网页重定向响应缺少目标地址")
-                        current = validate_public_url(urljoin(current, location))
+                        current, original_host, pinned_ip = _resolve_public_url(
+                            urljoin(current, location)
+                        )
                         continue
 
                     if response.status_code >= 400:
@@ -161,6 +225,11 @@ def fetch_url_content(
                     chunks: list[bytes] = []
                     total = 0
                     for chunk in response.iter_bytes():
+                        if time.monotonic() > deadline:
+                            raise UnprocessableError(
+                                "网页抓取总耗时超过上限，已中止抓取",
+                                details={"url": current},
+                            )
                         total += len(chunk)
                         if total > max_bytes:
                             raise PayloadTooLargeError(
@@ -173,6 +242,8 @@ def fetch_url_content(
                     encoding = response.encoding or "utf-8"
                     text = raw_bytes.decode(encoding, errors="replace")
                     return current, content_type or "text/html", text
+                finally:
+                    response.close()
             except httpx.HTTPError as exc:
                 raise UnprocessableError(
                     f"无法连接目标网页：{exc.__class__.__name__}",
@@ -213,9 +284,18 @@ def _inline_to_md(node: lxml_html.HtmlElement, base_url: str) -> str:
         elif tag == "a":
             inner = _inline_to_md(child, base_url).strip()
             href = (child.get("href") or "").strip()
-            if inner and href and not href.startswith("#") and not href.startswith("javascript:"):
+            href_scheme = urlsplit(href).scheme.lower() if href else ""
+            if (
+                inner
+                and href
+                and not href.startswith("#")
+                and href_scheme in ("", "http", "https")
+            ):
                 resolved = urljoin(base_url, href)
-                parts.append(f"[{inner}]({resolved})")
+                if urlsplit(resolved).scheme.lower() in ("http", "https"):
+                    parts.append(f"[{inner}]({resolved})")
+                else:
+                    parts.append(inner)
             elif inner:
                 parts.append(inner)
         else:
