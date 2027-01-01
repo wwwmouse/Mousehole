@@ -16,10 +16,19 @@ from app.modules.task.models import Task
 from app.shared.exceptions import ConflictError, NotFoundError
 
 BUILTIN_IDS: dict[str, uuid.UUID] = {
-    "multi_doc_analysis": uuid.UUID("11111111-1111-4111-8111-111111111111"),
-    "content_summary": uuid.UUID("22222222-2222-4222-8222-222222222222"),
     "skill_design": uuid.UUID("33333333-3333-4333-8333-333333333333"),
+    "doc_coauthoring": uuid.UUID("44444444-4444-4444-8444-444444444444"),
+    "internal_comms": uuid.UUID("55555555-5555-4555-8555-555555555555"),
+    "extract_wisdom": uuid.UUID("66666666-6666-4666-8666-666666666666"),
+    "analyze_paper": uuid.UUID("77777777-7777-4777-8777-777777777777"),
+    "compare_and_contrast": uuid.UUID("88888888-8888-4888-8888-888888888888"),
+    "meeting_minutes": uuid.UUID("99999999-9999-4999-8999-999999999999"),
 }
+
+# 已下线的早期 MVP 简陋内置 Skill；仅清理未挂载用户附件的内置副本。
+_RETIRED_BUILTIN_CODES: frozenset[str] = frozenset(
+    {"multi_doc_analysis", "content_summary"}
+)
 
 # 内置 Skill 的唯一事实源是 registry.SKILLS（含 instruction/system_prompt）。
 # 这里只转成「入库种子」需要的字段顺序，避免同一段文案写两处而漂移。
@@ -53,7 +62,38 @@ class ResolvedSkill:
 
 
 def ensure_builtin_skills(session: Session) -> int:
-    """Seed any missing builtin skills. Idempotent; never overwrites edits."""
+    """Seed any missing builtin skills and retire legacy MVP placeholders.
+
+    Idempotent; never overwrites user edits or skills with user-attached files.
+    """
+    changed = False
+    retired = list(
+        session.scalars(
+            select(Skill).where(
+                Skill.is_builtin.is_(True),
+                Skill.code.in_(_RETIRED_BUILTIN_CODES),
+            )
+        )
+    )
+    for legacy in retired:
+        has_assets = (
+            session.scalars(
+                select(SkillFile.file_id).where(SkillFile.skill_id == legacy.id).limit(1)
+            ).first()
+            is not None
+        )
+        if has_assets:
+            continue
+        for link in session.scalars(
+            select(TaskSkill).where(TaskSkill.skill_id == legacy.id)
+        ):
+            session.delete(link)
+        session.flush()
+        session.delete(legacy)
+        changed = True
+    if changed:
+        session.flush()
+
     existing_codes = {
         code
         for code in session.scalars(select(Skill.code).where(Skill.code.is_not(None)))
@@ -78,7 +118,7 @@ def ensure_builtin_skills(session: Session) -> int:
             )
         )
         created += 1
-    if created:
+    if created or changed:
         session.commit()
     return created
 
@@ -219,11 +259,13 @@ def update_skill(
 
 
 def delete_skill(session: Session, skill: Skill) -> None:
-    # Remove Task references first.
+    # Remove Task references first and flush before deleting Skill so DB
+    # ON DELETE CASCADE does not race SQLAlchemy's unit-of-work delete order.
     for link in session.scalars(
         select(TaskSkill).where(TaskSkill.skill_id == skill.id)
     ):
         session.delete(link)
+    session.flush()
     session.delete(skill)
     session.flush()
     session.commit()

@@ -168,21 +168,21 @@ def test_chat_uses_selected_skill(client: TestClient, monkeypatch) -> None:
     skill = next(
         item
         for item in client.get("/api/v1/skills").json()
-        if item["name"] == "内容摘要"
+        if item["name"] == "长文精华提炼"
     )
     with client.stream(
         "POST",
         f"/api/v1/tasks/{task_id}/messages",
-        json={"content": "总结一下", "skill_id": skill["id"]},
+        json={"content": "提炼一下", "skill_id": skill["id"]},
     ) as response:
         "".join(response.iter_text())
 
     system = captured[-1][0]["content"]
-    assert "内容摘要" in system
-    assert "总结" in system
+    assert "长文精华提炼" in system
+    assert "提炼" in system
 
     stored = client.get(f"/api/v1/tasks/{task_id}/messages").json()["messages"]
-    assert stored[0]["metadata"]["skill"]["name"] == "内容摘要"
+    assert stored[0]["metadata"]["skill"]["name"] == "长文精华提炼"
     assert stored[0]["metadata"]["files"] == []
     assert stored[1]["metadata"]["tools"] == []
     assert stored[1]["metadata"]["duration_ms"] >= 0
