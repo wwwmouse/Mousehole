@@ -7,7 +7,7 @@
 
 mousehole 是**面向个人用户的轻量 Local-first 资料查询与文档交付工作台**（不是聊天壳子，不是自主改代码的 Coding Agent，也不是重型低代码拖拽编排平台或第三方垂直 SaaS 二次开发框架）。
 骨架：Workspace → Project → Task → Conversation / Artifact；File 提供资料，MCP Client 提供受控外部只读/审批工具。
-核心闭环：建 Project（或直接全局资料库快查）→ 组织资料与上下文 → 建 Task → 流式工作模式 Chat（含按 Skill 一键发送）→ 沉淀带引用快照的独立版本化 Artifact（支持 DOCX / Markdown 导出）→ 跨任务复用。
+核心闭环：建 Project（或直接全局资料库快查）→ 组织资料与上下文 → 建 Task → 流式工作模式 Chat（含按 Skill 一键发送）→ 沉淀带引用快照的独立版本化 Artifact（支持 DOCX / Markdown 及整项目 `.zip` 导出）→ 跨任务复用。
 
 当前状态：**v1.0.0 已落地**（详见 `docs/ROADMAP.md`、`docs/CHANGELOG.md` 与 `docs/adr/0022-personal-workspace-focus-and-single-track-chat.md`）。版本号以根级 `VERSION` 为单一事实源。
 MVP 期文档（`PRODUCT_SPEC`、`MVP_SPEC`、`TECHNICAL_DECISIONS`、`DEVELOPMENT_PLAN`）已归档冻结在 `docs/archive/mvp/`，只读；`ARCHITECTURE` / `DATA_MODEL` 为技术现状文档，可包含已确认但尚未实现的阶段增量（必须标注"未实现"），阶段交付后回填实装补充。

@@ -111,7 +111,7 @@ mousehole/
 frontend/src/
 ├── api/            HTTP/SSE 客户端与 OpenAPI 类型契约（client/chat/endpoints/types/openapi.json/openapi.generated.ts/contract.check.ts）
 ├── composables/    useChatStream.ts / useFilePreview.ts / useTaskWorkspace.ts
-├── components/     AppShell / CommandPalette / ActivityCenter / AmbientBackground；
+├── components/     AppShell / CommandPalette / ActivityCenter / AmbientBackground / Modal（reka-ui Dialog）；
 │                   ui/{UiButton, UiBadge, UiTabs, UiField, UiEmpty, UiTable, UiSplitPane, UiSelect, UiTooltip, UiPopover, UiSkeleton}；
 │                   task/{TaskSourcesPane, TaskInspectorPane}；
 │                   settings/{ProviderSettingsSection, RuntimeServicesSection, DiagnosticsSection}；
@@ -120,8 +120,9 @@ frontend/src/
 │                   TaskArtifacts + artifacts/{ArtifactReaderEditor, ArtifactDiffPanel, ArtifactRewriteModal}；
 │                   FilePreviewModal + files/FileContentPane + file-preview/{FileIndexCard, FileChunksPanel}；
 │                   tools/{McpServerCardList, McpToolPolicyTable} / mcp/McpServerModal / UrlImportModal
+├── directives/     reveal.ts / stagger.ts
 ├── views/          HomeView / TasksView / ProjectsView / ProjectDetailView / TaskView /
-│                   LibraryView / ArtifactsView / SkillsView / ToolsView / SettingsView
+│                   LibraryView / ArtifactsView / SkillsView / ToolsView / SettingsView / NotFoundView
 ├── stores/         app.ts（工作空间/主题/命令面板/通知）、knowledge.ts（后台知识库任务轮询）
 ├── styles/         main.css（Atelier 浅/暗双主题设计令牌、reka-ui 浮层/骨架样式、@media print 打印样式）
 └── utils/          sse.ts / markdown.ts / markdownMath.ts / diff.ts / citation.ts / documentLocator.ts /
@@ -142,7 +143,7 @@ backend/app/api/v1/
 ├── projects.py      Project / 项目文件 / 整项目便携导出（GET /projects/{id}/export）
 ├── artifacts.py     成果系列/版本/消息转存（from-message）/画布改写与切换/导出（DOCX/MD）/全局只读索引（GET /api/v1/artifacts）
 ├── rag.py           知识库任务 / 全局资料库快查（POST /rag/search）/ 切片治理 / 单切片位置查询（GET /files/{id}/chunks/{chunk_id}）
-└── supporting       skills / providers（含自定义 CRUD）/ models（含 default）/ stats / health（含 /health/diagnostics）
+└── supporting       workspaces / skills / providers（含自定义 CRUD）/ models（含 default）/ stats / health（含 /health/diagnostics）
 ```
 
 ### 3.4 后端 modules 核心模块
@@ -157,7 +158,7 @@ backend/app/modules/
 ├── file/            文件、内容寻址存储与网页入库（service/storage/url_importer）
 ├── model/           Provider、默认模型、运行时服务热配置与适配器（service/config/runtime_services/adapters）
 ├── rag/             知识库流水线（markdown_blocks/structure_chunker/queue/worker/
-│                    service/chunk_service/embeddings/retriever/reranker/context）
+│                    service/chunk_service/embeddings/query/retriever/reranker/context）
 ├── artifact/        成果系列/版本/局部改写与 DOCX 导出（service/docx_exporter）
 └── supporting       task / project（含 exporter.py 整项目 .zip 导出）/ skill / workspace / stats
 ```
@@ -339,7 +340,7 @@ flowchart TD
     H -->|是| I["ocr/service.py::get_pages_text<br/>读取页级文本"]
     H -->|否| J{"conversation/chat_context.py::_render_context<br/>原文件 > 10MB?"}
     J -->|是| K["标记 skipped<br/>提示 read_task_file"]
-    J -->|否| L["document/parsers.py::parse_pdf<br/>解析原文"]
+    J -->|否| L["document/service.py::extract_text<br/>解析原文"]
     G --> M["conversation/chat_prompts.py::build_messages<br/>系统提示 + 历史"]
     I --> M
     L --> M
@@ -349,9 +350,9 @@ flowchart TD
     N -->|work| P["model/service.py::stream_chat<br/>单循环流式（含 tools，最多 4 轮）"]
     P -->|tool_call_delta| T["ToolRegistry 执行 / 人工审批<br/>回填 tool 结果"]
     T --> P
-    P -->|预算耗尽| B["追加收口 system 提示<br/>tools=None 终答"]
+    P -->|预算耗尽| EXH["追加收口 system 提示<br/>tools=None 终答"]
     P -->|无工具调用| CIT["conversation/citations.py::extract_citations<br/>提取并校验 [S#]"]
-    B --> CIT
+    EXH --> CIT
     O --> CIT
     CIT --> R["conversation/service.py::append_message<br/>保存消息 + SSE"]
 ```
@@ -411,7 +412,7 @@ flowchart TD
         G --> H["rag/repository.py::add_chunk<br/>file_chunks"]
         H --> I["rag/embeddings.py::embed_texts<br/>chunk_embeddings"]
         I --> J["rag/queue.py::complete<br/>index_jobs done"]
-        J --> K["FilePreviewModal.vue::startIndexPolling<br/>轮询 GET /files/{id}/index"]
+        J --> K["useFilePreview.ts::startIndexPolling<br/>轮询 GET /files/{id}/index"]
     end
 
     subgraph QUERY["提问侧"]
@@ -448,11 +449,11 @@ flowchart LR
     D --> E["file/service.py::create_global_text_file<br/>内容寻址复用"]
     E --> F["File / Library<br/>作为普通文件复用"]
     S["SkillsView.vue<br/>Skill 库"] --> G["skill/service.py::create_skill<br/>Skill + SkillFile"]
-    G --> H["skill/service.py::resolve_skill<br/>render_messages"]
+    G --> H["skill/service.py::resolve_skill<br/>chat_prompts.py::build_messages"]
     H --> I["chat_turn.py<br/>引用或一键发送时进入上下文"]
 ```
 
-- Artifact 按系列追加版本，`current` 指针只移动、不覆盖历史；前端 `TaskArtifacts.vue`（已拆出 `ArtifactReaderEditor` / `ArtifactDiffPanel` / `ArtifactRewriteModal`）提供交互式画布，支持 `[S#]` 点击跳原文/切片高亮、直接编辑保存新版本（自动继承当前 `citations`）、选中段落 AI 局部改写、按版本切换当前态与 LCS 行级 Diff；`export` 接口支持零新增依赖的 DOCX 导出与 Markdown 下载（浏览器打印仍保留 `@media print` 纸面样式）；`export_to_library` 导出的是当前版本快照，之后改版本不影响已导出文件。
+- Artifact 按系列追加版本，`current` 指针只移动、不覆盖历史；前端 `TaskArtifacts.vue`（已拆出 `ArtifactReaderEditor` / `ArtifactDiffPanel` / `ArtifactRewriteModal`）提供交互式画布，支持 `[S#]` 点击跳原文/切片高亮、直接编辑保存新版本（自动继承当前 `citations`）、选中段落 AI 局部改写、按版本切换当前态与 LCS 行级 Diff；`export` 接口支持零新增依赖的 DOCX 导出与 Markdown 下载（项目维度提供 `GET /api/v1/projects/{id}/export` 整项目 `.zip` 归档导出）；`export_to_library` 导出的是当前版本快照，之后改版本不影响已导出文件。
 - Skill 是全局能力库，文件附件与 System Prompt 在引用或按 Skill 一键发送时进入本轮上下文；不直接写入 Artifact。
 
 ---
@@ -502,7 +503,7 @@ api/v1
 
 ### 7.1 状态
 
-- OCR Job：`pending → running → completed / failed`；重启后残留任务标记 failed。
+- OCR Job：`pending → running → completed / failed / cancelled`；重启后残留任务标记 failed。
 - 知识库任务：`pending → running → completed / failed / cancelled`，阶段 `queued → prepare_pages → normalize → chunk → embed → done`；心跳失联由 reaper 重排或标记 worker_lost。
 - Artifact：版本只追加；current 指针移动，不覆盖历史，可携带可空 `citations` 引用快照。
 

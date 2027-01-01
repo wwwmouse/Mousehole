@@ -156,7 +156,7 @@ docker compose -f docker-compose.dev.yml up -d
 | 备份目录 | `backups/<timestamp>/` |
 
 ```powershell
-# Windows PowerShell
+# Windows PowerShell（如遇系统脚本执行策略限制，可改用 powershell -ExecutionPolicy Bypass -File .\scripts\backup.ps1）
 .\scripts\backup.ps1                                      # 备份 database.sql + storage.tar.gz + manifest.json
 .\scripts\restore.ps1 -BackupDir .\backups\<时间戳> -Force  # 覆盖恢复
 ```
@@ -175,6 +175,9 @@ docker compose -f docker-compose.dev.yml up -d
 <summary><strong>本地测试与全栈验证命令</strong></summary>
 
 ```powershell
+# 首次本地跑测试前安装后端运行与测试依赖：
+# .\backend\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt -r backend/requirements-dev.txt -c backend/requirements.lock
+
 # 后端：版本/契约校验 + SQLite 快测 + PostgreSQL 实库集成
 .\backend\.venv\Scripts\python.exe scripts/check_version.py
 .\backend\.venv\Scripts\python.exe scripts/export_openapi.py --check

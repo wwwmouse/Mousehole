@@ -25,7 +25,7 @@
 
 - **全栈安全与并发硬化**：
   - **后端**：`GET /files/{id}/raw` 强制 `X-Content-Type-Options: nosniff` + `CSP: default-src 'none'; sandbox` 且 HTML/SVG 强制 `attachment`（阻断 Stored XSS → 本地 MCP RCE）；`url_importer.py` 补全 `not ip.is_global` + IPv6 映射解包 + IP Pinning 防 DNS Rebinding + 30s 总耗时上限；`chat_prompts.py` 用 `<document_context>` 隔离不可信文档并声明非指令边界；MCP `stdio` / HTTP 响应统一 4 MiB 上限并支持对话中途策略实时复查；`rag/queue.py` 租约续约/切阶段改为原子条件 `UPDATE ... WHERE id=:id AND status='running' AND locked_by=:worker_id`；`chat_turn.py` 补齐历史消息 Token 软预算裁剪（保留至少最近 2 条）与早断连审批清理（`aclosing` / `try-finally`）；`main.py` 收窄 `ConnectionError` 处理并补兜底 500 JSON envelope；SQLite 单测开启 `PRAGMA foreign_keys=ON`。
-  - **前端**：`markdown.ts` 禁外链 `<img>` 自动请求、KaTeX 增 `maxSize/maxExpand` 限制并隔离多消息脚注 ID；`nginx.conf` 补全 CSP 与安全响应头；`useChatStream.ts` / `ChatPanel.vue` 修复切页未中止 SSE 并加路由离开守卫；`sse.ts` / `api/chat.ts` 兼容 `\r\n` 分帧与空闲超时；`api/client.ts` 超时覆盖响应体读取并拦非 JSON 200；`useTaskWorkspace` / `useFilePreview` / `stores/knowledge` 修复竞态、重置默认模型与轮询退避；`main.ts` 移除全局 `katex.min.css` 首屏预加载（立省 ~292 KB）；`Modal.vue` 迁移至 `reka-ui` `Dialog`；`contract.check.ts` 升级为 67 个 DTO 递归结构类型校验；清理 `ChatMessageList.vue` 残留旧文案及开发页 `public/cleanup.html`。
+  - **前端**：`markdown.ts` 禁外链 `<img>` 自动请求、KaTeX 增 `maxSize/maxExpand` 限制并隔离多消息脚注 ID；`nginx.conf` 补全 CSP 与安全响应头；`useChatStream.ts` / `ChatPanel.vue` 修复切页未中止 SSE 并加路由离开守卫；`sse.ts` / `api/chat.ts` 兼容 `\r\n` 分帧与空闲超时；`api/client.ts` 超时覆盖响应体读取并拦非 JSON 200；`useTaskWorkspace` / `useFilePreview` / `stores/knowledge` 修复竞态、重置默认模型与轮询退避；`main.ts` 移除全局 `katex.min.css` 首屏预加载（立省 ~292 KB）；`Modal.vue` 迁移至 `reka-ui` `Dialog`；`ArtifactsView.vue` 移除浏览器「打印 / PDF」按钮以与 `TaskArtifacts.vue` 保持 DOCX / Markdown 统一口径；`contract.check.ts` 升级为 67 个 DTO 递归结构类型校验；重写过时的 `frontend/README.md` 并清理 `ChatMessageList.vue` 残留旧文案及开发页 `public/cleanup.html`。
   - **部署与运维**：拆分 `backend/requirements-dev.txt`；`backend/Dockerfile` 改为启动修复挂载卷权限后以 `setpriv` 立即降权至非 root `appuser`（UID 1000）运行并内置 `HEALTHCHECK`；`docker-compose.yml` 令前端等待后端 `service_healthy`；`backup.*` / `restore.*` 支持安全读取 `.env` 并对齐清理行为。
 - **版本号统一升级至 `1.0.0`**：同步 `VERSION`、`backend/app/core/version.py`、`frontend/package.json`、`frontend/package-lock.json`、OpenAPI 契约（`openapi.json` / `openapi.generated.ts`）与全套 living 文档。
 
@@ -275,7 +275,7 @@
 
 ### Added
 
-- **Artifact 交互式画布与版本 Diff**（阶段归档 [archive/phase-9](archive/phase-9/README.md)）：新增 `POST /api/v1/artifact-series/{series_id}/versions`、`PATCH /api/v1/artifact-series/{series_id}/current` 与 `POST /api/v1/artifacts/{artifact_id}/rewrite`；前端支持直接编辑正文追加新版本、选中片段局部改写、版本切换与 LCS 行级 Diff 对比（`frontend/src/utils/diff.ts`）。
+- **Artifact 交互式画布与版本 Diff**（阶段归档 [archive/phase-9](archive/phase-9/README.md)）：新增 `POST /api/v1/artifact-series/{series_id}/versions`、`PUT /api/v1/artifact-series/{series_id}/current` 与 `POST /api/v1/artifacts/{artifact_id}/rewrite`；前端支持直接编辑正文追加新版本、选中片段局部改写、版本切换与 LCS 行级 Diff 对比（`frontend/src/utils/diff.ts`）。
 - **引用原句置顶、原文表格高亮与跨页切片直达**：新增 `GET /api/v1/files/{file_id}/chunks/{chunk_id}`（返回 0-based `position`）；点击行内 `[S1]`/`[filename p.N]` 或底部 `来源` 芯片时，自动提取回答原句（`utils/citation.ts`）固定展示在文件预览切换栏上方；「文件内容」标签自动滚动并高亮命中的段落或表格行（`utils/documentLocator.ts`），点击「切片治理」自动计算分页 `offset` 居中直达对应切片，并将 Markdown/CSV 表格切片渲染为可读 HTML 表格。
 - **小文档全量切片引用（`full_chunks`）**：当任务可用文件全部已索引但总切片数 `< rag_min_chunks`（默认 20）时，按原文 `chunk_index` 顺序全量注入带 `[S1]..[Sk]` 编号的切片，兼顾小文档全文无损与引用核验。
 - **URL 网页抓取入库**：新增 `POST /api/v1/files/import-url` 与前端 `UrlImportModal.vue`，抓取公网网页正文转 Markdown 存入资料库或绑定当前任务（内置 `http/https` 校验与 SSRF 私网/回环地址防护）。

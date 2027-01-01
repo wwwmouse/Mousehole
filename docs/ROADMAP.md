@@ -8,7 +8,7 @@
 
 ## 1. 北极星
 
-mousehole 是面向个人的轻量 **Local-first 资料查询与文档交付工作台**（见 [ADR-0022](adr/0022-personal-workspace-focus-and-single-track-chat.md)）：围绕“资料快查 → 流式工作模式对话 → 可溯源版本化成果 → 便携导出（DOCX / Markdown）”打磨核心体验，保留零依赖标准 MCP Client 接入受控外部工具。
+mousehole 是面向个人的轻量 **Local-first 资料查询与文档交付工作台**（见 [ADR-0022](adr/0022-personal-workspace-focus-and-single-track-chat.md)）：围绕“资料快查 → 流式工作模式对话 → 可溯源版本化成果 → 便携导出（DOCX / Markdown / 整项目 `.zip`）”打磨核心体验，保留零依赖标准 MCP Client 接入受控外部工具。
 
 明确边界（非目标）：不做自主修改本地代码库的 Coding Agent，不做 Dify/Coze 式的重型可视化拖拽编排平台，也不再建设面向第三方二次开发的重型场景包 Manifest / 插件式渲染注册表框架。
 
