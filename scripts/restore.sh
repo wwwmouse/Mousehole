@@ -30,9 +30,27 @@ if [[ -z "${SRC}" ]]; then
   exit 1
 fi
 
+_read_dotenv_value() {
+  local key="$1"
+  local env_file="${REPO_ROOT}/.env"
+  [[ -f "${env_file}" ]] || return 0
+  local line
+  line="$(grep -E "^[[:space:]]*${key}=" "${env_file}" | tail -n 1 || true)"
+  [[ -n "${line}" ]] || return 0
+  local val="${line#*=}"
+  val="${val%$'\r'}"
+  val="${val#\"}"
+  val="${val%\"}"
+  val="${val#\'}"
+  val="${val%\'}"
+  printf '%s' "${val}"
+}
+
 COMPOSE_FILE="${COMPOSE_FILE:-${REPO_ROOT}/docker-compose.yml}"
-PG_USER="${POSTGRES_USER:-mousehole}"
-PG_DB="${POSTGRES_DB:-mousehole}"
+DOTENV_PG_USER="$(_read_dotenv_value POSTGRES_USER)"
+DOTENV_PG_DB="$(_read_dotenv_value POSTGRES_DB)"
+PG_USER="${POSTGRES_USER:-${DOTENV_PG_USER:-mousehole}}"
+PG_DB="${POSTGRES_DB:-${DOTENV_PG_DB:-mousehole}}"
 
 SQL_DUMP="${SRC}/database.sql"
 LEGACY_DUMP="${SRC}/mousehole.dump"

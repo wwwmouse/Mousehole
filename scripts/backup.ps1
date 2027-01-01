@@ -12,8 +12,22 @@ $repoRoot = if ($RepoRoot) { (Resolve-Path $RepoRoot).Path } else { (Resolve-Pat
 if (-not $OutputRoot) { $OutputRoot = Join-Path $repoRoot "backups" }
 if (-not $ComposeFile) { $ComposeFile = Join-Path $repoRoot "docker-compose.yml" }
 
-$pgUser = if ($env:POSTGRES_USER) { $env:POSTGRES_USER } else { "mousehole" }
-$pgDb = if ($env:POSTGRES_DB) { $env:POSTGRES_DB } else { "mousehole" }
+function Get-DotEnvValue([string]$Key) {
+    $envPath = Join-Path $repoRoot ".env"
+    if (-not (Test-Path $envPath)) { return $null }
+    $val = $null
+    foreach ($line in Get-Content -Path $envPath -Encoding UTF8) {
+        if ($line -match "^\s*$([regex]::Escape($Key))=(.*)$") {
+            $val = $Matches[1].Trim().Trim('"').Trim("'")
+        }
+    }
+    return $val
+}
+
+$dotenvPgUser = Get-DotEnvValue "POSTGRES_USER"
+$dotenvPgDb = Get-DotEnvValue "POSTGRES_DB"
+$pgUser = if ($env:POSTGRES_USER) { $env:POSTGRES_USER } elseif ($dotenvPgUser) { $dotenvPgUser } else { "mousehole" }
+$pgDb = if ($env:POSTGRES_DB) { $env:POSTGRES_DB } elseif ($dotenvPgDb) { $dotenvPgDb } else { "mousehole" }
 
 $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $target = Join-Path $OutputRoot $timestamp

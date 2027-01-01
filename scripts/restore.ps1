@@ -16,8 +16,22 @@ $backupPath = (Resolve-Path $BackupDir).Path
 $dumpPath = Join-Path $backupPath "database.sql"
 if (-not (Test-Path $dumpPath)) { throw "Missing database.sql in $backupPath" }
 
-$pgUser = if ($env:POSTGRES_USER) { $env:POSTGRES_USER } else { "mousehole" }
-$pgDb = if ($env:POSTGRES_DB) { $env:POSTGRES_DB } else { "mousehole" }
+function Get-DotEnvValue([string]$Key) {
+    $envPath = Join-Path $repoRoot ".env"
+    if (-not (Test-Path $envPath)) { return $null }
+    $val = $null
+    foreach ($line in Get-Content -Path $envPath -Encoding UTF8) {
+        if ($line -match "^\s*$([regex]::Escape($Key))=(.*)$") {
+            $val = $Matches[1].Trim().Trim('"').Trim("'")
+        }
+    }
+    return $val
+}
+
+$dotenvPgUser = Get-DotEnvValue "POSTGRES_USER"
+$dotenvPgDb = Get-DotEnvValue "POSTGRES_DB"
+$pgUser = if ($env:POSTGRES_USER) { $env:POSTGRES_USER } elseif ($dotenvPgUser) { $dotenvPgUser } else { "mousehole" }
+$pgDb = if ($env:POSTGRES_DB) { $env:POSTGRES_DB } elseif ($dotenvPgDb) { $dotenvPgDb } else { "mousehole" }
 
 if (-not $Force) {
     Write-Warning "Restore overwrites the current database and storage files."
@@ -39,6 +53,10 @@ if ($LASTEXITCODE -ne 0) { throw "Database restore failed." }
 
 $storageArchive = Join-Path $backupPath "storage.tar.gz"
 if (Test-Path $storageArchive) {
+    $storageTarget = Join-Path $repoRoot $StorageDir
+    if (Test-Path $storageTarget) {
+        Remove-Item -Recurse -Force $storageTarget
+    }
     tar -xzf $storageArchive -C $repoRoot
     if ($LASTEXITCODE -ne 0) { throw "Storage restore failed." }
 }
