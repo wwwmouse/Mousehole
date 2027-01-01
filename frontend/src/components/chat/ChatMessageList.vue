@@ -174,7 +174,7 @@ defineExpose({
       <AppIcon name="sparkles" :size="22" />
       <p class="chat-empty__title">开始对话</p>
       <p class="chat-empty__desc">
-        直接提问，或让 AI 读取当前任务资料、生成成果、启动正式执行。
+        直接提问，或让 AI 检索当前任务资料、调用受控工具、生成带引用的成果。
       </p>
     </div>
 

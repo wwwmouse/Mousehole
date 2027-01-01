@@ -452,9 +452,14 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div v-if="!hasModel" class="notice notice--warning">
+    <div v-if="!hasModel" class="notice notice--warning chat-no-model">
       <AppIcon name="alert" :size="15" />
-      <span>尚未配置可用模型：请先在「设置」中配置模型供应商（如 DeepSeek API Key 或启用 Ollama）。</span>
+      <span class="chat-no-model__text">
+        尚未配置可用模型：请先在「设置」中配置模型供应商（支持 DeepSeek / OpenAI / 硅基流动等云端接口或本地 Ollama）。
+      </span>
+      <RouterLink to="/settings" class="btn btn--ghost btn--sm chat-no-model__action">
+        前往设置
+      </RouterLink>
     </div>
 
     <ChatMessageList
@@ -684,5 +689,18 @@ onBeforeUnmount(() => {
   max-width: 780px;
   width: 100%;
   margin: 2px auto 0;
+}
+
+.chat-no-model {
+  align-items: center;
+}
+
+.chat-no-model__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-no-model__action {
+  flex-shrink: 0;
 }
 </style>
