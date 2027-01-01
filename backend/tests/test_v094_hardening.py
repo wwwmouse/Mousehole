@@ -10,7 +10,6 @@ import sys
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -987,3 +986,20 @@ def test_sqlite_foreign_keys_enabled_and_docker_hygiene(db_session: Session) -> 
     assert "appuser" in dockerfile
     assert ("USER appuser" in dockerfile) or ("setpriv --reuid=1000 --regid=1000" in dockerfile)
     assert "HEALTHCHECK" in dockerfile
+
+
+def test_history_soft_token_budget_trims_oldest_and_keeps_latest_two() -> None:
+    from app.modules.conversation.chat_turn import _trim_history_to_budget
+
+    msgs = [
+        SimpleNamespace(content="A" * 4000),  # ~1000 tokens (oldest)
+        SimpleNamespace(content="B" * 4000),  # ~1000 tokens
+        SimpleNamespace(content="C" * 400),   # ~100 tokens
+        SimpleNamespace(content="D" * 400),   # ~100 tokens (newest)
+    ]
+    trimmed = _trim_history_to_budget(msgs, budget_tokens=1500)
+    assert [m.content[0] for m in trimmed] == ["B", "C", "D"]
+
+    # Even under a very tight budget, always preserve at least the latest 2 messages.
+    tight = _trim_history_to_budget(msgs, budget_tokens=10)
+    assert [m.content[0] for m in tight] == ["C", "D"]

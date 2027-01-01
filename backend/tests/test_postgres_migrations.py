@@ -1289,6 +1289,8 @@ EXPECTED_INDEXES: set[tuple[str, str]] = {
     ("chunk_embeddings", "ix_chunk_embeddings_chunk_id"),
     ("index_jobs", "ix_index_jobs_file_id"),
     ("index_jobs", "ix_index_jobs_status_next_run"),
+    ("index_jobs", "uq_index_jobs_active_file"),
+    ("ocr_jobs", "uq_ocr_jobs_active_file"),
     ("file_chunks", "ix_file_chunks_file_id_kind"),
 }
 

@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 from app.modules.artifact import service as artifact_service
+from app.modules.context.builder import estimate_tokens
 from app.modules.conversation import service as conversation_service
 from app.modules.conversation import tools as chat_tools
 from app.modules.conversation.approvals import approval_manager, sanitize_arguments
@@ -719,6 +720,22 @@ def _resolve_generation_params(task: Any, workspace: Any) -> tuple[float, int]:
     )
 
 
+def _trim_history_to_budget(history: list, budget_tokens: int) -> list:
+    """按 Token 软预算从最旧消息裁剪历史，始终保留最近至少 2 条消息（含本轮提问）。"""
+    if len(history) <= 2 or budget_tokens <= 0:
+        return history
+    kept: list = []
+    used = 0
+    for msg in reversed(history):
+        msg_tokens = max(1, estimate_tokens(getattr(msg, "content", "") or ""))
+        if len(kept) >= 2 and used + msg_tokens > budget_tokens:
+            break
+        kept.append(msg)
+        used += msg_tokens
+    kept.reverse()
+    return kept
+
+
 def _build_turn_messages(
     task: Any,
     history: list[Any],
@@ -800,6 +817,9 @@ async def prepare_chat_turn(
         limit=get_settings().chat_history_limit,
         min_sequence=conversation.context_start_sequence,
     )
+    file_tokens = estimate_tokens(file_context.text) if file_context else 0
+    history_budget = max(4_000, context_budget - file_tokens - 4_000)
+    history = _trim_history_to_budget(history, history_budget)
     work_mode = payload.mode == MODE_WORK
     tool_registry = (
         build_tool_registry(chat_tools.TOOL_SPECS, payload.mcp_server_ids)
