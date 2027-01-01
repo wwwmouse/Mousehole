@@ -201,6 +201,7 @@ def parse_markdown_pages(
 
         fence = _FENCE_RE.match(line)
         if fence:
+            flush_paragraph()
             marker = fence.group(1)
             collected = [entries[index]]
             index += 1
@@ -227,6 +228,7 @@ def parse_markdown_pages(
             continue
 
         if _MATH_RE.match(line):
+            flush_paragraph()
             collected = [entries[index]]
             index += 1
             if stripped.count("$$") < 2:
@@ -250,6 +252,7 @@ def parse_markdown_pages(
             continue
 
         if _is_table_start(entries, index):
+            flush_paragraph()
             rows, next_index = _collect(
                 entries,
                 index + 2,

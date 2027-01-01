@@ -8,6 +8,13 @@ import re
 import pytest
 
 from app.modules.rag.chunker import split_pages
+from app.modules.rag.markdown_blocks import (
+    BLOCK_CODE,
+    BLOCK_MATH,
+    BLOCK_PARAGRAPH,
+    BLOCK_TABLE,
+    parse_markdown_pages,
+)
 from app.modules.rag.structure_chunker import split_markdown
 
 FENCE = chr(96) * 3
@@ -270,3 +277,113 @@ def test_blockquote_chunk_normalizes_and_satisfies_db_constraint(db_session) -> 
     persisted = rag_repository.list_chunks(db_session, file_row.id)
     assert len(persisted) == 2
     assert [chunk.block_type for chunk in persisted] == ["table", "paragraph"]
+
+
+def test_paragraph_flushes_before_table_without_blank_line() -> None:
+    same_page = (
+        "参数如下：\n"
+        "| 名称 | 值 |\n"
+        "| --- | --- |\n"
+        "| timeout | 30 |\n"
+        "表格说明结束。"
+    )
+    blocks = parse_markdown_pages([(1, same_page)])
+
+    assert [b.type for b in blocks] == [BLOCK_PARAGRAPH, BLOCK_TABLE, BLOCK_PARAGRAPH]
+    assert blocks[0].text == "参数如下："
+    assert blocks[1].text == "| 名称 | 值 |\n| --- | --- |\n| timeout | 30 |"
+    assert blocks[2].text == "表格说明结束。"
+    assert [(b.page_start, b.page_end) for b in blocks] == [(1, 1), (1, 1), (1, 1)]
+
+    cross_page = parse_markdown_pages(
+        [
+            (1, "参数如下：\n| 名称 | 值 |\n| --- | --- |\n| timeout | 30 |"),
+            (2, "下一页说明。"),
+        ]
+    )
+    assert [b.type for b in cross_page] == [
+        BLOCK_PARAGRAPH,
+        BLOCK_TABLE,
+        BLOCK_PARAGRAPH,
+    ]
+    assert cross_page[0].text == "参数如下："
+    assert cross_page[2].text == "下一页说明。"
+    assert [(b.page_start, b.page_end) for b in cross_page] == [
+        (1, 1),
+        (1, 1),
+        (2, 2),
+    ]
+
+
+def test_paragraph_flushes_before_code_block_without_blank_line() -> None:
+    same_page = (
+        "代码示例如下：\n"
+        f"{FENCE}python\n"
+        "x = 1\n"
+        f"{FENCE}\n"
+        "代码说明结束。"
+    )
+    blocks = parse_markdown_pages([(1, same_page)])
+
+    assert [b.type for b in blocks] == [BLOCK_PARAGRAPH, BLOCK_CODE, BLOCK_PARAGRAPH]
+    assert blocks[0].text == "代码示例如下："
+    assert blocks[1].text == f"{FENCE}python\nx = 1\n{FENCE}"
+    assert blocks[2].text == "代码说明结束。"
+    assert [(b.page_start, b.page_end) for b in blocks] == [(1, 1), (1, 1), (1, 1)]
+
+    cross_page = parse_markdown_pages(
+        [
+            (1, f"跨页代码前：\n{FENCE}python\nx = 1"),
+            (2, f"y = 2\n{FENCE}\n跨页代码后。"),
+        ]
+    )
+    assert [b.type for b in cross_page] == [
+        BLOCK_PARAGRAPH,
+        BLOCK_CODE,
+        BLOCK_PARAGRAPH,
+    ]
+    assert cross_page[0].text == "跨页代码前："
+    assert "x = 1" in cross_page[1].text and "y = 2" in cross_page[1].text
+    assert cross_page[2].text == "跨页代码后。"
+    assert [(b.page_start, b.page_end) for b in cross_page] == [
+        (1, 1),
+        (1, 2),
+        (2, 2),
+    ]
+
+
+def test_paragraph_flushes_before_math_block_without_blank_line() -> None:
+    same_page = (
+        "公式如下：\n"
+        "$$\n"
+        "a^2 + b^2 = c^2\n"
+        "$$\n"
+        "公式说明结束。"
+    )
+    blocks = parse_markdown_pages([(1, same_page)])
+
+    assert [b.type for b in blocks] == [BLOCK_PARAGRAPH, BLOCK_MATH, BLOCK_PARAGRAPH]
+    assert blocks[0].text == "公式如下："
+    assert blocks[1].text == "$$\na^2 + b^2 = c^2\n$$"
+    assert blocks[2].text == "公式说明结束。"
+    assert [(b.page_start, b.page_end) for b in blocks] == [(1, 1), (1, 1), (1, 1)]
+
+    cross_page = parse_markdown_pages(
+        [
+            (1, "跨页公式前：\n$$\nx = 1"),
+            (2, "y = x + 1\n$$\n跨页公式后。"),
+        ]
+    )
+    assert [b.type for b in cross_page] == [
+        BLOCK_PARAGRAPH,
+        BLOCK_MATH,
+        BLOCK_PARAGRAPH,
+    ]
+    assert cross_page[0].text == "跨页公式前："
+    assert "x = 1" in cross_page[1].text and "y = x + 1" in cross_page[1].text
+    assert cross_page[2].text == "跨页公式后。"
+    assert [(b.page_start, b.page_end) for b in cross_page] == [
+        (1, 1),
+        (1, 2),
+        (2, 2),
+    ]
