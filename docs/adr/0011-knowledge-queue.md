@@ -29,3 +29,7 @@
 
 - docs/archive/phase-7/README.md §5.2 状态机与队列
 - ARCHITECTURE.md rag/queue.py claim、rag/worker.py
+
+## 修订记录（2027-01-01）
+
+- **v0.6.1 / v1.0.0**：`v0.6.1` 统一 `prepare_pages` 与 `index` 入队入口；`v1.0.0` 将租约续期升级为原子条件更新（`UPDATE ... WHERE locked_by = :worker_id`）并通过迁移 `w3x4y5z6a7b8` 新增 `uq_index_jobs_active_file` 部分唯一索引防重复入队；原关联的 [ADR-0002](0002-in-process-scheduler.md) 已被 [ADR-0022](0022-personal-workspace-focus-and-single-track-chat.md) 取代。

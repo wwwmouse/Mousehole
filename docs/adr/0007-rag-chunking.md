@@ -34,3 +34,7 @@
 ## 修订记录（2026-12-17）
 
 - **局部修订（由 [ADR-0016](0016-document-parsing-and-markdown-boundary.md) 修订）**：Phase 9（v0.7.0）已正式补齐“唯一中间表示”的剩余缺口（原生 PDF 矢量表格、CSV、VLM OCR 与网页正文统一转标准 Markdown），并在 `structure_chunker` 输出层将 `blockquote` 等非持久化块类型归一化为 `paragraph` 以满足数据库约束。核心结构分块规则与参数保持不变。
+
+## 修订记录（2027-01-01）
+
+- **v0.9.2**：新增 PDF 目录书签提取（`extract_pdf_toc_headings`）与跨页 `heading_path` 继承（包含 `table_page` 表格页），保留跨页章节与表格的标题层级语义。

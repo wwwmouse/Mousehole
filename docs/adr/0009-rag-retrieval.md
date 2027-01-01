@@ -1,6 +1,6 @@
 # ADR-0009: RAG 召回与重排：多查询 + top-k + 邻页扩展
 
-- **状态：** 已修订（Amended by [ADR-0018](0018-decoupled-citation-and-full-chunks.md)）
+- **状态：** 已修订（Amended by [ADR-0014](0014-rag-lexical-channel.md)、[ADR-0018](0018-decoupled-citation-and-full-chunks.md)）
 - **日期：** 2026-11-29
 - **阶段：** Phase 6
 - **相关：** docs/archive/phase-6/README.md、ADR-0005/0010、ADR-0014（词法通道）
@@ -34,3 +34,9 @@
 ## 修订记录（2026-12-17）
 
 - **局部修订（由 [ADR-0018](0018-decoupled-citation-and-full-chunks.md) 修订）**：对“已索引但总切片数未达 `rag_min_chunks` 的小文档”新增 `full_chunks` 全量 `[S#]` 切片上下文路径（不走 Top-K 召回，按原文顺序全量注入），使小文档同样完整复用 `[S#]` 引用校验与前端溯源闭环。召回、重排与邻页扩展主链路决策不变。
+
+## 修订记录（2027-01-01）
+
+- **v0.8.2**：重排升级为保留 RRF 多路共识分（向量与词法均衡），人工 QA 补丁加权改为按比例提升（`×1.15`），并引入通用多主题查询拆分。
+- **v0.9.2–v0.9.3**：多跳与对比查询补充按跳/子查询配额分配及并列枚举拆分。
+- **v1.0.0**：上下文装配支持 RAG 与未索引附件混合态注入——满足 `rag_min_chunks` 走 RAG 路径的同时，将未索引附件在剩余预算内顺延 `[S#]` 编号一并注入。

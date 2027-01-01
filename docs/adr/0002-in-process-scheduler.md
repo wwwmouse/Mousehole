@@ -1,6 +1,6 @@
 # ADR-0002: 单进程调度器，不引入消息队列
 
-- **状态：** Superseded by [ADR-0022](0022-personal-workspace-focus-and-single-track-chat.md)（2026-12-22）
+- **状态：** 已被取代（Superseded by [ADR-0022](0022-personal-workspace-focus-and-single-track-chat.md)）
 - **日期：** 2026-11-22
 - **阶段：** Phase 3
 - **相关：** ARCHITECTURE.md §5、ADR-0011
@@ -27,3 +27,7 @@ Phase 3 需要 Execution 的排队、状态机、取消与重试。单用户、�
 
 - ARCHITECTURE.md §5 执行链路
 - ADR-0011 知识库队列
+
+## 修订记录（2026-12-22）
+
+- `v0.9.2` 中 [ADR-0022](0022-personal-workspace-focus-and-single-track-chat.md) 彻底移除 `Execution` 模块与进程内调度器，所有任务单轨收敛至流式 Chat，本决策已被取代（知识库队列仍由 [ADR-0011](0011-knowledge-queue.md) 承载）。

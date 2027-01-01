@@ -51,3 +51,8 @@ Phase 7 交付前的界面属于过渡期 UI（见 [ADR-0013](0013-transitional-
 - [`frontend/src/stores/app.ts`](../../frontend/src/stores/app.ts)
 - [`frontend/src/components/ui/`](../../frontend/src/components/ui)
 - [`docs/archive/phase-8/README.md`](../archive/phase-8/README.md)
+
+## 修订记录（2027-01-01）
+
+- **v0.8.0**：新增侧边栏「工具库」页面（`/tools`）用于管理 MCP 连接器与逐工具审批策略。
+- **v0.9.3–v1.0.0**：引入无样式无障碍原语 `reka-ui` 构建 `UiSelect / UiTooltip / UiPopover / UiSkeleton` 并将 `Modal.vue` 迁移至 `reka-ui` `Dialog`；正文渲染内核升级为 `markdown-it` + 按需懒加载 KaTeX + `highlight.js`。

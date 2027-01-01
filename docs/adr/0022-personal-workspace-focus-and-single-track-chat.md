@@ -38,3 +38,7 @@
 - [ADR-0017](0017-opinionated-core-and-thin-extension-seams.md)
 - [ADR-0002](0002-in-process-scheduler.md)
 - [ADR-0021](0021-single-loop-streaming-agent.md)
+
+## 修订记录（2027-01-01）
+
+- **v0.9.3–v1.0.0**：成果导出 UI 对齐为 DOCX / Markdown（移除浏览器打印 PDF 按钮），新增整项目 `.zip` 可移植导出，并将内置 Skill 升级为 7 套常用工作流。

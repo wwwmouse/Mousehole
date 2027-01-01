@@ -38,3 +38,7 @@
 - `backend/tests/test_rag_retriever.py`
 - ARCHITECTURE §5.2.1 Chat 链路、§5.2.3 索引与召回
 - ADR-0010 评测基线：Recall@20 13/15、context 14/15
+
+## 修订记录（2027-01-01）
+
+- **v0.8.2**：原「后果」中记录的两项局限已解决——多查询向量通道在 RRF 融合中按 `1/M` 归一化以与词法通道保持 1:1 均衡；`reranker.py` 保留 RRF 共识分并将 QA 人工补丁改为 `×1.15` 比例加权；新增 `_CompiledLexicalQuery` 预编译 C 级 bigram 匹配。

@@ -29,3 +29,7 @@
 
 - docs/archive/phase-6/README.md §4.3 里程碑与验收
 - scripts/eval_rag.py
+
+## 修订记录（2027-01-01）
+
+- **v0.8.2–v1.0.0**：`scripts/eval_rag.py` 升级为「检索层 + 生成层」双层评测框架，并在 40 题跨文档综合压测集上完成端到端回归验证。

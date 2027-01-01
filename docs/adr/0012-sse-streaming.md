@@ -25,3 +25,7 @@
 ## 参考
 
 - ARCHITECTURE.md §3.3 后端 API、§5 聊天链路
+
+## 修订记录（2027-01-01）
+
+- **v0.8.0–v1.0.0**：SSE 事件集扩展加入 `thinking`（含审批挂起心跳保活）、`tool_approval_required`、`tool_approval_resolved` 与 `error`；前端 SSE 解析兼容 `\r\n` 分帧并在组件卸载时主动中止未完成连接。

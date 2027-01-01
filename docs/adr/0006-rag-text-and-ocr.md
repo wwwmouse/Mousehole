@@ -36,3 +36,7 @@
 - **局部修订（由 [ADR-0016](0016-document-parsing-and-markdown-boundary.md) 修订）**：
   1. 扫描页路由在 `覆盖率 ≥ 70%` 基础上补充**纯扫描页无字兜底**（`text_chars < 30 且 覆盖率 ≥ 15%` 走 OCR）；
   2. 原生 PDF 文本层现通过 PyMuPDF `find_tables()` 提取矢量表格转标准 Markdown，VLM OCR 提示词亦要求输出标准 Markdown 表格。其余页级存储、失败语义与图像预算决策不变。
+
+## 修订记录（2027-01-01）
+
+- **v0.9.2–v1.0.0**：默认 VLM 模型收敛为 `qwen3-vl:4b-instruct`，补充 `OCR_ENABLED` 开关与 `?reparse=true` 重解析支持；支持通过 `data/runtime_services.json` 热配置本地或云端 VLM OCR 服务；迁移 `w3x4y5z6a7b8` 新增 `uq_ocr_jobs_active_file` 部分唯一索引防止重复活跃 OCR 任务。

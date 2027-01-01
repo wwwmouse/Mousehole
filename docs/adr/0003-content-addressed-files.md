@@ -28,3 +28,7 @@
 
 - DATA_MODEL.md §4 文件、§5 项目私有文件
 - ARCHITECTURE.md 文件继承与引用
+
+## 修订记录（2027-01-01）
+
+- **v0.9.2–v1.0.0**：文件删除引用检查扩展覆盖 `SkillFile`（存在引用时返回 `409`）；`GET /api/v1/files/{id}/raw` 强制设置 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: default-src 'none'; sandbox`，并对 HTML / SVG 强制 `Content-Disposition: attachment`。

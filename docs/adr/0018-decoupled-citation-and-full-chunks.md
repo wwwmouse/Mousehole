@@ -34,3 +34,7 @@
 - [`backend/app/modules/conversation/chat_context.py`](../../backend/app/modules/conversation/chat_context.py)
 - [`frontend/src/utils/citation.ts`](../../frontend/src/utils/citation.ts)
 - [`frontend/src/utils/documentLocator.ts`](../../frontend/src/utils/documentLocator.ts)
+
+## 修订记录（2027-01-01）
+
+- **v1.0.0**：支持 RAG 与未索引附件混合态装配——当已索引切片满足 `rag_min_chunks` 走 RAG 路径且同时存在未索引的临时/Skill/项目附件时，未索引附件在剩余预算内顺延 `[S#]` 编号追加注入，不再静默丢弃；未达 `rag_min_chunks` 且含未索引文件时仍回退 `full_text`。

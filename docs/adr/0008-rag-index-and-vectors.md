@@ -28,3 +28,7 @@
 
 - DATA_MODEL.md §6 检索索引
 - docs/archive/phase-6/README.md §4.2 RAG 预处理侧
+
+## 修订记录（2027-01-01）
+
+- **v0.9.2–v1.0.0**：Embedding 支持 Ollama 与 OpenAI `/v1/embeddings` 双协议，可通过 `data/runtime_services.json` 热配置并复用共享 `httpx.Client` 连接池；新增全局资料库跨文件检索接口（`POST /api/v1/rag/search`）；应用层相似度改用 Python 3.14 `math.sumprod`（约 3.9× 提速）；明确 `pgvector` 重评估阈值为单库切片超过 `20,000` 块或检索 P95 > `800ms`。

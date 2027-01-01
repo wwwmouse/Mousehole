@@ -1,8 +1,8 @@
 # ADR-0021: 单循环流式 Agent 重构与前端高风险闭环补齐
 
-- **状态：** Accepted
+- **状态：** 已接受（Accepted）
 - **日期：** 2026-12-20
-- **阶段：** Phase 10 后续 / v0.9.0
+- **阶段：** Phase 10 后续（v0.9.0）
 - **相关：** ADR-0012、ADR-0017、ADR-0020、`backend/app/modules/model/adapters.py`、`backend/app/modules/conversation/chat_turn.py`、`frontend/src/composables/useChatStream.ts`
 
 ## 背景
@@ -52,4 +52,9 @@
 - `backend/app/modules/model/adapters.py`、`backend/app/modules/model/service.py`
 - `backend/app/modules/conversation/chat_prompts.py`、`backend/app/modules/conversation/chat_turn.py`
 - `frontend/src/utils/markdown.ts`、`frontend/src/composables/useChatStream.ts`、`frontend/src/components/chat/ChatMessageList.vue`、`frontend/src/components/ChatPanel.vue`
-- `docs/adr/0020-mcp-client-and-tool-approval.md`
+- [ADR-0020](0020-mcp-client-and-tool-approval.md)
+
+## 修订记录（2027-01-01）
+
+- **v0.9.2**：随 [ADR-0022](0022-personal-workspace-focus-and-single-track-chat.md) 移除 `Execution` 模块，`run_execution` 工具与 `created_executions` 审计记录同步删除。
+- **v0.9.3–v1.0.0**：前端 Markdown 渲染升级为 `markdown-it` + 按需懒加载 KaTeX + `highlight.js`（并在 `v1.0.0` 拦截外部 `<img>` 加载）；后端 `chat_turn` 补充对话历史软 token 预算裁剪与客户端提前断流时的 `aclosing` 清理。

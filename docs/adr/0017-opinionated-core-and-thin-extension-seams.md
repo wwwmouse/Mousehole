@@ -1,6 +1,6 @@
 # ADR-0017: 架构定位：强主张内核 + 薄扩展缝
 
-- **状态：** Superseded by [ADR-0022](0022-personal-workspace-focus-and-single-track-chat.md)（2026-12-22）
+- **状态：** 已被取代（Superseded by [ADR-0022](0022-personal-workspace-focus-and-single-track-chat.md)）
 - **日期：** 2026-12-17
 - **阶段：** Phase 9（v0.7.0 · 演进路线收敛）
 - **相关：** [ROADMAP.md](../ROADMAP.md)、[ARCHITECTURE.md §1](../ARCHITECTURE.md)、[AGENTS.md §1](../../AGENTS.md)
@@ -37,3 +37,7 @@
 - [`docs/ROADMAP.md`](../ROADMAP.md)
 - [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md)
 - [`AGENTS.md`](../../AGENTS.md)
+
+## 修订记录（2026-12-22）
+
+- `v0.9.2` 中 [ADR-0022](0022-personal-workspace-focus-and-single-track-chat.md) 将项目定位收口为面向个人的轻量 Local-first 资料查询与文档交付工作台，移除 `Execution` 流水线并冻结第三方场景包 Manifest 与 `ArtifactRendererRegistry` 平台化路线（保留 MCP Client），本决策已被取代。

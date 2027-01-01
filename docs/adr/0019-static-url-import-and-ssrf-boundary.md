@@ -37,3 +37,7 @@
 - [`backend/app/modules/file/url_importer.py`](../../backend/app/modules/file/url_importer.py)
 - [`backend/app/modules/file/service.py`](../../backend/app/modules/file/service.py)
 - [`frontend/src/components/UrlImportModal.vue`](../../frontend/src/components/UrlImportModal.vue)
+
+## 修订记录（2027-01-01）
+
+- **v1.0.0**：SSRF 防护加固为 `not ip.is_global` 严格判定、IPv6 映射地址解包、IP Pinning + HTTPS SNI 防 DNS Rebinding，以及 `30s` 整次抓取总截止时间。

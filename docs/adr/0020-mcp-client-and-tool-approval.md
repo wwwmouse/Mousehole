@@ -40,3 +40,11 @@
 - [`backend/app/modules/conversation/approvals.py`](../../backend/app/modules/conversation/approvals.py)
 - [`frontend/src/views/ToolsView.vue`](../../frontend/src/views/ToolsView.vue)
 - [`frontend/src/components/chat/ToolApprovalCard.vue`](../../frontend/src/components/chat/ToolApprovalCard.vue)
+
+## 修订记录（2027-01-01）
+
+- **v0.9.2**：随 [ADR-0022](0022-personal-workspace-focus-and-single-track-chat.md) 移除独立 `Execution` Pipeline，原决策中关于后台 `Execution` 的说明不再适用，外部工具统一归口流式工作模式 Chat。
+- **v0.9.3–v1.0.0 安全收紧**：
+  - 开放网络工具（`openWorldHint=true`）与非本机远程 Streamable HTTP 连接器默认策略收紧为 `ask`；仅本机、非开放网络且显式标注 `readOnlyHint=true` 与非破坏性的工具默认直通 `allow`（与 `AGENTS.md §4.9` 对齐）。
+  - `stdio` 传输新增环境变量白名单过滤、并发 `stderr` 排空与 `4 MiB` 载荷上限（`stdio` 与 HTTP/SSE 均受 `4 MiB` 上限保护）；`data/mcp_config.json` 落盘收紧为 `0600` 权限。
+  - 工具实际执行前增加单轮中段实时策略复核（mid-turn live policy re-check），确保对话进行中的策略收紧立即生效。

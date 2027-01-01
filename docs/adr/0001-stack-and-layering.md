@@ -30,3 +30,8 @@
 
 - ARCHITECTURE.md §2 技术边界、§3 仓库结构
 - AGENTS.md §5 代码与工程约定
+
+## 修订记录（2027-01-01）
+
+- **v0.9.2**：随 [ADR-0022](0022-personal-workspace-focus-and-single-track-chat.md) 移除独立 `Execution` 模块与进程内调度器，主骨架收敛为 `Workspace → Project → Task → Conversation / Artifact`。
+- **v0.9.3–v1.0.0**：前端在保持不引入重型 UI 组件库原则的前提下，引入无样式无障碍原语库 `reka-ui`（替换原生 `<select>` 与 `Modal.vue` 弹窗）及 `markdown-it` + 按需懒加载 KaTeX + `highlight.js` 渲染内核，并建立 OpenAPI 编译期契约校验。
