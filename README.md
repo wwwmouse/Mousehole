@@ -50,7 +50,7 @@ cp .env.example .env          # Windows PowerShell 使用：copy .env.example .e
 docker compose up -d --build  # 构建镜像并后台启动全部服务
 ```
 
-启动完成后打开 **http://localhost:8090**（首次启动自动执行 Alembic 数据库迁移、降权至非 root `appuser` 并初始化默认 Workspace 与 7 个内置 Skill）。
+启动完成后打开 **[http://localhost:8090](http://localhost:8090)**（首次启动自动执行 Alembic 数据库迁移、降权至非 root `appuser` 并初始化默认 Workspace 与 7 个内置 Skill）。
 
 ### 三种部署配置对照（无需强依赖 Ollama）
 
