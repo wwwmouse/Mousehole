@@ -14,7 +14,13 @@ const icons: Record<string, string> = {
 <template>
   <div class="toast-stack" aria-live="polite" aria-atomic="false">
     <TransitionGroup name="toast">
-      <div v-for="toast in app.toasts" :key="toast.id" class="toast" :data-kind="toast.kind" role="status">
+      <div
+        v-for="toast in app.toasts"
+        :key="toast.id"
+        class="toast"
+        :data-kind="toast.kind"
+        :role="toast.kind === 'error' ? 'alert' : 'status'"
+      >
         <AppIcon class="toast__icon" :name="icons[toast.kind] ?? 'info'" :size="16" />
         <div class="toast__body">
           <p class="toast__message">{{ toast.message }}</p>

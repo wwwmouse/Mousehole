@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount } from 'vue'
+import { computed, onBeforeUnmount, useId } from 'vue'
 
 import type { Citation, CitationSelection } from '@/api/types'
 import { extractSentenceFromCiteButton } from '@/utils/citation'
@@ -8,8 +8,22 @@ import { renderMarkdown } from '@/utils/markdown'
 const props = defineProps<{ text: string; citations?: Citation[] }>()
 const emit = defineEmits<{ 'open-citation': [payload: CitationSelection] }>()
 
-const html = computed(() => renderMarkdown(props.text, props.citations))
-const resetTimers = new WeakMap<HTMLElement, number>()
+const instanceDocId = useId().replace(/[^a-zA-Z0-9_-]/g, '') || 'md'
+const html = computed(() =>
+  renderMarkdown(props.text, { citations: props.citations, docId: instanceDocId }),
+)
+const buttonTimers = new Map<HTMLElement, number>()
+
+function scheduleCopyReset(button: HTMLElement, clearCopiedClass: boolean): void {
+  const prevTimer = buttonTimers.get(button)
+  if (prevTimer !== undefined) window.clearTimeout(prevTimer)
+  const timer = window.setTimeout(() => {
+    button.textContent = '复制'
+    if (clearCopiedClass) button.classList.remove('md-code-copy--copied')
+    buttonTimers.delete(button)
+  }, 1600)
+  buttonTimers.set(button, timer)
+}
 
 async function handleClick(event: MouseEvent): Promise<void> {
   const target = event.target as HTMLElement | null
@@ -36,24 +50,18 @@ async function handleClick(event: MouseEvent): Promise<void> {
     await navigator.clipboard.writeText(content)
     button.textContent = '已复制'
     button.classList.add('md-code-copy--copied')
-    const prevTimer = resetTimers.get(button)
-    if (prevTimer) window.clearTimeout(prevTimer)
-    const timer = window.setTimeout(() => {
-      button.textContent = '复制'
-      button.classList.remove('md-code-copy--copied')
-      resetTimers.delete(button)
-    }, 1600)
-    resetTimers.set(button, timer)
+    scheduleCopyReset(button, true)
   } catch {
     button.textContent = '复制失败'
-    window.setTimeout(() => {
-      button.textContent = '复制'
-    }, 1600)
+    scheduleCopyReset(button, false)
   }
 }
 
 onBeforeUnmount(() => {
-  /* WeakMap entries clean up with DOM nodes */
+  for (const timer of buttonTimers.values()) {
+    window.clearTimeout(timer)
+  }
+  buttonTimers.clear()
 })
 </script>
 
@@ -311,6 +319,16 @@ onBeforeUnmount(() => {
 
 .md-content :deep(.md-link:hover) {
   text-decoration-color: var(--accent);
+}
+
+.md-content :deep(.md-img-blocked) {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
 }
 
 /* Task lists (read-only checkboxes) */

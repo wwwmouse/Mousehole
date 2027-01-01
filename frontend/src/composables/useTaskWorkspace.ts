@@ -84,6 +84,10 @@ export function useTaskWorkspace() {
   const bindingProjectId = ref('')
   const binding = ref(false)
 
+  let loadSeq = 0
+  let fileCtxSeq = 0
+  let navSeq = 0
+
   const statusOptions: { value: TaskStatus; label: string }[] = [
     { value: 'active', label: '进行中' },
     { value: 'completed', label: '已完成' },
@@ -139,19 +143,23 @@ export function useTaskWorkspace() {
     maxTokensDraft.value = current?.max_tokens != null ? String(current.max_tokens) : ''
   }
 
-  async function loadFileContext(): Promise<void> {
-    const id = taskId.value
-    if (!id) return
+  async function loadFileContext(targetId = taskId.value): Promise<void> {
+    if (!targetId) return
+    const seq = ++fileCtxSeq
     fileContextError.value = null
     try {
-      fileContext.value = await getTaskFiles(id)
+      const result = await getTaskFiles(targetId)
+      if (seq !== fileCtxSeq || targetId !== taskId.value) return
+      fileContext.value = result
     } catch (error) {
+      if (seq !== fileCtxSeq || targetId !== taskId.value) return
       fileContextError.value = errorMessage(error)
       fileContext.value = null
     }
   }
 
   async function load(): Promise<void> {
+    const seq = ++loadSeq
     loading.value = true
     loadError.value = null
     notFound.value = false
@@ -165,6 +173,7 @@ export function useTaskWorkspace() {
     }
     try {
       const current = await getTask(id)
+      if (seq !== loadSeq || id !== taskId.value) return
       task.value = current
       statusDraft.value = current.status
       syncSelectedModel()
@@ -172,13 +181,17 @@ export function useTaskWorkspace() {
       const projectPromise = current.project_id
         ? getProject(current.project_id).catch(() => null)
         : Promise.resolve(null)
-      const [projectResult] = await Promise.all([projectPromise, loadFileContext()])
+      const [projectResult] = await Promise.all([projectPromise, loadFileContext(id)])
+      if (seq !== loadSeq || id !== taskId.value) return
       project.value = projectResult
     } catch (error) {
+      if (seq !== loadSeq || id !== taskId.value) return
       if (isNotFound(error)) notFound.value = true
       else loadError.value = errorMessage(error)
     } finally {
-      loading.value = false
+      if (seq === loadSeq) {
+        loading.value = false
+      }
     }
   }
 
@@ -200,11 +213,13 @@ export function useTaskWorkspace() {
   }
 
   async function excludeFile(item: TaskAvailableFile): Promise<void> {
+    const targetTaskId = taskId.value
+    if (!targetTaskId) return
     fileActionBusy.value = item.file.id
     try {
-      await updateTaskFile(taskId.value, { file_id: item.file.id, action: 'exclude' })
+      await updateTaskFile(targetTaskId, { file_id: item.file.id, action: 'exclude' })
       app.notify('success', `已排除「${item.file.filename}」`)
-      await loadFileContext()
+      if (taskId.value === targetTaskId) await loadFileContext(targetTaskId)
     } catch (error) {
       app.notifyError(error)
     } finally {
@@ -213,11 +228,13 @@ export function useTaskWorkspace() {
   }
 
   async function removeOverride(file: FileItem, message: string): Promise<void> {
+    const targetTaskId = taskId.value
+    if (!targetTaskId) return
     fileActionBusy.value = file.id
     try {
-      await removeTaskFileOverride(taskId.value, file.id)
+      await removeTaskFileOverride(targetTaskId, file.id)
       app.notify('success', message)
-      await loadFileContext()
+      if (taskId.value === targetTaskId) await loadFileContext(targetTaskId)
     } catch (error) {
       app.notifyError(error)
     } finally {
@@ -248,13 +265,14 @@ export function useTaskWorkspace() {
   }
 
   async function addExtraFiles(selected: FileItem[]): Promise<void> {
-    if (selected.length === 0) return
+    const targetTaskId = taskId.value
+    if (selected.length === 0 || !targetTaskId) return
     addingFiles.value = true
     let added = 0
     const failures: string[] = []
     for (const file of selected) {
       try {
-        await updateTaskFile(taskId.value, { file_id: file.id, action: 'include' })
+        await updateTaskFile(targetTaskId, { file_id: file.id, action: 'include' })
         added += 1
       } catch (error) {
         failures.push(`${file.filename}：${errorMessage(error)}`)
@@ -264,30 +282,26 @@ export function useTaskWorkspace() {
     addingFiles.value = false
     if (added > 0) {
       app.notify('success', `已添加 ${added} 个额外引用文件`)
-      await loadFileContext()
+      if (taskId.value === targetTaskId) await loadFileContext(targetTaskId)
     }
     for (const failure of failures) app.notify('error', failure)
   }
 
   async function loadNavigation(): Promise<void> {
+    const seq = ++navSeq
     try {
       const [taskList, projectList] = await Promise.all([
         listTasks({ limit: 200 }),
         listProjects({ limit: 200 }),
       ])
+      if (seq !== navSeq) return
       navTasks.value = taskList
       navProjects.value = projectList
+      allProjects.value = projectList.filter((item) => item.status === 'active')
     } catch {
+      if (seq !== navSeq) return
       navTasks.value = []
       navProjects.value = []
-    }
-  }
-
-  async function loadProjects(): Promise<void> {
-    try {
-      const list = await listProjects({ limit: 200 })
-      allProjects.value = list.filter((item) => item.status === 'active')
-    } catch {
       allProjects.value = []
     }
   }
@@ -355,15 +369,23 @@ export function useTaskWorkspace() {
 
   async function changeModel(): Promise<void> {
     const current = task.value
-    if (!current || !selectedModel.value) return
-    const [provider, model] = selectedModel.value.split('::')
+    if (!current) return
     modelSaving.value = true
     try {
-      task.value = await updateTask(current.id, {
-        model_provider: provider,
-        model_name: model,
-      })
-      app.notify('success', `模型已切换为 ${provider} / ${model}`)
+      if (!selectedModel.value) {
+        task.value = await updateTask(current.id, {
+          model_provider: null,
+          model_name: null,
+        })
+        app.notify('success', '模型已恢复为工作空间默认')
+      } else {
+        const [provider, model] = selectedModel.value.split('::')
+        task.value = await updateTask(current.id, {
+          model_provider: provider,
+          model_name: model,
+        })
+        app.notify('success', `模型已切换为 ${provider} / ${model}`)
+      }
     } catch (error) {
       app.notifyError(error)
       syncSelectedModel()
@@ -446,7 +468,6 @@ export function useTaskWorkspace() {
   onMounted(() => {
     syncTabFromQuery()
     void load()
-    void loadProjects()
     void loadNavigation()
     void loadModels()
   })

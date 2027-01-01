@@ -49,7 +49,7 @@ interface ErrorEnvelopeShape {
   }
 }
 
-function buildUrl(path: string, query?: Record<string, QueryValue>): string {
+export function apiUrl(path: string, query?: Record<string, QueryValue>): string {
   const search = new URLSearchParams()
   if (query) {
     for (const [key, value] of Object.entries(query)) {
@@ -61,7 +61,7 @@ function buildUrl(path: string, query?: Record<string, QueryValue>): string {
   return `${API_BASE}${path}${suffix ? `?${suffix}` : ''}`
 }
 
-function normaliseError(
+export function normaliseError(
   status: number,
   payload: unknown,
 ): { code: string; message: string; details: unknown } {
@@ -130,13 +130,15 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   let response: Response
+  let text = ''
   try {
-    response = await fetch(buildUrl(path, query), {
+    response = await fetch(apiUrl(path, query), {
       method,
       headers,
       body,
       signal: controller.signal,
     })
+    text = await response.text()
   } catch {
     if (timedOut) {
       throw new ApiError('请求超时，请稍后重试', { code: 'timeout', status: 0 })
@@ -153,12 +155,13 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (signal) signal.removeEventListener('abort', onExternalAbort)
   }
 
-  const text = await response.text().catch(() => '')
   let payload: unknown
+  let jsonParseFailed = false
   if (text) {
     try {
       payload = JSON.parse(text)
     } catch {
+      jsonParseFailed = true
       payload = text
     }
   }
@@ -173,5 +176,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   if (response.status === 204 || !text) return undefined as T
+  if (jsonParseFailed) {
+    throw new ApiError('服务器返回了非 JSON 响应，请检查接口配置', {
+      code: 'invalid_json',
+      status: response.status,
+    })
+  }
   return payload as T
 }

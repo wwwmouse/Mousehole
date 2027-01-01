@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from 'vue'
+import {
+  DialogContent,
+  DialogOverlay,
+  DialogPortal,
+  DialogRoot,
+  DialogTitle,
+} from 'reka-ui'
 
 import AppIcon from '@/components/AppIcon.vue'
 
@@ -20,48 +26,34 @@ function requestClose(): void {
   if (props.dismissible) emit('close')
 }
 
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') requestClose()
+function onOpenChange(nextOpen: boolean): void {
+  if (!nextOpen) requestClose()
 }
 
-watch(
-  () => props.open,
-  (open) => {
-    if (open) {
-      window.addEventListener('keydown', onKeydown)
-      document.body.style.overflow = 'hidden'
-    } else {
-      window.removeEventListener('keydown', onKeydown)
-      document.body.style.overflow = ''
-    }
-  },
-  { immediate: true },
-)
-
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeydown)
-  document.body.style.overflow = ''
-})
+function onDismissEvent(event: Event): void {
+  if (!props.dismissible) {
+    event.preventDefault()
+  }
+}
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div
-        v-if="open"
+  <DialogRoot :open="open" @update:open="onOpenChange">
+    <DialogPortal>
+      <DialogOverlay
         class="modal-backdrop"
         :style="zIndex ? { zIndex } : undefined"
-        @mousedown.self="requestClose"
       >
-        <section
+        <DialogContent
           class="modal-panel"
-          role="dialog"
-          aria-modal="true"
-          :aria-label="title"
           :style="{ width }"
+          :aria-describedby="undefined"
+          @escape-key-down="onDismissEvent"
+          @pointer-down-outside="onDismissEvent"
+          @interact-outside="onDismissEvent"
         >
           <header class="modal-header">
-            <h2 class="modal-title">{{ title }}</h2>
+            <DialogTitle as="h2" class="modal-title">{{ title }}</DialogTitle>
             <button
               v-if="dismissible"
               type="button"
@@ -78,12 +70,13 @@ onBeforeUnmount(() => {
           <footer v-if="$slots.footer" class="modal-footer">
             <slot name="footer" />
           </footer>
-        </section>
-      </div>
-    </Transition>
-  </Teleport>
+        </DialogContent>
+      </DialogOverlay>
+    </DialogPortal>
+  </DialogRoot>
 </template>
-<style scoped>
+
+<style>
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -96,6 +89,7 @@ onBeforeUnmount(() => {
   background: var(--backdrop-scrim);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  animation: modal-fade-in 180ms var(--ease-soft);
 }
 
 .modal-panel {
@@ -109,6 +103,8 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-xl);
   background: var(--bg-elevated);
   box-shadow: var(--shadow-lg), var(--surface-edge);
+  outline: none;
+  animation: modal-pop-in 220ms var(--ease-spring);
 }
 
 .modal-header {
@@ -171,26 +167,23 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity 180ms var(--ease-soft);
+@keyframes modal-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-active .modal-panel {
-  transition: transform 250ms var(--ease-spring);
-}
-
-.modal-leave-active .modal-panel {
-  transition: transform 150ms var(--ease-soft);
-}
-
-.modal-enter-from .modal-panel,
-.modal-leave-to .modal-panel {
-  transform: translateY(-10px) scale(0.965);
+@keyframes modal-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 </style>

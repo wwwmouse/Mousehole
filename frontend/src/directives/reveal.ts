@@ -15,6 +15,7 @@ let failsafe = 0
 function ensureFailsafe(): void {
   if (failsafe) return
   failsafe = window.setTimeout(() => {
+    failsafe = 0
     for (const el of pending) el.classList.add('is-in')
     pending.clear()
   }, 1200)

@@ -295,6 +295,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
 
   let timer: ReturnType<typeof setInterval> | null = null
   let controller: AbortController | null = null
+  let disposed = false
 
   const runner: ChatStreamRunner = options.runner ?? streamTaskChat
 
@@ -317,6 +318,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
   }
 
   function writeState(next: ChatStreamState): void {
+    if (disposed) return
     thinking.value = next.thinking
     streamText.value = next.streamText
     streamBlocks.value = next.streamBlocks
@@ -342,12 +344,17 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
   function startTimer(): void {
     stopTimer()
     timer = setInterval(() => {
+      if (disposed) {
+        stopTimer()
+        return
+      }
       elapsed.value += 1
     }, 1000)
   }
 
   /** Reset to a clean state (called before every send). */
   function begin(): void {
+    if (disposed) return
     writeState(createChatStreamState())
     elapsed.value = 0
     sending.value = true
@@ -356,37 +363,50 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
 
   /** Show an error without starting a stream (e.g. no model configured). */
   function setError(message: string): void {
+    if (disposed) return
     writeState({ ...snapshot(), error: message, failed: true })
   }
 
   function applyEvent(event: ChatStreamEvent): void {
+    if (disposed) return
     writeState(reduceChatStream(snapshot(), event))
-    if (event.type === 'done') options.onDone?.(event.data)
+    if (event.type === 'done' && !disposed) options.onDone?.(event.data)
   }
 
   async function run(taskId: string, payload: ChatPayload): Promise<ChatStreamOutcome> {
-    controller = new AbortController()
+    if (disposed) return 'aborted'
+    if (controller) {
+      controller.abort()
+      controller = null
+    }
+    const currentController = new AbortController()
+    controller = currentController
     let outcome: ChatStreamOutcome = 'done'
     try {
       await runner(
         taskId,
         payload,
         { onEvent: (event) => applyEvent(event) },
-        controller.signal,
+        currentController.signal,
       )
     } catch (err) {
-      if (isAbortError(err)) {
+      if (disposed || isAbortError(err)) {
         outcome = 'aborted'
       } else {
         outcome = 'error'
         applyEvent({ type: 'error', error: { code: 'http_error', message: errorMessage(err) } })
       }
     } finally {
-      sending.value = false
-      writeState(finishChatStream(snapshot()))
       stopTimer()
-      controller = null
+      if (controller === currentController) {
+        controller = null
+      }
+      if (!disposed) {
+        sending.value = false
+        writeState(finishChatStream(snapshot()))
+      }
     }
+    if (disposed) return 'aborted'
     if (outcome === 'done' && failed.value) outcome = 'error'
     return outcome
   }
@@ -396,7 +416,9 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
   }
 
   function dispose(): void {
+    disposed = true
     stopTimer()
+    controller?.abort()
     controller = null
   }
 

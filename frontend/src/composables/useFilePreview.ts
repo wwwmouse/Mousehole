@@ -62,6 +62,7 @@ export function useFilePreview(
 
   const detail = ref<FileDetail | null>(null)
   const content = ref<FileContent | null>(null)
+  const contentError = ref<string | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
   const ocrJob = ref<OcrJob | null>(null)
@@ -81,8 +82,14 @@ export function useFilePreview(
   const highlightedChunk = ref<FileChunk | null>(null)
   const locationMatched = ref<boolean | null>(null)
 
+  let loadSeq = 0
+  let disposed = false
   let pollTimer: number | null = null
   let indexPollTimer: number | null = null
+  let ocrPollInFlight = false
+  let indexPollInFlight = false
+
+  const MAX_POLL_RETRIES = 5
 
   const isOpen = computed(() => Boolean(props.fileId))
   const isPdf = computed(() => detail.value?.file_type === 'pdf')
@@ -161,18 +168,24 @@ export function useFilePreview(
   )
   const contentLimitLabel = computed(() => (props.chunkId ? '12 万字' : '2 万字'))
 
+  function isStale(seq: number, fileId: string): boolean {
+    return disposed || seq !== loadSeq || props.fileId !== fileId
+  }
+
   function stopPolling(): void {
     if (pollTimer !== null) {
-      window.clearInterval(pollTimer)
+      window.clearTimeout(pollTimer)
       pollTimer = null
     }
+    ocrPollInFlight = false
   }
 
   function stopIndexPolling(): void {
     if (indexPollTimer !== null) {
-      window.clearInterval(indexPollTimer)
+      window.clearTimeout(indexPollTimer)
       indexPollTimer = null
     }
+    indexPollInFlight = false
   }
 
   function isIndexActive(job: IndexJob | null): boolean {
@@ -185,35 +198,68 @@ export function useFilePreview(
     }
   }
 
-  function startIndexPolling(fileId: string): void {
+  function startIndexPolling(fileId: string, seq = loadSeq): void {
     stopIndexPolling()
-    indexPollTimer = window.setInterval(async () => {
+    let consecutiveErrors = 0
+
+    const schedule = (delayMs: number) => {
+      if (isStale(seq, fileId)) return
+      indexPollTimer = window.setTimeout(() => {
+        indexPollTimer = null
+        void tick()
+      }, delayMs)
+    }
+
+    const tick = async () => {
+      if (isStale(seq, fileId) || indexPollInFlight) return
+      indexPollInFlight = true
       try {
         const job = await getFileIndex(fileId)
+        if (isStale(seq, fileId)) return
+        consecutiveErrors = 0
+        indexError.value = null
         indexJob.value = job
         if (!isIndexActive(job)) {
           stopIndexPolling()
           if (job) {
             await refreshKnowledgeSideEffects()
+            if (isStale(seq, fileId)) return
             if (isPdf.value) {
               ocrJob.value = await getFileOcr(fileId)
-              if (ocrJob.value?.status === 'completed') await loadText(fileId)
+              if (isStale(seq, fileId)) return
+              if (ocrJob.value?.status === 'completed') await loadText(fileId, seq)
             }
           }
+          return
         }
-      } catch {
-        stopIndexPolling()
+        schedule(1000)
+      } catch (err) {
+        if (isStale(seq, fileId)) return
+        consecutiveErrors += 1
+        if (consecutiveErrors >= MAX_POLL_RETRIES) {
+          stopIndexPolling()
+          indexError.value = `索引进度轮询失败：${errorMessage(err)}`
+          return
+        }
+        schedule(Math.min(1000 * 2 ** consecutiveErrors, 15_000))
+      } finally {
+        indexPollInFlight = false
       }
-    }, 1000)
+    }
+
+    schedule(1000)
   }
 
-  async function loadIndex(fileId: string): Promise<void> {
+  async function loadIndex(fileId: string, seq = loadSeq): Promise<void> {
     try {
-      indexJob.value = await getFileIndex(fileId)
+      const job = await getFileIndex(fileId)
+      if (isStale(seq, fileId)) return
+      indexJob.value = job
       if (isIndexActive(indexJob.value)) {
-        startIndexPolling(fileId)
+        startIndexPolling(fileId, seq)
       }
     } catch (err) {
+      if (isStale(seq, fileId)) return
       indexError.value = errorMessage(err)
     }
   }
@@ -325,37 +371,72 @@ export function useFilePreview(
     }
   }
 
-  async function loadText(fileId: string): Promise<void> {
+  async function loadText(fileId: string, seq = loadSeq): Promise<void> {
+    contentError.value = null
     try {
       const maxChars = props.chunkId ? 120_000 : 20_000
-      content.value = await getFileContent(fileId, maxChars)
+      const loaded = await getFileContent(fileId, maxChars)
+      if (isStale(seq, fileId)) return
+      content.value = loaded
       if (viewTab.value === 'content') {
         await syncContentLocation()
       }
-    } catch {
+    } catch (err) {
+      if (isStale(seq, fileId)) return
       content.value = null
+      contentError.value = errorMessage(err)
     }
   }
 
-  function startPolling(fileId: string): void {
+  function startPolling(fileId: string, seq = loadSeq): void {
     stopPolling()
-    pollTimer = window.setInterval(async () => {
+    let consecutiveErrors = 0
+
+    const schedule = (delayMs: number) => {
+      if (isStale(seq, fileId)) return
+      pollTimer = window.setTimeout(() => {
+        pollTimer = null
+        void tick()
+      }, delayMs)
+    }
+
+    const tick = async () => {
+      if (isStale(seq, fileId) || ocrPollInFlight) return
+      ocrPollInFlight = true
       try {
         const job = await getFileOcr(fileId)
+        if (isStale(seq, fileId)) return
+        consecutiveErrors = 0
         ocrJob.value = job
         if (!job || job.status === 'completed') {
           stopPolling()
           if (job) {
-            await loadText(fileId)
-            await loadIndex(fileId)
+            await loadText(fileId, seq)
+            if (isStale(seq, fileId)) return
+            await loadIndex(fileId, seq)
           }
-        } else if (job.status === 'failed') {
-          stopPolling()
+          return
         }
-      } catch {
-        stopPolling()
+        if (job.status === 'failed' || job.status === 'cancelled') {
+          stopPolling()
+          return
+        }
+        schedule(1000)
+      } catch (err) {
+        if (isStale(seq, fileId)) return
+        consecutiveErrors += 1
+        if (consecutiveErrors >= MAX_POLL_RETRIES) {
+          stopPolling()
+          contentError.value = `OCR 状态轮询失败：${errorMessage(err)}`
+          return
+        }
+        schedule(Math.min(1000 * 2 ** consecutiveErrors, 15_000))
+      } finally {
+        ocrPollInFlight = false
       }
-    }, 1000)
+    }
+
+    schedule(1000)
   }
 
   async function syncContentLocation(): Promise<void> {
@@ -416,10 +497,12 @@ export function useFilePreview(
   }
 
   async function load(fileId: string): Promise<void> {
+    const seq = ++loadSeq
     stopPolling()
     stopIndexPolling()
     loading.value = true
     error.value = null
+    contentError.value = null
     detail.value = null
     content.value = null
     ocrJob.value = null
@@ -436,38 +519,52 @@ export function useFilePreview(
     pdfTab.value = 'preview'
     try {
       const fileDetail = await getFile(fileId)
+      if (isStale(seq, fileId)) return
       detail.value = fileDetail
-      await loadIndex(fileId)
+      await loadIndex(fileId, seq)
+      if (isStale(seq, fileId)) return
       if (props.chunkId) {
         try {
-          highlightedChunk.value = await getFileChunk(fileId, props.chunkId)
+          const chunk = await getFileChunk(fileId, props.chunkId)
+          if (isStale(seq, fileId)) return
+          highlightedChunk.value = chunk
         } catch {
+          if (isStale(seq, fileId)) return
           highlightedChunk.value = null
         }
       }
       if (fileDetail.file_type === 'pdf') {
-        ocrJob.value = await getFileOcr(fileId)
+        const job = await getFileOcr(fileId)
+        if (isStale(seq, fileId)) return
+        ocrJob.value = job
         if (ocrJob.value?.status === 'completed') {
-          await loadText(fileId)
+          await loadText(fileId, seq)
         } else if (
           ocrJob.value?.status === 'pending' ||
           ocrJob.value?.status === 'running'
         ) {
-          startPolling(fileId)
+          startPolling(fileId, seq)
         }
       } else {
         const maxChars = props.chunkId ? 120_000 : 20_000
-        content.value = await getFileContent(fileId, maxChars)
+        const loaded = await getFileContent(fileId, maxChars)
+        if (isStale(seq, fileId)) return
+        content.value = loaded
       }
     } catch (err) {
+      if (isStale(seq, fileId)) return
       error.value = errorMessage(err)
     } finally {
-      loading.value = false
-      await nextTick()
-      if (viewTab.value === 'chunks') {
-        await syncChunksLocation()
-      } else {
-        await syncContentLocation()
+      if (!isStale(seq, fileId)) {
+        loading.value = false
+        await nextTick()
+        if (!isStale(seq, fileId)) {
+          if (viewTab.value === 'chunks') {
+            await syncChunksLocation()
+          } else {
+            await syncContentLocation()
+          }
+        }
       }
     }
   }
@@ -478,6 +575,7 @@ export function useFilePreview(
       if (value) {
         void load(value)
       } else {
+        loadSeq += 1
         stopPolling()
         stopIndexPolling()
       }
@@ -510,6 +608,8 @@ export function useFilePreview(
   })
 
   onBeforeUnmount(() => {
+    disposed = true
+    loadSeq += 1
     stopPolling()
     stopIndexPolling()
   })
@@ -517,6 +617,7 @@ export function useFilePreview(
   return {
     detail,
     content,
+    contentError,
     loading,
     error,
     ocrJob,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { nextTick, onBeforeUnmount, ref } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
 import LoadingState from '@/components/LoadingState.vue'
@@ -64,14 +64,28 @@ const listRef = ref<HTMLElement | null>(null)
 const highlightedMessageId = ref<string | null>(null)
 const copiedMessageId = ref<string | null>(null)
 let copyTimer: number | null = null
+let highlightTimer: number | null = null
+let scrollRaf: number | null = null
+let isNearBottom = true
+let pendingForceScroll = false
+
+const NEAR_BOTTOM_THRESHOLD_PX = 80
+
+function onScroll(): void {
+  const el = listRef.value
+  if (!el) return
+  const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight
+  isNearBottom = distanceToBottom <= NEAR_BOTTOM_THRESHOLD_PX
+}
 
 async function copyMessage(message: ChatMessage): Promise<void> {
   if (!message.content) return
   try {
     await navigator.clipboard.writeText(message.content)
     copiedMessageId.value = message.id
-    if (copyTimer) window.clearTimeout(copyTimer)
+    if (copyTimer !== null) window.clearTimeout(copyTimer)
     copyTimer = window.setTimeout(() => {
+      copyTimer = null
       if (copiedMessageId.value === message.id) copiedMessageId.value = null
     }, 1600)
   } catch {
@@ -79,18 +93,29 @@ async function copyMessage(message: ChatMessage): Promise<void> {
   }
 }
 
-async function scrollToBottom(): Promise<void> {
-  await nextTick()
-  const el = listRef.value
-  if (!el) return
-  const pin = () => {
-    if (listRef.value === el) el.scrollTop = el.scrollHeight
+async function scrollToBottom(force = false): Promise<void> {
+  if (!force && !isNearBottom) return
+  if (force) {
+    isNearBottom = true
+    pendingForceScroll = true
   }
-  pin()
-  requestAnimationFrame(pin)
-  // Layout can settle late (fonts, async panels above the thread, dev-mode CSS
-  // injection); a few delayed passes keep the newest message in view.
-  for (const delay of [80, 240, 600]) window.setTimeout(pin, delay)
+  await nextTick()
+  if (scrollRaf !== null) return
+  const runPin = () => {
+    scrollRaf = null
+    const shouldForce = pendingForceScroll
+    pendingForceScroll = false
+    const el = listRef.value
+    if (!el) return
+    if (shouldForce || isNearBottom) {
+      el.scrollTop = el.scrollHeight
+    }
+  }
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    scrollRaf = window.requestAnimationFrame(runPin)
+  } else {
+    runPin()
+  }
 }
 
 async function scrollToMessage(messageId: string): Promise<void> {
@@ -104,10 +129,27 @@ async function scrollToMessage(messageId: string): Promise<void> {
   }
   el.scrollIntoView({ block: 'center', behavior: 'smooth' })
   highlightedMessageId.value = messageId
-  window.setTimeout(() => {
+  if (highlightTimer !== null) window.clearTimeout(highlightTimer)
+  highlightTimer = window.setTimeout(() => {
+    highlightTimer = null
     if (highlightedMessageId.value === messageId) highlightedMessageId.value = null
   }, 2600)
 }
+
+onBeforeUnmount(() => {
+  if (copyTimer !== null) {
+    window.clearTimeout(copyTimer)
+    copyTimer = null
+  }
+  if (highlightTimer !== null) {
+    window.clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
+  if (scrollRaf !== null) {
+    window.cancelAnimationFrame(scrollRaf)
+    scrollRaf = null
+  }
+})
 
 defineExpose({
   scrollToBottom,
@@ -116,7 +158,7 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="listRef" class="chat-thread">
+  <div ref="listRef" class="chat-thread" @scroll.passive="onScroll">
     <LoadingState v-if="loading" compact label="正在加载对话…" />
 
     <div v-else-if="loadError" class="panel panel--error">

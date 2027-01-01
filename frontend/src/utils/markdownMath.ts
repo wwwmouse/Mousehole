@@ -4,6 +4,7 @@
  * are never misparsed as formulas.
  */
 import katex from 'katex'
+import 'katex/dist/katex.min.css'
 import type { MarkdownIt, StateBlock, StateInline } from 'markdown-it'
 
 function isWhitespace(ch: number): boolean {
@@ -173,6 +174,8 @@ function renderKatex(tex: string, displayMode: boolean): string {
       throwOnError: false,
       strict: 'ignore',
       trust: false,
+      maxSize: 20,
+      maxExpand: 300,
     })
   } catch {
     return tex

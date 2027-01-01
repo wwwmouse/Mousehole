@@ -27,15 +27,19 @@ async function loadFileNames(): Promise<void> {
   }
 }
 
+function retryRefresh(): void {
+  void knowledge.refresh().then(() => {
+    if (knowledge.hasActive) {
+      knowledge.startPolling()
+      void loadFileNames()
+    }
+  })
+}
+
 function toggle(): void {
   open.value = !open.value
   if (open.value) {
-    void knowledge.refresh().then(() => {
-      if (knowledge.hasActive) {
-        knowledge.startPolling()
-        void loadFileNames()
-      }
-    })
+    retryRefresh()
   }
 }
 
@@ -121,7 +125,18 @@ onBeforeUnmount(() => {
           <span class="activity__badge num">{{ knowledge.activeCount }} 运行中</span>
         </header>
 
-        <div v-if="!knowledge.hasActive" class="activity__empty">
+        <div v-if="knowledge.error" class="activity__error" role="alert">
+          <div class="activity__error-head">
+            <AppIcon name="alert" :size="15" class="activity__error-icon" />
+            <span>后台任务状态获取失败</span>
+          </div>
+          <p class="activity__error-msg">{{ knowledge.error }}</p>
+          <button type="button" class="btn btn--ghost btn--sm" @click="retryRefresh">
+            重试
+          </button>
+        </div>
+
+        <div v-else-if="!knowledge.hasActive" class="activity__empty">
           <AppIcon name="cpu" :size="18" class="activity__empty-icon" />
           <span>当前没有正在进行的索引或后台任务。</span>
         </div>
@@ -257,6 +272,36 @@ onBeforeUnmount(() => {
 
 .activity__empty-icon {
   color: var(--text-faint);
+}
+
+.activity__error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 16px;
+  text-align: center;
+}
+
+.activity__error-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.activity__error-icon {
+  color: var(--danger);
+}
+
+.activity__error-msg {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .activity__list {

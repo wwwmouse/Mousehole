@@ -27,6 +27,7 @@ const contentPaneRef = ref<InstanceType<typeof FileContentPane> | null>(null)
 const {
   detail,
   content,
+  contentError,
   loading,
   error,
   indexJob,
@@ -160,6 +161,7 @@ const {
         v-if="viewTab === 'content'"
         ref="contentPaneRef"
         :content="content"
+        :content-error="contentError"
         :content-limit-label="contentLimitLabel"
         :has-citation-context="hasCitationContext"
         :location-matched="locationMatched"

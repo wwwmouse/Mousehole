@@ -171,7 +171,7 @@ defineExpose({
         {{ selectedSkillLabel }}
         <button
           type="button"
-          class="chip__close"
+          class="chip__action"
           title="按此 Skill 一键发送（工作模式）"
           :disabled="sending || !hasModel"
           @click="emit('quick-send-skill')"
@@ -389,6 +389,36 @@ defineExpose({
   border-color: var(--tone-violet-border);
   background: var(--tone-violet-soft);
   color: var(--tone-violet);
+}
+
+.chip__action {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1px solid var(--tone-violet-border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-paper);
+  color: var(--tone-violet);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft),
+    border-color var(--dur-1) var(--ease-soft);
+}
+
+.chip__action:hover:not(:disabled) {
+  border-color: var(--tone-violet);
+  background: var(--tone-violet);
+  color: var(--accent-ink);
+}
+
+.chip__action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .chip__close {

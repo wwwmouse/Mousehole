@@ -327,7 +327,11 @@ async function confirmDeleteArtifact(): Promise<void> {
   }
 }
 
-async function loadSeries(): Promise<void> {
+async function loadSeries(options?: { preserveEditDraft?: boolean }): Promise<void> {
+  const preserveEdit = Boolean(
+    options?.preserveEditDraft && canvasMode.value === 'edit' && hasUnsavedChanges.value,
+  )
+  const editingArtifactId = preserveEdit ? selectedArtifact.value?.id : undefined
   loading.value = true
   error.value = null
   try {
@@ -338,7 +342,7 @@ async function loadSeries(): Promise<void> {
       return
     }
     const target = seriesList.value.find((i) => i.id === selected.value?.id) ?? seriesList.value[0]
-    await selectSeries(target.id)
+    await selectSeries(target.id, editingArtifactId, { preserveEditDraft: preserveEdit })
   } catch (err) {
     error.value = errorMessage(err)
   } finally {
@@ -346,7 +350,11 @@ async function loadSeries(): Promise<void> {
   }
 }
 
-async function selectSeries(seriesId: string, preferArtifactId?: string): Promise<void> {
+async function selectSeries(
+  seriesId: string,
+  preferArtifactId?: string,
+  options?: { preserveEditDraft?: boolean },
+): Promise<void> {
   try {
     const detail = await getArtifactSeries(seriesId)
     selected.value = detail
@@ -356,9 +364,18 @@ async function selectSeries(seriesId: string, preferArtifactId?: string): Promis
     const current = detail.artifacts.find((i) => i.id === detail.current_artifact_id)
     const nextArtifact =
       preferred ?? current ?? detail.artifacts[detail.artifacts.length - 1] ?? null
+    const keepDraft = Boolean(
+      options?.preserveEditDraft &&
+        canvasMode.value === 'edit' &&
+        hasUnsavedChanges.value &&
+        nextArtifact?.id === selectedArtifact.value?.id,
+    )
     selectedArtifact.value = nextArtifact
-    if (canvasMode.value === 'edit' && nextArtifact) editDraft.value = nextArtifact.content ?? ''
-    else if (canvasMode.value === 'diff') syncDiffDefaults(nextArtifact)
+    if (canvasMode.value === 'edit' && nextArtifact) {
+      if (!keepDraft) editDraft.value = nextArtifact.content ?? ''
+    } else if (canvasMode.value === 'diff') {
+      syncDiffDefaults(nextArtifact)
+    }
   } catch (err) {
     error.value = errorMessage(err)
   }
@@ -394,8 +411,13 @@ async function submitRename(): Promise<void> {
 }
 
 watch(
-  () => [props.taskId, props.refreshKey],
-  () => {
+  () => [props.taskId, props.refreshKey] as const,
+  ([nextTaskId], [prevTaskId]) => {
+    const taskChanged = nextTaskId !== prevTaskId
+    if (!taskChanged && canvasMode.value === 'edit' && hasUnsavedChanges.value) {
+      void loadSeries({ preserveEditDraft: true })
+      return
+    }
     canvasMode.value = 'read'
     void loadSeries()
   },
@@ -414,7 +436,7 @@ onMounted(() => void loadSeries())
         <p class="panel--error__title">成果加载失败</p>
         <p class="panel--error__desc">{{ error }}</p>
       </div>
-      <button type="button" class="btn btn--ghost btn--sm" @click="loadSeries">重试</button>
+      <button type="button" class="btn btn--ghost btn--sm" @click="loadSeries()">重试</button>
     </div>
 
     <EmptyState

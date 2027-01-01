@@ -283,6 +283,16 @@ export function dispatchChatEvent(
   }
 }
 
+export interface StreamTaskChatOptions {
+  /** Timeout (ms) waiting for initial HTTP response headers. Defaults to 30s. */
+  connectTimeoutMs?: number
+  /** Timeout (ms) with zero incoming bytes (including heartbeats). Defaults to 120s. */
+  idleTimeoutMs?: number
+}
+
+const DEFAULT_CONNECT_TIMEOUT_MS = 30_000
+const DEFAULT_IDLE_TIMEOUT_MS = 120_000
+
 /**
  * POST a chat message and consume the SSE stream.
  * Throws ApiError for HTTP-level failures (e.g. 422 model_required); model
@@ -293,21 +303,74 @@ export async function streamTaskChat(
   payload: ChatPayload,
   handlers: ChatStreamHandlers,
   signal?: AbortSignal,
+  options: StreamTaskChatOptions = {},
 ): Promise<void> {
-  const response = await fetch(
-    `/api/v1/tasks/${encodeURIComponent(taskId)}/messages`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'text/event-stream',
+  const connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS
+  const idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS
+
+  const controller = new AbortController()
+  let connectTimedOut = false
+  let idleTimedOut = false
+  let connectTimer: ReturnType<typeof setTimeout> | null = null
+  let idleTimer: ReturnType<typeof setTimeout> | null = null
+
+  const onExternalAbort = () => controller.abort()
+  if (signal) {
+    if (signal.aborted) controller.abort()
+    else signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+
+  function clearConnectTimer(): void {
+    if (connectTimer !== null) {
+      clearTimeout(connectTimer)
+      connectTimer = null
+    }
+  }
+
+  function clearIdleTimer(): void {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer)
+      idleTimer = null
+    }
+  }
+
+  let response: Response
+  try {
+    if (connectTimeoutMs > 0) {
+      connectTimer = setTimeout(() => {
+        connectTimedOut = true
+        controller.abort()
+      }, connectTimeoutMs)
+    }
+
+    response = await fetch(
+      `/api/v1/tasks/${encodeURIComponent(taskId)}/messages`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
       },
-      body: JSON.stringify(payload),
-      signal,
-    },
-  )
+    )
+  } catch (err) {
+    clearConnectTimer()
+    if (signal) signal.removeEventListener('abort', onExternalAbort)
+    if (connectTimedOut) {
+      throw new ApiError('连接对话服务超时，请稍后重试', { code: 'timeout', status: 0 })
+    }
+    if (signal?.aborted) {
+      throw new DOMException('The operation was aborted.', 'AbortError')
+    }
+    throw err
+  } finally {
+    clearConnectTimer()
+  }
 
   if (!response.ok) {
+    if (signal) signal.removeEventListener('abort', onExternalAbort)
     const text = await response.text().catch(() => '')
     let code = 'http_error'
     let message = `请求失败（HTTP ${response.status}）`
@@ -324,6 +387,7 @@ export async function streamTaskChat(
   }
 
   if (!response.body) {
+    if (signal) signal.removeEventListener('abort', onExternalAbort)
     throw new ApiError('当前浏览器不支持流式响应', {
       code: 'stream_unsupported',
       status: 0,
@@ -339,12 +403,51 @@ export async function streamTaskChat(
     if (normalised) dispatchChatEvent(normalised, handlers)
   }
 
-  while (true) {
-    const { value, done } = await reader.read()
-    if (done) break
-    for (const item of parser.feed(decoder.decode(value, { stream: true }))) {
-      emit(item.event, item.data)
+  function resetIdleTimer(): void {
+    clearIdleTimer()
+    if (idleTimeoutMs > 0) {
+      idleTimer = setTimeout(() => {
+        idleTimedOut = true
+        controller.abort()
+        void reader.cancel().catch(() => undefined)
+      }, idleTimeoutMs)
     }
   }
-  for (const item of parser.flush()) emit(item.event, item.data)
+
+  resetIdleTimer()
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      // Any incoming bytes (including SSE keepalive comments / thinking heartbeats)
+      // confirm the connection is alive and reset the inactivity timer.
+      resetIdleTimer()
+      for (const item of parser.feed(decoder.decode(value, { stream: true }))) {
+        emit(item.event, item.data)
+      }
+    }
+    const trailing = decoder.decode()
+    if (trailing) {
+      for (const item of parser.feed(trailing)) {
+        emit(item.event, item.data)
+      }
+    }
+    for (const item of parser.flush()) emit(item.event, item.data)
+  } catch (err) {
+    await reader.cancel().catch(() => undefined)
+    if (idleTimedOut) {
+      throw new ApiError('对话流长时间无响应，连接已断开', {
+        code: 'stream_timeout',
+        status: 0,
+      })
+    }
+    if (signal?.aborted) {
+      throw new DOMException('The operation was aborted.', 'AbortError')
+    }
+    throw err
+  } finally {
+    clearIdleTimer()
+    if (signal) signal.removeEventListener('abort', onExternalAbort)
+    reader.releaseLock()
+  }
 }

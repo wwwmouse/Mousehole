@@ -38,9 +38,10 @@ export function parseSseBlock(
   raw: string,
   options: SseParserOptions = {},
 ): SseEvent | null {
-  if (!raw.trim()) return null
-  if (options.skipComments && raw.startsWith(':')) return null
-  const lines = raw.split('\n')
+  const normalized = raw.replace(/\r\n?/g, '\n')
+  if (!normalized.trim()) return null
+  if (options.skipComments && normalized.startsWith(':')) return null
+  const lines = normalized.split('\n')
   let event = 'message'
   const dataLines: string[] = []
   for (const line of lines) {
@@ -62,25 +63,37 @@ export function createSseParser(options: SseParserOptions = {}): SseParser {
     return parseSseBlock(raw, options)
   }
 
+  function drainComplete(events: SseEvent[]): void {
+    let index = buffer.indexOf('\n\n')
+    while (index >= 0) {
+      const raw = buffer.slice(0, index)
+      buffer = buffer.slice(index + 2)
+      const parsed = parse(raw)
+      if (parsed) events.push(parsed)
+      index = buffer.indexOf('\n\n')
+    }
+  }
+
   return {
     feed(chunk: string): SseEvent[] {
-      buffer += chunk
+      if (!chunk) return []
+      // Normalize CRLF and standalone CR to LF while preserving a trailing CR
+      // in case a `\r\n` sequence is split across two chunks.
+      buffer = (buffer + chunk).replace(/\r\n/g, '\n').replace(/\r(?!$)/g, '\n')
       const events: SseEvent[] = []
-      let index = buffer.indexOf('\n\n')
-      while (index >= 0) {
-        const raw = buffer.slice(0, index)
-        buffer = buffer.slice(index + 2)
-        const parsed = parse(raw)
-        if (parsed) events.push(parsed)
-        index = buffer.indexOf('\n\n')
-      }
+      drainComplete(events)
       return events
     },
     flush(): SseEvent[] {
+      if (!buffer) return []
+      buffer = buffer.replace(/\r/g, '\n')
+      const events: SseEvent[] = []
+      drainComplete(events)
       const raw = buffer
       buffer = ''
       const parsed = parse(raw)
-      return parsed ? [parsed] : []
+      if (parsed) events.push(parsed)
+      return events
     },
   }
 }

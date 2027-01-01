@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
+import AppIcon from '@/components/AppIcon.vue'
 import MarkdownText from '@/components/MarkdownText.vue'
 import type { FileContent } from '@/api/types'
 
 defineProps<{
   content: FileContent | null
+  contentError?: string | null
   contentLimitLabel: string
   hasCitationContext: boolean
   locationMatched: boolean | null
@@ -69,6 +71,13 @@ defineExpose({ previewBodyRef, plainHitRef })
     <MarkdownText v-else-if="isRichPreview && content" :text="richMarkdown" />
     <pre v-else-if="plainTextSegments" class="preview-text">{{ plainTextSegments.before }}<mark ref="plainHitRef" class="preview-hit-mark">{{ plainTextSegments.hit }}</mark>{{ plainTextSegments.after }}</pre>
     <pre v-else-if="content" class="preview-text">{{ content.text }}</pre>
+    <div v-else-if="contentError" class="panel panel--error">
+      <AppIcon name="alert" :size="15" />
+      <div>
+        <p class="panel--error__title">文本内容加载失败</p>
+        <p class="panel--error__desc">{{ contentError }}</p>
+      </div>
+    </div>
     <p v-else class="preview-empty">没有可显示的内容。</p>
   </div>
 </template>

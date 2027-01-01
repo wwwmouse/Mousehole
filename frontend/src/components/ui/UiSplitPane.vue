@@ -54,6 +54,8 @@ function stopDrag(): void {
   document.body.style.cursor = ''
   window.removeEventListener('pointermove', onPointerMove)
   window.removeEventListener('pointerup', stopDrag)
+  window.removeEventListener('pointercancel', stopDrag)
+  window.removeEventListener('blur', stopDrag)
 }
 
 function startDrag(event: PointerEvent): void {
@@ -66,6 +68,8 @@ function startDrag(event: PointerEvent): void {
   document.body.style.cursor = 'col-resize'
   window.addEventListener('pointermove', onPointerMove)
   window.addEventListener('pointerup', stopDrag)
+  window.addEventListener('pointercancel', stopDrag)
+  window.addEventListener('blur', stopDrag)
 }
 
 onBeforeUnmount(() => {

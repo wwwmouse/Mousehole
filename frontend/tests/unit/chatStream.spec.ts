@@ -353,6 +353,77 @@ describe('useChatStream', () => {
     expect(chat.error.value).toBe('尚未配置可用模型')
     expect(chat.sending.value).toBe(false)
   })
+
+  it('dispose() aborts in-flight controller and suppresses post-dispose callbacks and writes', async () => {
+    let capturedSignal: AbortSignal | undefined
+    const onDone = vi.fn()
+    const hooks: { emitLate: (() => void) | null } = { emitLate: null }
+
+    const chat = useChatStream({
+      onDone,
+      runner: (_taskId, _payload, handlers, signal) => {
+        capturedSignal = signal
+        hooks.emitLate = () => {
+          handlers.onEvent?.({ type: 'delta', text: 'stale-text' })
+          handlers.onEvent?.({ type: 'done', data: doneData({ message_id: 'stale' }) })
+        }
+        return new Promise<void>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => {
+            reject(new DOMException('aborted', 'AbortError'))
+          })
+        })
+      },
+    })
+
+    chat.begin()
+    const pending = chat.run('task-1', { content: 'hi' })
+    expect(capturedSignal?.aborted).toBe(false)
+
+    chat.dispose()
+    expect(capturedSignal?.aborted).toBe(true)
+    await expect(pending).resolves.toBe('aborted')
+
+    // Late events arriving after dispose must be completely ignored.
+    hooks.emitLate?.()
+    expect(chat.streamText.value).toBe('')
+    expect(chat.done.value).toBe(false)
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
+  it('starting a new run() aborts any previous in-flight controller', async () => {
+    const signals: (AbortSignal | undefined)[] = []
+    const hooks: { releaseFirst: (() => void) | null } = { releaseFirst: null }
+    let callCount = 0
+
+    const chat = useChatStream({
+      runner: (_taskId, _payload, handlers, signal) => {
+        signals.push(signal)
+        callCount += 1
+        if (callCount === 1) {
+          return new Promise<void>((resolve, reject) => {
+            hooks.releaseFirst = resolve
+            signal?.addEventListener('abort', () => {
+              reject(new DOMException('aborted', 'AbortError'))
+            })
+          })
+        }
+        handlers.onEvent?.({ type: 'delta', text: 'second' })
+        return Promise.resolve()
+      },
+    })
+
+    chat.begin()
+    const first = chat.run('task-1', { content: 'first' })
+    const second = chat.run('task-1', { content: 'second' })
+
+    expect(signals[0]?.aborted).toBe(true)
+    expect(signals[1]?.aborted).toBe(false)
+    await expect(first).resolves.toBe('aborted')
+    await expect(second).resolves.toBe('done')
+    expect(chat.streamText.value).toBe('second')
+    hooks.releaseFirst?.()
+    chat.dispose()
+  })
 })
 
 describe('MCP tool approval stream events', () => {

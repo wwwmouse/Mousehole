@@ -83,7 +83,8 @@ export function stripDuplicateHeading(content: string, title: string): string {
   return content
 }
 
-const SAFE_LINK_RE = /^(?:https?:\/\/|#fn(?:ref)?\d+(?::\d+)?$)/i
+const SAFE_LINK_RE = /^(?:https?:\/\/|#fn(?:ref)?(?:-[a-z0-9_-]+-)?\d+(?::\d+)?$)/i
+const DOC_ID_SANITIZE_RE = /[^a-zA-Z0-9_-]/g
 const TASK_ITEM_RE = /^\[( |x|X)\]\s+/
 const CITATION_BRACKET_RE = /\[([^\[\]\n]{1,300}?)\]/g
 
@@ -304,6 +305,16 @@ function createMarkdownRenderer(): MarkdownItInstance {
     return defaultLinkOpen(tokens, idx, options, env, self)
   }
 
+  // Block Markdown image rendering (`![alt](url)`) to prevent external tracking/exfiltration.
+  md.renderer.rules.image = (tokens, idx, options, env, self) => {
+    const token = tokens[idx]
+    const alt = token.children?.length
+      ? self.renderInlineAsText(token.children, options, env).trim()
+      : (token.content ?? '').trim()
+    const label = alt ? `[图片：${escapeHtml(alt)}]` : '[图片]'
+    return `<span class="md-img-blocked" title="已阻止加载外部图片">${label}</span>`
+  }
+
   md.renderer.rules.fence = (tokens, idx) => {
     const token = tokens[idx]
     return `${buildCodeBlockHtml(token.content, token.info)}\n`
@@ -330,7 +341,25 @@ function createMarkdownRenderer(): MarkdownItInstance {
 
 const renderer = createMarkdownRenderer()
 
-export function renderMarkdown(source: string, citations?: Citation[]): string {
+export interface RenderMarkdownOptions {
+  citations?: Citation[]
+  docId?: string
+}
+
+export function renderMarkdown(
+  source: string,
+  citationsOrOptions?: Citation[] | RenderMarkdownOptions,
+): string {
   const normalized = (source ?? '').replace(/\r\n?/g, '\n')
-  return renderer.render(normalized, { citations })
+  const env: { citations?: Citation[]; docId?: string } = {}
+  if (Array.isArray(citationsOrOptions)) {
+    env.citations = citationsOrOptions
+  } else if (citationsOrOptions) {
+    env.citations = citationsOrOptions.citations
+    if (citationsOrOptions.docId) {
+      const safeDocId = citationsOrOptions.docId.replace(DOC_ID_SANITIZE_RE, '')
+      if (safeDocId) env.docId = safeDocId
+    }
+  }
+  return renderer.render(normalized, env)
 }

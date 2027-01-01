@@ -27,6 +27,7 @@ function indexChildren(el: HTMLElement): void {
 function ensureFailsafe(): void {
   if (failsafe) return
   failsafe = window.setTimeout(() => {
+    failsafe = 0
     for (const el of pending) el.classList.add('stagger-in')
     pending.clear()
   }, 1400)

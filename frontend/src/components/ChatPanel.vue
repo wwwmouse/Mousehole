@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
@@ -49,6 +49,7 @@ const emit = defineEmits<{
 
 const app = useAppStore()
 const router = useRouter()
+let unmounted = false
 
 const messages = ref<ChatMessage[]>([])
 const taskUsage = ref<TaskUsage | null>(null)
@@ -102,6 +103,7 @@ const contextDividerIndex = computed(() => {
 })
 
 function handleStreamDone(data: ChatStreamDone): void {
+  if (unmounted) return
   taskUsage.value = data.task_usage as TaskUsage | null
   if (data.artifacts.length) {
     emit('artifacts-created')
@@ -109,9 +111,27 @@ function handleStreamDone(data: ChatStreamDone): void {
   }
 }
 
-function scrollToBottom(): Promise<void> {
-  return messageListRef.value?.scrollToBottom() ?? Promise.resolve()
+function scrollToBottom(force = false): Promise<void> {
+  return messageListRef.value?.scrollToBottom(force) ?? Promise.resolve()
 }
+
+function confirmLeaveIfStreaming(): boolean {
+  if (!sending.value && !hasPendingApproval.value) return true
+  const prompt = hasPendingApproval.value
+    ? '当前有等待人工审批的外部工具调用，离开页面将中止本次对话，确定要离开吗？'
+    : '当前正在生成回复，离开页面将中止本次对话，确定要离开吗？'
+  const confirmed = typeof window === 'undefined' ? true : window.confirm(prompt)
+  if (confirmed) {
+    stopStream()
+  }
+  return confirmed
+}
+
+onBeforeRouteLeave(() => confirmLeaveIfStreaming())
+onBeforeRouteUpdate((to, from) => {
+  if (to.params.id !== from.params.id) return confirmLeaveIfStreaming()
+  return true
+})
 
 // Keep the in-flight assistant bubble pinned to the bottom while the stream
 // updates text / thinking state / tool events, and drive the ambient live beam.
@@ -146,10 +166,13 @@ watch(
 )
 
 async function load(): Promise<void> {
+  if (unmounted) return
+  const targetTaskId = props.taskId
   loading.value = true
   loadError.value = null
   try {
-    const data = await listTaskMessages(props.taskId)
+    const data = await listTaskMessages(targetTaskId)
+    if (unmounted || props.taskId !== targetTaskId) return
     messages.value = data.messages
     taskUsage.value = data.task_usage
     contextCleared.value = Boolean(data.context_cleared)
@@ -158,15 +181,18 @@ async function load(): Promise<void> {
       void messageListRef.value?.scrollToMessage(props.highlightMessageId)
     }
     emit('usage-updated', data.task_usage)
-    await scrollToBottom()
+    await scrollToBottom(true)
   } catch (error) {
+    if (unmounted || props.taskId !== targetTaskId) return
     loadError.value = errorMessage(error)
   } finally {
-    // Flip loading before scrolling: the thread only grows to full height once
-    // the messages render, so an earlier scroll would land on the spinner.
-    loading.value = false
-    await nextTick()
-    void scrollToBottom()
+    if (!unmounted && props.taskId === targetTaskId) {
+      // Flip loading before scrolling: the thread only grows to full height once
+      // the messages render, so an earlier scroll would land on the spinner.
+      loading.value = false
+      await nextTick()
+      if (!unmounted) void scrollToBottom(true)
+    }
   }
 }
 
@@ -348,7 +374,7 @@ async function send(): Promise<void> {
       created_at: new Date().toISOString(),
     },
   ]
-  await scrollToBottom()
+  await scrollToBottom(true)
 
   const outcome = await runStream(props.taskId, {
     content,
@@ -357,8 +383,10 @@ async function send(): Promise<void> {
     mode: mode.value,
     mcp_server_ids: mode.value === 'work' ? selectedMcpIds.value : undefined,
   })
+  if (unmounted) return
   if (outcome === 'aborted') app.notify('info', '已停止生成')
   await load()
+  if (unmounted) return
   // 临时文件仅用于刚发送的这一轮，不再写入 Task 可用上下文。
   extraFiles.value = []
   if (outcome === 'error') app.notify('error', '对话未完成，请查看错误信息')
@@ -370,6 +398,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  unmounted = true
   if (typeof window !== 'undefined') {
     window.removeEventListener('beforeunload', handleBeforeUnload)
   }

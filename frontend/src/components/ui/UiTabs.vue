@@ -95,7 +95,10 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 
   event.preventDefault()
   const target = enabled[targetPos]
-  if (target) emit('update:modelValue', target.item.id)
+  if (target) {
+    emit('update:modelValue', target.item.id)
+    tabRefs.value[target.item.id]?.focus()
+  }
 }
 </script>
 

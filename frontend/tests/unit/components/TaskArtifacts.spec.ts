@@ -183,4 +183,22 @@ describe('TaskArtifacts', () => {
 
     expect(mockApi.exportArtifactToLibrary).toHaveBeenCalledWith('art-2')
   })
+
+  it('preserves unsaved editDraft when refreshKey updates while in edit mode', async () => {
+    const wrapper = mountArtifacts()
+    await flushPromises()
+
+    const tabs = wrapper.findAll('.canvas-seg__btn')
+    await tabs[1].trigger('click')
+    const textarea = wrapper.find('.canvas-editor__textarea')
+    await textarea.setValue('# 架构评审\n\n未保存的本地草稿')
+
+    await wrapper.setProps({ refreshKey: 1 })
+    await flushPromises()
+
+    expect(wrapper.find('.canvas-editor__textarea').exists()).toBe(true)
+    expect((wrapper.find('.canvas-editor__textarea').element as HTMLTextAreaElement).value).toBe(
+      '# 架构评审\n\n未保存的本地草稿',
+    )
+  })
 })

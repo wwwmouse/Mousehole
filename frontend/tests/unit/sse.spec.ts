@@ -86,4 +86,20 @@ describe('createSseParser', () => {
       { event: 'step.started', data: { id: 's1' } },
     ])
   })
+
+  it('normalises CRLF (\\r\\n\\r\\n) frames incrementally, including split across chunks', () => {
+    const parser = createSseParser()
+    expect(
+      parser.feed('event: delta\r\ndata: {"text":"a"}\r\n\r\nevent: delta\r'),
+    ).toEqual([{ event: 'delta', data: { text: 'a' } }])
+
+    expect(parser.feed('\ndata: {"text":"b"}\r\n\r')).toEqual([])
+    expect(parser.feed('\n')).toEqual([{ event: 'delta', data: { text: 'b' } }])
+  })
+
+  it('normalises standalone CR line endings', () => {
+    const parser = createSseParser()
+    expect(parser.feed('event: delta\rdata: {"text":"cr"}\r\r')).toEqual([])
+    expect(parser.flush()).toEqual([{ event: 'delta', data: { text: 'cr' } }])
+  })
 })

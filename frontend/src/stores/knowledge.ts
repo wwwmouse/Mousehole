@@ -13,41 +13,116 @@ import {
 import type { IndexJob } from '@/api/types'
 import { errorMessage } from '@/utils/errors'
 
+const BASE_POLL_MS = 2000
+const MAX_BACKOFF_MS = 30_000
+const MAX_CONSECUTIVE_ERRORS = 5
+
 export const useKnowledgeStore = defineStore('knowledge', () => {
   const jobs = ref<IndexJob[]>([])
   const error = ref<string | null>(null)
-  let timer: number | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let polling = false
+  let inFlight: Promise<void> | null = null
+  let consecutiveErrors = 0
+  let visibilityAttached = false
 
   const activeCount = computed(() => jobs.value.length)
   const hasActive = computed(() => jobs.value.length > 0)
 
-  async function refresh(): Promise<void> {
-    try {
-      jobs.value = await listActiveKnowledgeJobs()
-      error.value = null
-      if (jobs.value.length === 0) stopPolling()
-    } catch (err) {
-      error.value = errorMessage(err)
-    }
-  }
-
-  function stopPolling(): void {
+  function clearTimer(): void {
     if (timer !== null) {
-      window.clearInterval(timer)
+      clearTimeout(timer)
       timer = null
     }
   }
 
-  function startPolling(): void {
-    if (timer !== null) return
-    void refresh()
-    timer = window.setInterval(() => {
+  function isDocumentHidden(): boolean {
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden'
+  }
+
+  function handleVisibilityChange(): void {
+    if (!polling) return
+    if (isDocumentHidden()) {
+      clearTimer()
+    } else {
+      clearTimer()
       void refresh()
-    }, 2000)
+    }
+  }
+
+  function attachVisibilityListener(): void {
+    if (visibilityAttached || typeof document === 'undefined') return
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    visibilityAttached = true
+  }
+
+  function detachVisibilityListener(): void {
+    if (!visibilityAttached || typeof document === 'undefined') return
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+    visibilityAttached = false
+  }
+
+  function scheduleNext(delayMs: number): void {
+    clearTimer()
+    if (!polling || isDocumentHidden()) return
+    timer = setTimeout(() => {
+      timer = null
+      if (!polling || isDocumentHidden()) return
+      void refresh()
+    }, delayMs)
+  }
+
+  function refresh(): Promise<void> {
+    if (inFlight) return inFlight
+    clearTimer()
+    inFlight = (async () => {
+      try {
+        jobs.value = await listActiveKnowledgeJobs()
+        error.value = null
+        consecutiveErrors = 0
+        if (jobs.value.length === 0) {
+          stopPolling()
+        } else if (polling) {
+          scheduleNext(BASE_POLL_MS)
+        }
+      } catch (err) {
+        error.value = errorMessage(err)
+        consecutiveErrors += 1
+        if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+          stopPolling()
+        } else if (polling) {
+          const backoffMs = Math.min(
+            BASE_POLL_MS * 2 ** (consecutiveErrors - 1),
+            MAX_BACKOFF_MS,
+          )
+          scheduleNext(backoffMs)
+        }
+      } finally {
+        inFlight = null
+      }
+    })()
+    return inFlight
+  }
+
+  function stopPolling(): void {
+    polling = false
+    clearTimer()
+    detachVisibilityListener()
+  }
+
+  function startPolling(): void {
+    if (polling) return
+    polling = true
+    consecutiveErrors = 0
+    attachVisibilityListener()
+    if (!isDocumentHidden()) {
+      void refresh()
+    }
   }
 
   function stop(): void {
     stopPolling()
+    consecutiveErrors = 0
     jobs.value = []
     error.value = null
   }

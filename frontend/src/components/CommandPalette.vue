@@ -40,7 +40,15 @@ const skills = ref<Skill[]>([])
 const contentHits = ref<LibrarySearchItem[]>([])
 let contentSearchTimer: number | undefined
 
+function clearContentSearchTimer(): void {
+  if (contentSearchTimer !== undefined) {
+    window.clearTimeout(contentSearchTimer)
+    contentSearchTimer = undefined
+  }
+}
+
 function close(): void {
+  clearContentSearchTimer()
   emit('close')
 }
 
@@ -185,16 +193,17 @@ watch(filtered, () => {
 })
 
 watch(query, (val) => {
-  if (contentSearchTimer !== undefined) window.clearTimeout(contentSearchTimer)
+  clearContentSearchTimer()
   const trimmed = val.trim()
   if (trimmed.length < 2 || !props.open) {
     contentHits.value = []
     return
   }
   contentSearchTimer = window.setTimeout(async () => {
+    contentSearchTimer = undefined
     try {
       const res = await searchLibrary({ query: trimmed, limit: 5 })
-      if (query.value.trim() === trimmed) contentHits.value = res.items
+      if (props.open && query.value.trim() === trimmed) contentHits.value = res.items
     } catch {
       contentHits.value = []
     }
@@ -204,7 +213,10 @@ watch(query, (val) => {
 watch(
   () => props.open,
   async (open) => {
-    if (!open) return
+    if (!open) {
+      clearContentSearchTimer()
+      return
+    }
     query.value = ''
     activeIndex.value = 0
     void fetchIndex()
@@ -251,6 +263,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  clearContentSearchTimer()
   window.removeEventListener('keydown', onKeydown)
 })
 </script>
