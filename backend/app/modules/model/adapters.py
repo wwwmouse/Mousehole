@@ -73,6 +73,40 @@ def contains_tool_markup(text: str) -> bool:
     return any(marker in text for marker in _TOOL_MARKUP_MARKERS)
 
 
+def _normalize_ollama_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return a non-mutating copy of messages with Ollama-compatible dict tool arguments."""
+    normalized: list[dict[str, Any]] = []
+    for msg in messages:
+        if msg.get("role") != "assistant" or not isinstance(msg.get("tool_calls"), list):
+            normalized.append(dict(msg))
+            continue
+        new_tool_calls: list[Any] = []
+        for tc in msg["tool_calls"]:
+            if not isinstance(tc, dict):
+                new_tool_calls.append(tc)
+                continue
+            fn = tc.get("function")
+            if not isinstance(fn, dict):
+                new_tool_calls.append(dict(tc))
+                continue
+            args = fn.get("arguments")
+            if isinstance(args, dict):
+                normalized_args: dict[str, Any] = dict(args)
+            elif isinstance(args, str):
+                try:
+                    parsed = json.loads(args)
+                except (json.JSONDecodeError, TypeError):
+                    parsed = {}
+                normalized_args = parsed if isinstance(parsed, dict) else {}
+            else:
+                normalized_args = {}
+            new_tool_calls.append(
+                {**tc, "function": {**fn, "arguments": normalized_args}}
+            )
+        normalized.append({**msg, "tool_calls": new_tool_calls})
+    return normalized
+
+
 async def stream_openai(
     config: dict[str, Any],
     model: str,
@@ -179,7 +213,11 @@ async def stream_ollama(
         options["temperature"] = temperature
     if max_tokens is not None:
         options["num_predict"] = max_tokens
-    payload: dict[str, Any] = {"model": model, "messages": messages, "stream": True}
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": _normalize_ollama_messages(messages),
+        "stream": True,
+    }
     if tools:
         payload["tools"] = tools
     if options:
@@ -195,6 +233,7 @@ async def stream_ollama(
                     transient=response.status_code >= 500,
                     details={"provider": "ollama", "body": _snippet(body)},
                 )
+            tool_call_index = 0
             async for line in response.aiter_lines():
                 if not line.strip():
                     continue
@@ -209,18 +248,19 @@ async def stream_ollama(
                 text = message.get("content")
                 if text:
                     yield {"type": "delta", "text": text}
-                for idx, tc in enumerate(message.get("tool_calls") or []):
+                for tc in message.get("tool_calls") or []:
                     fn = tc.get("function") or {}
                     arguments = fn.get("arguments")
                     if arguments is not None and not isinstance(arguments, str):
                         arguments = json.dumps(arguments, ensure_ascii=False)
                     yield {
                         "type": "tool_call_delta",
-                        "index": idx,
-                        "id": tc.get("id") or f"call_{idx}",
+                        "index": tool_call_index,
+                        "id": tc.get("id") or f"call_{tool_call_index}",
                         "name": fn.get("name"),
                         "arguments": arguments,
                     }
+                    tool_call_index += 1
                 if event.get("done"):
                     yield {
                         "type": "finish",
@@ -341,7 +381,11 @@ async def complete_ollama(
         options["temperature"] = temperature
     if max_tokens is not None:
         options["num_predict"] = max_tokens
-    payload: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": _normalize_ollama_messages(messages),
+        "stream": False,
+    }
     if options:
         payload["options"] = options
     if tools:

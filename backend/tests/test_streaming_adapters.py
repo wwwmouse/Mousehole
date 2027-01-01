@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 from typing import Any
 
@@ -183,3 +184,231 @@ def test_stream_ollama_emits_thinking_content_dict_tools_and_usage(monkeypatch) 
         "type": "usage",
         "usage": {"prompt_tokens": 30, "completion_tokens": 14, "total_tokens": 44},
     }
+
+
+def test_stream_ollama_multi_chunk_tool_calls_use_monotonic_indices(monkeypatch) -> None:
+    ndjson_lines = [
+        json.dumps(
+            {
+                "message": {
+                    "tool_calls": [
+                        {
+                            "function": {
+                                "name": "read_task_file",
+                                "arguments": {"filename": "a.md"},
+                            }
+                        }
+                    ]
+                }
+            }
+        ),
+        json.dumps(
+            {
+                "message": {
+                    "tool_calls": [
+                        {
+                            "function": {
+                                "name": "save_artifact",
+                                "arguments": {"title": "Summary"},
+                            }
+                        }
+                    ]
+                }
+            }
+        ),
+        json.dumps({"done": True, "done_reason": "stop"}),
+    ]
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        body = ("\n".join(ndjson_lines) + "\n").encode("utf-8")
+        return httpx.Response(
+            200,
+            headers={"content-type": "application/x-ndjson"},
+            content=body,
+        )
+
+    _patch_mock_client(monkeypatch, _handler)
+    config = {"name": "ollama", "kind": "ollama", "base_url": "http://127.0.0.1:11434"}
+
+    events = _collect_events(
+        adapters.stream_ollama(config, "qwen3:8b", [{"role": "user", "content": "go"}])
+    )
+
+    tool_deltas = [ev for ev in events if ev["type"] == "tool_call_delta"]
+    assert tool_deltas == [
+        {
+            "type": "tool_call_delta",
+            "index": 0,
+            "id": "call_0",
+            "name": "read_task_file",
+            "arguments": json.dumps({"filename": "a.md"}, ensure_ascii=False),
+        },
+        {
+            "type": "tool_call_delta",
+            "index": 1,
+            "id": "call_1",
+            "name": "save_artifact",
+            "arguments": json.dumps({"title": "Summary"}, ensure_ascii=False),
+        },
+    ]
+
+
+def test_ollama_stream_and_complete_normalize_string_tool_arguments_without_mutating(
+    monkeypatch,
+) -> None:
+    captured_payloads: list[dict[str, Any]] = []
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content.decode("utf-8"))
+        captured_payloads.append(payload)
+        if payload.get("stream"):
+            body = (json.dumps({"message": {"content": "ok"}, "done": True}) + "\n").encode(
+                "utf-8"
+            )
+            return httpx.Response(
+                200,
+                headers={"content-type": "application/x-ndjson"},
+                content=body,
+            )
+        return httpx.Response(
+            200,
+            json={"message": {"content": "ok"}, "prompt_eval_count": 5, "eval_count": 3},
+        )
+
+    _patch_mock_client(monkeypatch, _handler)
+    config = {"name": "ollama", "kind": "ollama", "base_url": "http://127.0.0.1:11434"}
+    messages: list[dict[str, Any]] = [
+        {"role": "user", "content": "查一下资料"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "call_0",
+                    "type": "function",
+                    "function": {
+                        "name": "read_task_file",
+                        "arguments": '{"filename": "notes.md", "limit": 5}',
+                    },
+                },
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {
+                        "name": "bad_json_tool",
+                        "arguments": "{not-valid-json",
+                    },
+                },
+                {
+                    "id": "call_2",
+                    "type": "function",
+                    "function": {
+                        "name": "non_object_json_tool",
+                        "arguments": '["not", "a", "dict"]',
+                    },
+                },
+                {
+                    "id": "call_3",
+                    "type": "function",
+                    "function": {
+                        "name": "already_dict_tool",
+                        "arguments": {"existing": True},
+                    },
+                },
+                {
+                    "id": "call_4",
+                    "type": "function",
+                    "function": {
+                        "name": "none_args_tool",
+                        "arguments": None,
+                    },
+                },
+            ],
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": '{"ok": true}',
+        },
+    ]
+    original_snapshot = copy.deepcopy(messages)
+
+    stream_events = _collect_events(adapters.stream_ollama(config, "qwen3:8b", messages))
+    complete_result = asyncio.run(adapters.complete_ollama(config, "qwen3:8b", messages))
+
+    assert any(ev == {"type": "delta", "text": "ok"} for ev in stream_events)
+    assert complete_result["content"] == "ok"
+    assert len(captured_payloads) == 2
+
+    for payload in captured_payloads:
+        sent_messages = payload["messages"]
+        assert sent_messages[0] == {"role": "user", "content": "查一下资料"}
+        assert sent_messages[2] == {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": '{"ok": true}',
+        }
+        sent_tool_calls = sent_messages[1]["tool_calls"]
+        assert [tc["id"] for tc in sent_tool_calls] == [
+            "call_0",
+            "call_1",
+            "call_2",
+            "call_3",
+            "call_4",
+        ]
+        assert sent_tool_calls[0]["function"]["arguments"] == {
+            "filename": "notes.md",
+            "limit": 5,
+        }
+        assert sent_tool_calls[1]["function"]["arguments"] == {}
+        assert sent_tool_calls[2]["function"]["arguments"] == {}
+        assert sent_tool_calls[3]["function"]["arguments"] == {"existing": True}
+        assert sent_tool_calls[4]["function"]["arguments"] == {}
+
+    assert messages == original_snapshot
+
+
+def test_complete_openai_preserves_string_tool_arguments(monkeypatch) -> None:
+    captured_payloads: list[dict[str, Any]] = []
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        captured_payloads.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "done"}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 4, "total_tokens": 14},
+            },
+        )
+
+    _patch_mock_client(monkeypatch, _handler)
+    config = {
+        "name": "deepseek",
+        "kind": "openai",
+        "base_url": "https://api.example.com/v1",
+        "api_key": "sk-test-12345678",
+    }
+    raw_args = '{"filename": "notes.md"}'
+    messages = [
+        {"role": "user", "content": "查一下"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "call_0",
+                    "type": "function",
+                    "function": {"name": "read_task_file", "arguments": raw_args},
+                }
+            ],
+        },
+        {"role": "tool", "tool_call_id": "call_0", "content": "ok"},
+    ]
+
+    result = asyncio.run(adapters.complete_openai(config, "deepseek-chat", messages))
+
+    assert result["content"] == "done"
+    assert len(captured_payloads) == 1
+    sent_args = captured_payloads[0]["messages"][1]["tool_calls"][0]["function"]["arguments"]
+    assert isinstance(sent_args, str)
+    assert sent_args == raw_args
