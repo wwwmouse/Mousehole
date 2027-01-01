@@ -1,8 +1,8 @@
 # DATA_MODEL.md — mousehole 数据模型
 
-**文档版本：** v0.9.3（零数据库迁移；数据模型与 v0.9.2 一致：移除 Execution 表与 `artifacts.source_execution_id`，新增 `artifacts.citations`）
+**文档版本：** v1.0.0（Alembic head `w3x4y5z6a7b8`：为 `index_jobs` / `ocr_jobs` 增加活动任务部分唯一索引，并同步整项目导出与内置 Skill 升级）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-27
+**最后更新：** 2027-01-01
 **定位：** 核心实体、关系、不变量、删除规则与迁移策略。**字段级定义以 `backend/app/modules/*/models.py` 和 `backend/alembic/versions/` 为准**，本文不复制完整字段表。  
 **相关文档：** `ARCHITECTURE.md`（模块与流程）、`ROADMAP.md`（阶段规划）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）。
 
@@ -115,7 +115,7 @@ erDiagram
 - 全局 Skill Library；名称唯一；描述/指令/System Prompt 可选。
 - SkillFile 通过相对路径保存文件夹结构；File 仍只存一份。
 - Task 当前按消息引用 Skill（支持选中 Skill 后一键切换工作模式发送），单次调用的 Skill 摘要记录于 `Message.metadata`；`task_skills` 表保留给未来长期绑定（当前 UI 未启用）。
-- 内置 Skill 由启动时 seed：多文档分析、内容摘要、流程沉淀；缺失时补种，不覆盖用户修改。
+- 内置 Skill 由启动时幂等补种（共 7 个：`流程沉淀`、`文档协同撰写`、`结构化汇报与通告`、`长文精华提炼`、`学术论文精读`、`多方案对比评估`、`会议纪要与行动项`）；缺失时补种、不覆盖用户修改，并自动退场未挂载附件的早期 MVP 占位副本。
 
 ### 4.6 删除规则
 
@@ -262,7 +262,7 @@ erDiagram
 
 ## 7. 事实源与工程约定
 
-- **字段/约束事实源**：`backend/app/modules/*/models.py`；**变更事实源**：`backend/alembic/versions/`（当前 head `v2w3x4y5z6a7`）。
+- **字段/约束事实源**：`backend/app/modules/*/models.py`；**变更事实源**：`backend/alembic/versions/`（当前 head `w3x4y5z6a7b8`）。
 - 本文只维护：实体关系、业务不变量、删除规则、迁移策略、当前阶段实装变更。
 
 ---
@@ -324,7 +324,8 @@ erDiagram
 - `s9t0u1v2w3x4_knowledge_chunks.py`：file_chunks 结构列 + index_jobs 队列/阶段列（down_revision `r8s9t0u1v2w3`）；
 - `t0u1v2w3x4y5_file_profiles.py`：曾新增 file_profiles（已被下一迁移移除，保留历史）；
 - `u1v2w3x4y5z6_drop_file_profiles.py`：删除 file_profiles，并把 index_jobs 阶段约束收敛为不含 `tag`（down_revision `t0u1v2w3x4y5`）；
-- `v2w3x4y5z6a7_v092_drop_execution_add_artifact_citations.py`：`artifacts` 新增可空 `citations` JSON/JSONB 快照、归一化历史 `source_type='execution' → 'chat'`、移除 `artifacts.source_execution_id` 及 `execution_file_snapshots` / `execution_steps` / `executions` 三表（当前 head，down_revision `u1v2w3x4y5z6`）；
+- `v2w3x4y5z6a7_v092_drop_execution_add_artifact_citations.py`：`artifacts` 新增可空 `citations` JSON/JSONB 快照、归一化历史 `source_type='execution' → 'chat'`、移除 `artifacts.source_execution_id` 及 `execution_file_snapshots` / `execution_steps` / `executions` 三表（down_revision `u1v2w3x4y5z6`）；
+- `w3x4y5z6a7b8_v094_active_job_unique_indexes.py`：为 `index_jobs(file_id)` 与 `ocr_jobs(file_id)` 新增 `WHERE status IN ('pending', 'running')` 部分唯一索引（`uq_index_jobs_active_file` / `uq_ocr_jobs_active_file`），从数据库层根治同文件并发入队撞车（当前 head，down_revision `v2w3x4y5z6a7`）；
 - 均提供可逆 downgrade，由 `tests/test_postgres_migrations.py` 在 PostgreSQL 实库覆盖迁移链与约束。
 
 ### 8.5 生命周期不变量

@@ -1,7 +1,49 @@
 # CHANGELOG
 
-> 本文件记录每个版本的用户可见变更。版本号以 [docs/ROADMAP.md](ROADMAP.md) 的版本表为准；v1.0.0 前不打 Git tag。
+> 本文件记录每个版本的用户可见变更。版本号以 [docs/ROADMAP.md](ROADMAP.md) 的版本表为准；自 `v1.0.0` 起正式打 Git tag。
 > 格式参考 Keep a Changelog；每个阶段的完整规格见 [docs/archive/phase-N/](archive/)。
+
+## [1.0.0] - 2027-01-01
+
+> **首个正式版本（Alembic head `w3x4y5z6a7b8`）**：完成全栈安全与并发硬化、修复 RAG 与临时/未索引附件混用静默丢弃、实装整项目 `.zip` 便携导出（反数据锁定）、升级 7 个高星开源范式内置 Skill，并补齐纯云/混合/全本地部署指南、历史 Token 软预算裁剪与 Docker 非 root `setpriv` 降权健康检查。
+
+### Added
+
+- **整项目便携导出（`.zip`，反数据锁定）**：
+  - 新增 [`backend/app/modules/project/exporter.py`](../backend/app/modules/project/exporter.py) 与 `GET /api/v1/projects/{project_id}/export`（`application/zip`、`attachment`、`X-Content-Type-Options: nosniff`、`Cache-Control: no-store`）；
+  - 导出包包含 `manifest.json`（Schema 1.0，`secrets_included: false`）、`README.md`、`files/`（项目关联与任务额外引用的原文件，防路径穿越与重名去重；缺失底层文件显式记录 `missing_blob` 与 `warnings`）、`tasks/<NN>-<任务名>/conversation.md`（排除系统提示与密钥）、`tasks/<NN>-<任务名>/artifacts/<系列>/v<N>.md`（全部历史版本 + 引用快照）与 `citations/index.json`；
+  - 前端 `ProjectDetailView.vue` 新增「导出项目 (.zip)」按钮与 180s 超时流式下载封装。
+- **内置 Skill 库升级（7 个高质量中文工作流）**：
+  - 在 `skill/registry.py` 与 `skill/service.py` 新增 6 个源自高星开源项目（`anthropics/skills` Apache-2.0、`danielmiessler/fabric` MIT）并深度适配 mousehole `[S#]` 引用与 `save_artifact` 闭环的内置 Skill：`文档协同撰写`、`结构化汇报与通告`、`长文精华提炼`、`学术论文精读`、`多方案对比评估`、`会议纪要与行动项`（连同原有 `流程沉淀` 共 7 个），并在启动时自动安全退场早期未挂载附件的 2 个简陋 MVP 占位 Skill（`多文档分析`、`内容摘要`）。
+- **活动任务部分唯一索引迁移（`w3x4y5z6a7b8`）**：
+  - 新增可逆 Alembic 迁移 `w3x4y5z6a7b8_v094_active_job_unique_indexes.py`，为 `index_jobs(file_id)` 与 `ocr_jobs(file_id)` 建立 `WHERE status IN ('pending', 'running')` 部分唯一索引（`uq_index_jobs_active_file` / `uq_ocr_jobs_active_file`），从数据库底层防止同文件并发入队撞车。
+- **首次上手体验与文档补全**：
+  - `ChatPanel.vue` 无模型提示条补充一键「前往设置」链接；`README.md` 补充「纯云端 / 混合 / 全本地配置对照表 + 3 分钟首次使用路径 + FAQ 5 问」。
+- **新增回归测试**：后端新增 `test_v094_hardening.py`（19 项）、`test_project_export.py`（3 项）及 `test_chat_context.py` 混合附件 4 项；前端新增 `apiClient.spec.ts`、`useTaskWorkspace.spec.ts`、`knowledgeStore.spec.ts`、`directives.spec.ts`、`projectExport.spec.ts`、`ModalAndTabs.spec.ts`、`ActivityCenter.spec.ts`。
+
+### Changed
+
+- **全栈安全与并发硬化**：
+  - **后端**：`GET /files/{id}/raw` 强制 `X-Content-Type-Options: nosniff` + `CSP: default-src 'none'; sandbox` 且 HTML/SVG 强制 `attachment`（阻断 Stored XSS → 本地 MCP RCE）；`url_importer.py` 补全 `not ip.is_global` + IPv6 映射解包 + IP Pinning 防 DNS Rebinding + 30s 总耗时上限；`chat_prompts.py` 用 `<document_context>` 隔离不可信文档并声明非指令边界；MCP `stdio` / HTTP 响应统一 4 MiB 上限并支持对话中途策略实时复查；`rag/queue.py` 租约续约/切阶段改为原子条件 `UPDATE ... WHERE id=:id AND status='running' AND locked_by=:worker_id`；`chat_turn.py` 补齐历史消息 Token 软预算裁剪（保留至少最近 2 条）与早断连审批清理（`aclosing` / `try-finally`）；`main.py` 收窄 `ConnectionError` 处理并补兜底 500 JSON envelope；SQLite 单测开启 `PRAGMA foreign_keys=ON`。
+  - **前端**：`markdown.ts` 禁外链 `<img>` 自动请求、KaTeX 增 `maxSize/maxExpand` 限制并隔离多消息脚注 ID；`nginx.conf` 补全 CSP 与安全响应头；`useChatStream.ts` / `ChatPanel.vue` 修复切页未中止 SSE 并加路由离开守卫；`sse.ts` / `api/chat.ts` 兼容 `\r\n` 分帧与空闲超时；`api/client.ts` 超时覆盖响应体读取并拦非 JSON 200；`useTaskWorkspace` / `useFilePreview` / `stores/knowledge` 修复竞态、重置默认模型与轮询退避；`main.ts` 移除全局 `katex.min.css` 首屏预加载（立省 ~292 KB）；`Modal.vue` 迁移至 `reka-ui` `Dialog`；`contract.check.ts` 升级为 67 个 DTO 递归结构类型校验；清理 `ChatMessageList.vue` 残留旧文案及开发页 `public/cleanup.html`。
+  - **部署与运维**：拆分 `backend/requirements-dev.txt`；`backend/Dockerfile` 改为启动修复挂载卷权限后以 `setpriv` 立即降权至非 root `appuser`（UID 1000）运行并内置 `HEALTHCHECK`；`docker-compose.yml` 令前端等待后端 `service_healthy`；`backup.*` / `restore.*` 支持安全读取 `.env` 并对齐清理行为。
+- **版本号统一升级至 `1.0.0`**：同步 `VERSION`、`backend/app/core/version.py`、`frontend/package.json`、`frontend/package-lock.json`、OpenAPI 契约（`openapi.json` / `openapi.generated.ts`）与全套 living 文档。
+
+### Fixed
+
+- 修复配置任意 MCP 连接器后 `GET /api/v1/health/diagnostics` 对 Pydantic `McpServerRead` 调用 `.get("enabled")` 导致的必现 500 崩溃。
+- 修复在设置页热切换 Embedding 模型后入库切片仍写入静态 `.env` 模型名导致的向量检索永久降级，以及无 API Key 本地自定义模型（LM Studio / vLLM）聊天报 `ProviderNotConfiguredError`。
+- 修复全局资料库快查（`POST /api/v1/rag/search`）未过滤软删除、Task 临时与 Project 私有文件的数据隔离问题。
+- 修复已索引文档（≥20 切片）与新上传临时附件 / Skill 附件 / 未索引文件混用时，RAG 分支静默丢弃未索引附件的问题（改为按剩余预算续编 `[S#]` 补充注入并对超大/失败文件显式降级提示）。
+
+### Verification
+
+- 版本与 OpenAPI 契约：`scripts/check_version.py` → `OK: 版本号一致 (1.0.0)`；`scripts/export_openapi.py --check` → `OK: OpenAPI Schema 一致`；`frontend npm run api:check` → `OK: openapi.generated.ts 与 openapi.json 一致`。
+- 后端 SQLite（`PRAGMA foreign_keys=ON`）：`333 passed, 51 deselected (26.98s)`。
+- 后端 PostgreSQL 16 实库：`51 passed, 333 deselected (6.57s)`（含 `w3x4y5z6a7b8` 部分唯一索引存在性、升降级往返与零 schema drift 校验）。
+- 前端：`vue-tsc --noEmit`（含 67 个 DTO 结构化契约校验）0 错误；`vitest run` `26/26 files, 180 passed (2.24s)`；`vite build` 通过（`dist/index.html` 0 个 `vendor-katex` 预加载）。
+- Playwright E2E：Mock E2E（`core-flow.spec.ts`）`3 passed`；真实后端全栈冒烟 E2E（`scripts/run_fullstack_e2e.py`）`1 passed`。
+- Docker 冷启动实测：`docker compose up -d --build` 全量重建通过，`mousehole-backend` 健康检查进入 `healthy` 且 PID 1 运行于非 root `Uid=1000 / Gid=1000`；`http://localhost:8090/` 返回 `200`（带 `CSP` 与 `X-Content-Type-Options: nosniff`），`http://localhost:8090/api/v1/health` 与 `http://127.0.0.1:8000/api/v1/health` 均返回 `{"status": "ok", "app": "mousehole", "version": "1.0.0", "database": "ok"}`。
 
 ## [0.9.3] - 2026-12-24
 

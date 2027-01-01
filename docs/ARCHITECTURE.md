@@ -1,8 +1,8 @@
 # ARCHITECTURE.md — mousehole 系统架构
 
-**文档版本：** v0.9.3（前端工程硬化、Atelier 精致度升级与专业渲染内核）
+**文档版本：** v1.0.0（正式版发布：安全并发硬化、整项目便携导出与内置 Skill 升级）
 **状态：** living（长期维护）  
-**最后更新：** 2026-12-30
+**最后更新：** 2027-01-01
 **定位：** 当前系统的整体结构、仓库职责、四层技术边界与模块衔接方式。字段级细节以代码与迁移为准。  
 **相关文档：** `ROADMAP.md`（阶段规划）、`DATA_MODEL.md`（数据不变量）、`adr/`（决策记录）、`CHANGELOG.md`（版本变更）、`AGENTS.md`（工程约束）。
 
@@ -139,7 +139,7 @@ backend/app/api/v1/
 ├── settings.py      Embedding / OCR 运行时热配置（GET/PUT /settings/services）
 ├── tasks.py         Task CRUD
 ├── task_files.py    Task 可用文件
-├── projects.py      Project / 项目文件
+├── projects.py      Project / 项目文件 / 整项目便携导出（GET /projects/{id}/export）
 ├── artifacts.py     成果系列/版本/消息转存（from-message）/画布改写与切换/导出（DOCX/MD）/全局只读索引（GET /api/v1/artifacts）
 ├── rag.py           知识库任务 / 全局资料库快查（POST /rag/search）/ 切片治理 / 单切片位置查询（GET /files/{id}/chunks/{chunk_id}）
 └── supporting       skills / providers（含自定义 CRUD）/ models（含 default）/ stats / health（含 /health/diagnostics）
@@ -159,7 +159,7 @@ backend/app/modules/
 ├── rag/             知识库流水线（markdown_blocks/structure_chunker/queue/worker/
 │                    service/chunk_service/embeddings/retriever/reranker/context）
 ├── artifact/        成果系列/版本/局部改写与 DOCX 导出（service/docx_exporter）
-└── supporting       task / project / skill / workspace / stats
+└── supporting       task / project（含 exporter.py 整项目 .zip 导出）/ skill / workspace / stats
 ```
 
 > 应用版本号由 `backend/app/core/version.py` 统一读取根级 `VERSION` 文件。只给核心模块加注释；内部文件不逐行解释。`models.py` / `repository.py` / `schemas.py` 分别负责表结构、数据库查询、API DTO，跨模块优先调用 `service.py`。
@@ -357,10 +357,10 @@ flowchart TD
 ```
 
 - 对话模式无工具；工作模式工具由模型决定，且输入框支持选中 Skill 后一键切换工作模式发送；模型调用 `save_artifact` 或用户点击助手消息「存为成果」时，自动把本轮服务端已校验的 `citations` 快照一并写入 `artifacts.citations`。
-- 历史只取 `context_start_sequence` 之后、最近 `CHAT_HISTORY_LIMIT` 条。
+- 历史只取 `context_start_sequence` 之后、最近 `CHAT_HISTORY_LIMIT` 条，并叠加基于剩余上下文窗口的 Token 软预算裁剪（始终至少保留最近 2 条消息）。
 - 工具失败显式回传，不伪装成功。
 - 自动文件上下文与工具读取是两条路径：前者由 `conversation/chat_context.py` 处理，后者由模型主动调用 `read_task_file`。
-- 长文档优先 RAG（已索引块 ≥ `rag_min_chunks`）；全部已索引但切片数较少的小文档按原文顺序注入全量 `[S#]` 切片（`full_chunks`）；含未索引文件时回退全文，不能把两者混成一条无预算的全文拼接。
+- 长文档优先 RAG（已索引块 ≥ `rag_min_chunks`）；若同轮还混用了尚未建切片的临时附件、Skill 资料或未索引文件，系统在剩余预算内按 `temporary → skill_asset → 其他未索引文件` 优先级续编 `[S#]` 补充注入上下文，对超大/解析失败/超预算文件显式提示降级，绝不静默丢弃；全部已索引但切片数较少的小文档按原文顺序注入全量 `[S#]` 切片（`full_chunks`）；含未索引文件且未触发 RAG 时回退全文。
 - RAG 与全量切片路径只允许引用本轮片段编号 `[S#]`，全文路径兼容 `[文件名 p.N]`；服务端校验后才写入 `metadata.citations`。
 - 前端点击引用时提取对应回答原句固定展示于预览顶部，在「文件内容」自动高亮目标段落或表格行并内部平滑滚动；切至「切片治理」则按切片 `position` 跨页直达。
 - `citation_status` 为 `missing/partial` 时前端显示“未找到可核验引用/部分引用无法核验”，不把无依据回答伪装成有来源。
@@ -518,7 +518,7 @@ api/v1
 
 - 工具只访问当前 Task 的可用文件/成果，以及用户在「工具库」中显式启用的外部 MCP 工具。
 - 无 Shell、无任意文件系统、无未经人工确认的外部写；外部 MCP 工具仅本机非开放网络（`openWorldHint != true`）、显式 `readOnlyHint=true` 且非破坏性的默认直通，开放网络、远程 HTTP 服务、写操作与未标注工具默认走对话内嵌人工审批卡片（`ApprovalManager`），防止文档 Prompt Injection 借直通工具外发数据。
-- URL 网页抓取仅允许 `http/https` 并严格校验解析 IP，禁止访问私网、回环、链路本地及保留网段（SSRF 防护）；MCP Streamable HTTP 允许个人本地 `localhost` / `127.0.0.1` / `host.docker.internal`，模型无权修改连接器配置；MCP `stdio` 子进程仅透传最小系统环境变量白名单与用户显式 `env`，绝不透传后端密钥，且后台并发排空 `stderr` 防死锁；`ApprovalManager` 通过事件循环线程安全唤醒机制隔离同步 HTTP 线程与异步 SSE 流。
+- URL 网页抓取仅允许 `http/https` 并严格校验解析 IP（含 `not ip.is_global` 与 IPv6 映射解包，拦截 `100.64.0.0/10` 等保留/内网段），请求层锁定已校验 IP（IP Pinning + HTTPS SNI）防 DNS Rebinding 并强制总耗时上限；文件原始预览接口（`GET /files/{id}/raw`）统一输出 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: default-src 'none'; sandbox`，仅允许 PDF/纯文本 `inline`，HTML/SVG 强制 `attachment`；前端 Nginx 统一输出 CSP/安全响应头，Markdown 渲染禁用外链 `<img>` 自动请求，文档上下文以 `<document_context>` 隔离并声明非指令边界；MCP Streamable HTTP 允许个人本地 `localhost` / `127.0.0.1` / `host.docker.internal`，模型无权修改连接器配置，且 `stdio` / HTTP 响应均受 4 MiB 上限保护，对话中途实时复查策略降级；MCP `stdio` 子进程仅透传最小系统环境变量白名单与用户显式 `env`，绝不透传后端密钥，且后台并发排空 `stderr` 防死锁；`ApprovalManager` 通过事件循环线程安全唤醒机制与 `aclosing`/`try-finally` 清理隔离同步 HTTP 线程与异步 SSE 流；Docker 后端容器启动后立刻以 `setpriv` 降权至非 root `appuser`（UID 1000）运行。
 - API Key、全局 `default_model` 存本地 `data/provider_config.json`，Embedding/OCR 运行时热配置存本地 `data/runtime_services.json`，MCP 连接器配置与凭证存本地 `data/mcp_config.json`；密钥文件采用加锁唯一临时文件原子写入并在 POSIX 下执行 `chmod 0600`（启动时亦巡检收紧既有文件权限），设置界面明示本地明文存储边界；接口仅返回掩码，日志脱敏 Key/Token/Secret 且不写全文/Prompt；模型下拉自动过滤 embedding / rerank / vision-only 等非对话模型。
 - 单用户本地部署；无登录/权限系统；默认仅绑定回环地址，检测到非回环绑定或非本机 `CORS_ORIGINS` 时在启动日志输出显式安全警告。
 

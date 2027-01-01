@@ -13,7 +13,7 @@ describe('DiagnosticsSection', () => {
       props: {
         running: false,
         diagnostics: {
-          version: '0.9.3',
+          version: '1.0.0',
           overall: 'warning',
           checks: [
             { key: 'db', label: '数据库', status: 'ok', latency_ms: 4, message: 'PostgreSQL 正常' },

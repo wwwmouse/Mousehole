@@ -1,7 +1,7 @@
 # ROADMAP.md — mousehole 演进路线
 
-**文档版本：** v0.9.3（前端工程硬化、Atelier 精致度升级与专业渲染内核）
-**状态：** v0.9.3 已落地（零 DB 迁移，Alembic head 保持 `v2w3x4y5z6a7`）；补齐 OpenAPI 类型契约自动生成与 CI 防漂移门禁、`reka-ui` 无头原语与全站原生 `<select>` 清零、`markdown-it` + KaTeX + 按需 `highlight.js` 出版级渲染内核、4 个逻辑超载 SFC 定向拆解，以及真实后端联调全栈 Playwright E2E 入 CI
+**文档版本：** v1.0.0（正式版发布：安全并发硬化、整项目便携导出与内置 Skill 升级）
+**状态：** v1.0.0 已落地（Alembic head `w3x4y5z6a7b8`）；完成全栈安全与并发硬化（文件预览沙盒防 XSS→RCE、Markdown 外链图片拦截与 Nginx CSP、SSRF `is_global` + DNS Pinning、队列原子租约更新与部分唯一索引、SSE 中止与异步竞态治理、KaTeX 按需加载与 `reka-ui` Modal 迁移、Docker 非 root `setpriv` 降权与健康检查）、修复 RAG 与临时/未索引附件混用静默丢弃、实装整项目 `.zip` 便携导出（反数据锁定）、升级 7 个高星开源范式内置 Skill，并补齐纯云/混合/本地配置指南与历史 Token 软预算裁剪
 **定位：** 只写「接下来做什么」与「已交付阶段的一句话结果」。完整阶段规格见 `docs/archive/phase-N/`，决策理由见 `docs/adr/`，每版变更见 `docs/CHANGELOG.md`。
 
 ---
@@ -44,8 +44,8 @@ mousehole 是面向个人的轻量 **Local-first 资料查询与文档交付工�
 | `v0.9.1` | Phase 10 后续补丁 | OCR 稳健性、连接池与 RAG 评测基线 | 默认 `qwen3-vl:4b-instruct` 非思考模型与思考耗尽诊断、`OCR_ENABLED` 开关、`?reparse=true` 与前端重解析单主按钮、`EmbeddingClient` 进程级连接池复用、通用双层 RAG 评测脚本与 40 题跨文档压测验证（零 DB 迁移） | `d985b34` | 已完成 |
 | `v0.9.2` | 定位收口与架构减法 | 单轨化至 Chat、交付闭环、轻量化热配置与全局快查 | ADR-0022 取代 ADR-0017/0002；移除 Execution 与 Scheduler（迁移 `v2w3x4y5z6a7`）；`artifacts.citations` + 消息转存 + 零新增依赖 DOCX / `@media print` PDF；自定义 OpenAI 兼容 Provider + Embedding（Ollama/OpenAI 双协议）/ OCR 热配置 + 一键诊断 + `backup.sh`/`restore.sh`；Library/Ctrl+K 全局内容快查 + PDF 跨页 `heading_path` + 多跳配额；拆解 3 个巨型 SFC + 根级 `VERSION` 校验 + Playwright Mock E2E 入 CI | `93a500a` | 已完成 |
 | `v0.9.3` | 前端工程硬化 | OpenAPI 契约、Atelier 原语、渲染内核与全栈 E2E | `export_openapi.py` + `openapi-typescript` + `contract.check.ts` 入 CI；`reka-ui` 无头原语（`UiSelect/UiTooltip/UiPopover/UiSkeleton`）并替换全站原生 `<select>`；`markdown-it` + KaTeX + 按需 `highlight.js` + 任务清单/脚注/含括号 URL + DOCX 兼容；定向拆解 `SettingsView`/`FilePreviewModal`/`TaskView`/`LibraryView`；真实后端联调全栈 Playwright E2E 入 CI（零 DB 迁移） | `c390934` | 已完成 |
-| `v0.10.0` | 后续候选 | 原生多模型适配器与体验精进 | 轻量原生 Anthropic / Gemini 流式适配器（零新 SDK + 离线夹具） | — | 候选 |
-| `v1.0.0` | 正式版收口 | 便携导出与文档收口 | 整项目便携导出（反数据锁定）、自 v1.0.0 起正式打 Git tag | — | 候选 |
+| `v1.0.0` | 正式版收口 | 安全并发硬化、整项目便携导出、内置 Skill 升级与正式发版 | 全栈 P0/P1 安全与并发硬化（`/files/raw` 沙盒头、Markdown 禁外链图与 Nginx CSP、SSRF IP Pinning、队列原子租约 + 部分唯一索引迁移 `w3x4y5z6a7b8`、SSE 中止与异步竞态治理、KaTeX 按需加载、结构化 67 DTO 契约校验、Docker `setpriv` 非 root 降权）；修复 RAG 与临时/未索引附件混用静默丢弃及历史 Token 软预算裁剪；整项目 `.zip` 便携导出（原文件 + 对话 + 成果全版本 + 引用索引）；7 个高质量内置 Skill；无模型跳转设置与纯云/混合/本地配置指南 | 待打 `v1.0.0` tag | 已完成 |
+| `v1.1.0` | 后续候选 | 原生多模型适配器与体验精进 | 轻量原生 Anthropic / Gemini 流式适配器（零新 SDK + 离线夹具） | — | 候选 |
 
 > v0.5.1（Phase 7 补丁）、v0.6.1（Phase 8 补丁）、v0.8.1 / v0.8.2（Phase 10 补丁）与 v0.9.1（Phase 10 后续补丁）分别沿用对应阶段主题；补丁明细见 [CHANGELOG](CHANGELOG.md)。
 
@@ -72,7 +72,6 @@ mousehole 是面向个人的轻量 **Local-first 资料查询与文档交付工�
 > 明确非目标：不演进为自主编写/修改本地代码的 Coding Agent，也不建设可视化拖拽 DAG 工作流编排器。
 
 - **原生多模型适配器（候选）**：基于现有 `httpx` 增加轻量原生 Anthropic / Gemini 流式适配器（统一输出既有流式事件契约，零新 SDK，配齐离线夹具测试）。
-- **整项目便携导出（候选）**：导出原文件 + 全部 Artifact 版本 + 引用索引，降低数据锁定风险。
 - **向量规模红线**：坚持 PostgreSQL JSON 向量 + `math.sumprod`；单库切片超过 **20,000 条** 或检索端到端 **P95 > 800ms** 时再评估引入 `pgvector`。
 
 候选阶段不承诺固定排期；正式开工前按阶段补充“问题 / 手段 / 结果”三节与对应 ADR。

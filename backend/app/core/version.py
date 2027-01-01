@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-FALLBACK_VERSION = "0.9.3"
+FALLBACK_VERSION = "1.0.0"
 
 
 def read_app_version() -> str:
