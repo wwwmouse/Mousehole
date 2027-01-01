@@ -1,4 +1,4 @@
-import { request } from './client'
+import { ApiError, apiUrl, normaliseError, request } from './client'
 import type {
   Artifact,
   ArtifactIndexItem,
@@ -120,7 +120,7 @@ export function uploadProjectFile(
   form.append('file', file)
   return request<ProjectFile>(
     `/projects/${encodeURIComponent(projectId)}/files/upload`,
-    { method: 'POST', form },
+    { method: 'POST', form, timeoutMs: 180_000 },
   )
 }
 
@@ -129,6 +129,105 @@ export function removeProjectFile(projectId: string, fileId: string): Promise<vo
     `/projects/${encodeURIComponent(projectId)}/files/${encodeURIComponent(fileId)}`,
     { method: 'DELETE' },
   )
+}
+
+export function projectExportUrl(projectId: string): string {
+  return apiUrl(`/projects/${encodeURIComponent(projectId)}/export`)
+}
+
+function parseContentDispositionFilename(
+  header: string | null | undefined,
+  fallback = 'project-export.zip',
+): string {
+  if (!header) return fallback
+  const utf8Match = header.match(/filename\*\s*=\s*UTF-8'[^']*'([^;\r\n]+)/i)
+  if (utf8Match?.[1]) {
+    const raw = utf8Match[1].trim().replace(/^["']|["']$/g, '')
+    try {
+      const decoded = decodeURIComponent(raw).trim()
+      if (decoded) return decoded
+    } catch {
+      if (raw) return raw
+    }
+  }
+  const quotedMatch = header.match(/filename\s*=\s*"([^"\r\n]+)"/i)
+  if (quotedMatch?.[1]?.trim()) return quotedMatch[1].trim()
+  const plainMatch = header.match(/filename\s*=\s*([^;\r\n]+)/i)
+  if (plainMatch?.[1]?.trim()) return plainMatch[1].trim()
+  return fallback
+}
+
+export async function exportProjectArchive(
+  projectId: string,
+  options?: { signal?: AbortSignal; timeoutMs?: number },
+): Promise<{ blob: Blob; filename: string }> {
+  const timeoutMs = options?.timeoutMs ?? 180_000
+  const externalSignal = options?.signal
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+
+  const onExternalAbort = () => controller.abort()
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort()
+    else externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+
+  let response: Response
+  let errorText = ''
+  let blob: Blob | null = null
+  try {
+    response = await fetch(projectExportUrl(projectId), {
+      method: 'GET',
+      signal: controller.signal,
+    })
+    if (!response.ok) {
+      errorText = await response.text()
+    } else {
+      blob = await response.blob()
+    }
+  } catch {
+    if (timedOut) {
+      throw new ApiError('项目导出超时，请稍后重试', { code: 'timeout', status: 0 })
+    }
+    if (externalSignal?.aborted) {
+      throw new ApiError('请求已取消', { code: 'aborted', status: 0 })
+    }
+    throw new ApiError('无法连接到服务器，请确认后端服务已启动', {
+      code: 'network_error',
+      status: 0,
+    })
+  } finally {
+    clearTimeout(timer)
+    if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort)
+  }
+
+  if (!response.ok) {
+    let payload: unknown
+    if (errorText) {
+      try {
+        payload = JSON.parse(errorText)
+      } catch {
+        payload = errorText
+      }
+    }
+    const info = normaliseError(response.status, payload)
+    throw new ApiError(info.message, {
+      code: info.code,
+      status: response.status,
+      details: info.details,
+    })
+  }
+
+  const disposition = response.headers?.get?.('Content-Disposition') ?? null
+  const filename = parseContentDispositionFilename(disposition, 'project-export.zip')
+  return {
+    blob: blob ?? new Blob([], { type: 'application/zip' }),
+    filename,
+  }
 }
 
 /* ------------------------------------ task ----------------------------------- */
@@ -356,7 +455,7 @@ export function rewriteArtifactSelection(
 ): Promise<ArtifactRewriteResult> {
   return request<ArtifactRewriteResult>(
     `/artifacts/${encodeURIComponent(artifactId)}/rewrite`,
-    { method: 'POST', json: payload },
+    { method: 'POST', json: payload, timeoutMs: 120_000 },
   )
 }
 
@@ -512,6 +611,7 @@ export function updateProvider(name: string, payload: ProviderUpdate): Promise<P
 export function testProvider(name: string): Promise<ProviderTestResult> {
   return request<ProviderTestResult>(`/providers/${encodeURIComponent(name)}/test`, {
     method: 'POST',
+    timeoutMs: 120_000,
   })
 }
 
@@ -546,7 +646,7 @@ export function getFile(id: string): Promise<FileDetail> {
 export function uploadFile(file: File): Promise<FileItem> {
   const form = new FormData()
   form.append('file', file)
-  return request<FileItem>('/files', { method: 'POST', form })
+  return request<FileItem>('/files', { method: 'POST', form, timeoutMs: 180_000 })
 }
 
 export function importUrlFile(payload: {
@@ -558,6 +658,7 @@ export function importUrlFile(payload: {
   return request<FileItem>('/files/import-url', {
     method: 'POST',
     json: payload,
+    timeoutMs: 120_000,
   })
 }
 
@@ -569,7 +670,7 @@ export function uploadTaskTemporaryFile(
   form.append('file', file)
   return request<FileItem>(
     `/tasks/${encodeURIComponent(taskId)}/files/upload`,
-    { method: 'POST', form },
+    { method: 'POST', form, timeoutMs: 180_000 },
   )
 }
 
@@ -623,6 +724,7 @@ export function deleteMcpServer(serverId: string): Promise<void> {
 export function testMcpServer(serverId: string): Promise<McpTestResult> {
   return request<McpTestResult>(`/mcp/servers/${encodeURIComponent(serverId)}/test`, {
     method: 'POST',
+    timeoutMs: 120_000,
   })
 }
 

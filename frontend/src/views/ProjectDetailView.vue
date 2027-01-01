@@ -19,6 +19,7 @@ import {
   createTask,
   deleteProject,
   deleteTask,
+  exportProjectArchive,
   getProject,
   listProjectArtifactSeries,
   listProjectFiles,
@@ -67,6 +68,7 @@ const notFound = ref(false)
 const activeTab = ref<TabKey>('timeline')
 const pickerOpen = ref(false)
 const addingFiles = ref(false)
+const exporting = ref(false)
 const uploadInput = ref<HTMLInputElement | null>(null)
 
 const removeTarget = ref<ProjectFile | null>(null)
@@ -306,6 +308,31 @@ async function removeProject(): Promise<void> {
   }
 }
 
+async function exportProject(): Promise<void> {
+  if (!project.value || exporting.value) return
+  exporting.value = true
+  try {
+    const { blob, filename } = await exportProjectArchive(project.value.id)
+    const url = URL.createObjectURL(blob)
+    try {
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      link.style.display = 'none'
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+    app.notify('success', `已导出项目归档「${filename}」`)
+  } catch (error) {
+    app.notifyError(error)
+  } finally {
+    exporting.value = false
+  }
+}
+
 async function renameTaskInProject(item: Task, name: string): Promise<void> {
   try {
     const updated = await updateTask(item.id, { title: name })
@@ -432,6 +459,15 @@ onMounted(() => void load())
           >
             <AppIcon name="library" :size="14" />
             从资料库关联
+          </UiButton>
+          <UiButton
+            variant="ghost"
+            size="sm"
+            :disabled="exporting"
+            @click="exportProject"
+          >
+            <AppIcon name="download" :size="14" />
+            {{ exporting ? '正在打包导出…' : '导出项目 (.zip)' }}
           </UiButton>
           <input
             ref="uploadInput"

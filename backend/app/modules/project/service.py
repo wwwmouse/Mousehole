@@ -183,3 +183,12 @@ def remove_project_file(
     repository.remove_file(session, link)
     session.commit()
     file_service.cleanup_project_private_file(session, project_id, file_id)
+
+
+def export_project_archive(
+    session: Session, project_id: uuid.UUID
+) -> tuple[str, bytes]:
+    """导出整个项目的便携归档（.zip），含原始资料、对话、全部历史成果版本与引用索引。"""
+    from app.modules.project import exporter
+
+    return exporter.export_project_zip(session, project_id)

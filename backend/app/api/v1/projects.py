@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from urllib.parse import quote
 
 from fastapi import APIRouter, Query, Response, UploadFile, status
 
@@ -95,3 +96,19 @@ def remove_project_file(
 ) -> Response:
     service.remove_project_file(db, project_id, file_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{project_id}/export")
+def export_project(project_id: uuid.UUID, db: DbSession) -> Response:
+    """导出整个项目为便携 ZIP 归档（含原始资料、对话、成果历史版本与引用索引）。"""
+    filename, data = service.export_project_archive(db, project_id)
+    encoded = quote(filename)
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{encoded}",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
