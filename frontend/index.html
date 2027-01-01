@@ -14,17 +14,7 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2317181c'/%3E%3Cpath d='M9 22V14a7 7 0 0 1 14 0v8' fill='none' stroke='%23f6f5f1' stroke-width='2.1' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16.5' r='3.2' fill='%232554ff'/%3E%3C/svg%3E"
     />
     <!-- Apply persisted theme before stylesheet resolves to avoid flash -->
-    <script>
-      ;(function () {
-        try {
-          var saved = localStorage.getItem('mousehole.theme')
-          var theme = saved === 'dark' || saved === 'light' ? saved : 'light'
-          document.documentElement.setAttribute('data-theme', theme)
-          var meta = document.querySelector('meta[name="theme-color"]')
-          if (meta) meta.setAttribute('content', theme === 'dark' ? '#131720' : '#f6f5f1')
-        } catch (e) {}
-      })()
-    </script>
+    <script src="/theme-init.js"></script>
     <style>
       html[data-theme='light'],
       html[data-theme='light'] body {
