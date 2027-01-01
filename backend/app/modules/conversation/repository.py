@@ -27,18 +27,35 @@ def list_messages(
     session: Session,
     conversation_id: uuid.UUID,
     *,
+    limit: int | None = 200,
+    min_sequence: int | None = None,
+) -> list[Message]:
+    if limit is not None and limit <= 0:
+        return []
+    stmt = select(Message).where(Message.conversation_id == conversation_id)
+    if min_sequence is not None:
+        stmt = stmt.where(Message.sequence >= min_sequence)
+    stmt = stmt.order_by(Message.sequence)
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    return list(session.scalars(stmt))
+
+
+def list_recent_messages(
+    session: Session,
+    conversation_id: uuid.UUID,
+    *,
     limit: int = 200,
     min_sequence: int | None = None,
 ) -> list[Message]:
-    stmt = (
-        select(Message)
-        .where(Message.conversation_id == conversation_id)
-        .order_by(Message.sequence)
-        .limit(limit)
-    )
+    if limit <= 0:
+        return []
+    stmt = select(Message).where(Message.conversation_id == conversation_id)
     if min_sequence is not None:
         stmt = stmt.where(Message.sequence >= min_sequence)
-    return list(session.scalars(stmt))
+    stmt = stmt.order_by(Message.sequence.desc()).limit(limit)
+    rows = list(session.scalars(stmt))
+    return list(reversed(rows))
 
 
 def next_sequence(session: Session, conversation_id: uuid.UUID) -> int:

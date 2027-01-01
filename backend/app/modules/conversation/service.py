@@ -74,7 +74,7 @@ def list_recent_messages(
     min_sequence: int | None = None,
 ) -> list[Message]:
     """读取 Chat 发送给模型的历史窗口（包含指定边界之后的最近消息）。"""
-    return repository.list_messages(
+    return repository.list_recent_messages(
         session,
         conversation_id,
         limit=limit,
@@ -94,7 +94,7 @@ def list_task_messages(session: Session, task_id: uuid.UUID) -> TaskMessagesRead
             context_cleared=False,
             context_start_sequence=None,
         )
-    messages = repository.list_messages(session, conversation.id)
+    messages = repository.list_messages(session, conversation.id, limit=None)
     return TaskMessagesRead(
         task_id=task.id,
         conversation_id=conversation.id,
