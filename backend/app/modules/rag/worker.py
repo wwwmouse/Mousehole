@@ -59,7 +59,15 @@ async def _loop(
 ) -> None:
     settings = get_settings()
     while _stop is not None and not _stop.is_set():
-        job_id = await asyncio.to_thread(_claim, factory, worker_id)
+        try:
+            job_id = await asyncio.to_thread(_claim, factory, worker_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - 瞬时数据库异常不能导致 worker 退出
+            logger.exception("knowledge worker %s failed to claim job", worker_id)
+            if await _wait(_stop, settings.rag_worker_poll_seconds):
+                return
+            continue
         if job_id is None:
             if await _wait(_stop, settings.rag_worker_poll_seconds):
                 return
@@ -83,6 +91,8 @@ async def _reaper_loop(factory: sessionmaker[Session]) -> None:
     while _stop is not None and not _stop.is_set():
         try:
             await asyncio.to_thread(_reap, factory)
+        except asyncio.CancelledError:
+            raise
         except Exception:  # noqa: BLE001 - 回收失败不影响 worker
             logger.exception("knowledge job reaper failed")
         if await _wait(_stop, _REAPER_INTERVAL_SECONDS):
